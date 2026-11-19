@@ -3,8 +3,11 @@ package io.legado.app.ui.widget.components.menu
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -83,8 +86,8 @@ import ui.feice.mochi.basic.MochiItem
  * Miuix 分支走原生 `Window/OverlayIconDropdownMenu`（有 `children` 时切 `Cascading` 变体），
  * HyperOS 4 走 [GlassIconDropdownMenu] + `GlassPopupAnchor` 的锚点变形；库自己渲染
  * `IconButton` 与 `expanded`，因此 [AppMenuTriggerScope.open] 在这些分支不被外部驱动。
- * Material 仍复用 [RoundDropdownMenu] + [RoundDropdownMenuItem] 的既有外观；该组件只有
- * `isSelected`，故 `checked` 与 `selected` 一样降级为高亮 + `semantics.selected`，不静默丢勾选态。
+ * Material 的图标命令菜单在 [RoundDropdownMenu] 中使用浮层样式，设置行沿用普通菜单。
+ * 该组件只有 `isSelected`，因此 `checked` 与 `selected` 都映射为高亮与勾选语义。
  *
  * 分段线口径：产品允许分组标题不保留文字，[AppAction.dividerBefore]、
  * [AppAction.groupTitleBefore] 与 [AppActionGroup.title] 由 [dividerBeforeAt] 统一降级为
@@ -662,6 +665,8 @@ private fun LegacyActions(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val isOpen = embeddedExpanded ?: expanded
+    val floating = anchor == AppMenuAnchor.Icon && LegadoTheme.composeEngine == ComposeEngine.Material
+    val alignLeadingIcons = floating && groups.any { group -> group.actions.any { it.icon != null } }
     val dismissMenu = {
         expanded = false
         onDismissRequest()
@@ -689,6 +694,7 @@ private fun LegacyActions(
         RoundDropdownMenu(
             expanded = isOpen && enabled,
             onDismissRequest = dismissMenu,
+            floatingActions = floating,
         ) { dismiss ->
             groups.forEachIndexed { groupIndex, group ->
                 group.actions.forEachIndexed { actionIndex, action ->
@@ -703,9 +709,22 @@ private fun LegacyActions(
                         modifier = Modifier.semantics {
                             selected = action.selected || action.checked == true
                         },
-                        leadingIcon = action.icon?.let { vector ->
-                            { AppIcon(imageVector = vector, contentDescription = null) }
-                        },
+                        leadingIcon = if (action.icon != null || alignLeadingIcons) {
+                            {
+                                val iconSize = if (floating) Modifier.size(20.dp) else Modifier
+                                val icon = action.icon
+                                if (icon != null) {
+                                    AppIcon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        modifier = iconSize,
+                                        tint = if (floating) LocalContentColor.current else Color.Unspecified,
+                                    )
+                                } else {
+                                    Spacer(iconSize)
+                                }
+                            }
+                        } else null,
                         onClick = {
                             dismiss()
                             onAction(action.id)

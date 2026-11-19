@@ -1,11 +1,14 @@
 import { defineConfig } from 'vitepress'
 
+const repository = 'https://github.com/linhony123654/legado-md3'
+const base = '/legado-md3/'
+
 export default defineConfig({
   title: '阅读',
   description: 'Legado-with-MD3 使用文档',
-  base: '/legado-with-MD3/',
+  base,
   head: [
-    ['link', { rel: 'icon', href: '/legado-with-MD3/favicon.ico' }]
+    ['link', { rel: 'icon', href: base + 'favicon.ico' }]
   ],
   themeConfig: {
     logo: '/logo.png',
@@ -30,6 +33,7 @@ export default defineConfig({
         {
           text: '教程',
           items: [
+            { text: 'S3、网盘书库与存储管理', link: '/tutorial/cloud-storage' },
             { text: 'WebDAV 备份教程', link: '/tutorial/webdav-backup' },
             { text: 'WebDAV 书籍同步', link: '/tutorial/webdav-book' },
           ],
@@ -49,6 +53,7 @@ export default defineConfig({
         {
           text: '教程',
           items: [
+            { text: 'S3、网盘书库与存储管理', link: '/tutorial/cloud-storage' },
             { text: 'WebDAV 备份教程', link: '/tutorial/webdav-backup' },
             { text: 'WebDAV 书籍同步', link: '/tutorial/webdav-book' },
           ],
@@ -136,7 +141,7 @@ export default defineConfig({
       ],
     },
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/HapeLee/legado-with-MD3' },
+      { icon: 'github', link: repository },
     ],
     footer: {
       message: '基于 Apache-2.0 许可发布',
@@ -157,7 +162,7 @@ export default defineConfig({
       text: '最后更新于',
     },
     editLink: {
-      pattern: 'https://github.com/HapeLee/legado-with-MD3/edit/main/docs/:path',
+      pattern: repository + '/edit/porting/docs/:path',
       text: '在 GitHub 上编辑此页面',
     },
   },

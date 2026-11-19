@@ -2574,6 +2574,14 @@
     <string name="lab_eink_display_title">墨水屏显示</string>
     <string name="lab_eink_display_summary">在平板界面显示墨水屏选项</string>
     <string name="lab_eink_display_hint">可在 主题 → 显示 中调整墨水屏设置</string>
+    <string name="lab_eink_water_ripple_group">翻页</string>
+    <string name="lab_eink_water_ripple_title">水波纹翻页</string>
+    <string name="lab_eink_water_ripple_summary">掌阅 SmartOS 4.0+ 墨水屏驱动级刷新效果</string>
+    <string name="lab_eink_water_ripple_speed_title">水波纹速度</string>
+    <string name="lab_eink_water_ripple_speed_fast">快速</string>
+    <string name="lab_eink_water_ripple_speed_standard">标准</string>
+    <string name="lab_eink_water_ripple_speed_slow">慢速</string>
+    <string name="lab_eink_water_ripple_hint">开启后翻页动画自动设为无，由墨水屏驱动呈现水波纹。</string>
     <string name="lab_diagnostics">诊断</string>
     <string name="lab_page_estimate_diagnostics_title">导出全文页码诊断</string>
     <string name="lab_page_estimate_diagnostics_summary">分享本机最近的估算与校正记录，不会自动上传。</string>
@@ -4020,6 +4028,8 @@
     <string name="page_anim_ios_curl">iOS仿真</string>
     <string name="page_anim_google_curl">Google仿真</string>
     <string name="page_anim_parallax">视差</string>
+    <string name="page_anim_ripple">水波纹</string>
+    <string name="page_anim_horizontal_ripple">横向涟漪</string>
     <string name="bookmark_target_content_mismatch">正文已变化或无法验证原位置，仍要跳转吗？</string>
     <string name="search_content_changed">正文或处理设置已变化，请重新搜索。</string>
     <string name="a11y_close_read_menu">关闭阅读菜单</string>

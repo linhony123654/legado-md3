@@ -102,6 +102,9 @@ data object MainRouteSettingsTheme : MainRoute
 data object MainRouteSettingsBackup : MainRoute
 
 @Serializable
+data object MainRouteSettingsS3Containers : MainRoute
+
+@Serializable
 data object MainRouteSettingsAi : MainRoute
 
 @Serializable
@@ -168,6 +171,9 @@ data class MainRouteCache(val groupId: Long) : MainRoute
 
 @Serializable
 data object MainRouteBookCacheManage : MainRoute
+
+@Serializable
+data object MainRouteStorageManagement : MainRoute
 
 @Serializable
 data object MainRouteCacheMaintenance : MainRoute

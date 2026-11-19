@@ -12,6 +12,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.FolderOff
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Login
+import androidx.compose.material.icons.outlined.RssFeed
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.SnackbarHostState
@@ -43,6 +52,7 @@ import io.legado.app.ui.widget.components.button.series.SmallPlainButton
 import io.legado.app.ui.widget.components.card.ReorderableSelectionItem
 import io.legado.app.ui.widget.components.dialog.TextListInputDialog
 import io.legado.app.ui.widget.components.filePicker.FilePickerSheet
+import io.legado.app.ui.widget.components.icon.AppIcons
 import io.legado.app.ui.widget.components.importComponents.BatchImportDialog
 import io.legado.app.ui.widget.components.importComponents.SourceInputDialog
 import io.legado.app.ui.widget.components.lazylist.FastScrollLazyColumn
@@ -295,12 +305,25 @@ fun RssSourceScreen(
             AppActionGroup(
                 id = "rss_source_commands",
                 actions = persistentListOf(
-                    AppAction("group_manage", stringResource(R.string.group_manage)),
-                    AppAction("import_on_line", stringResource(R.string.import_on_line)),
-                    AppAction("import_local", stringResource(R.string.import_local)),
+                    AppAction(
+                        "group_manage",
+                        stringResource(R.string.group_manage),
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.FolderOpen),
+                    ),
+                    AppAction(
+                        "import_on_line",
+                        stringResource(R.string.import_on_line),
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.CloudDownload),
+                    ),
+                    AppAction(
+                        "import_local",
+                        stringResource(R.string.import_local),
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.FileOpen),
+                    ),
                     AppAction(
                         "import_default_rule",
                         stringResource(R.string.import_default_rule),
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.RssFeed),
                     ),
                 ),
             ),
@@ -311,26 +334,31 @@ fun RssSourceScreen(
                         "filter_all",
                         stringResource(R.string.all),
                         selected = state.groupFilter == null,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.FilterAlt),
                     ),
                     AppAction(
                         "filter_enabled",
                         stringResource(R.string.enabled),
                         selected = state.groupFilter == RssSourceViewModel.FILTER_ENABLED,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.CheckCircle),
                     ),
                     AppAction(
                         "filter_disabled",
                         stringResource(R.string.disabled),
                         selected = state.groupFilter == RssSourceViewModel.FILTER_DISABLED,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.Block),
                     ),
                     AppAction(
                         "filter_need_login",
                         stringResource(R.string.need_login),
                         selected = state.groupFilter == RssSourceViewModel.FILTER_LOGIN,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.Login),
                     ),
                     AppAction(
                         "filter_no_group",
                         stringResource(R.string.no_group),
                         selected = state.groupFilter == RssSourceViewModel.FILTER_NO_GROUP,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.FolderOff),
                     ),
                 ),
             ),

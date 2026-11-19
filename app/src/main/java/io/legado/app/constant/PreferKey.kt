@@ -87,6 +87,10 @@ object PreferKey {
     const val webDavUrl = "web_dav_url"
     const val webDavAccount = "web_dav_account"
     const val webDavPassword = "web_dav_password"
+    const val cloudStorageType = "cloudStorageType"
+    const val s3Containers = "s3Containers"
+    const val s3ContainerSelections = "s3ContainerSelections"
+    const val autoSwitchS3Container = "autoSwitchS3Container"
     const val webDavDir = "webDavDir"
     const val webServiceAutoStart = "webServiceAutoStart"
     const val enableCustomExport = "enableCustomExport"
@@ -512,6 +516,8 @@ object PreferKey {
     const val labEnabled = "labEnabled"
     const val labEInkDisplay = "labEInkDisplay"
     const val labEyeProtection = "labEyeProtection"
+    const val labEInkWaterRipple = "labEInkWaterRipple"
+    const val labEInkWaterRippleSpeed = "labEInkWaterRippleSpeed"
 
     // Eye Protection
     const val eyeProtectionEnabled = "eyeProtectionEnabled"

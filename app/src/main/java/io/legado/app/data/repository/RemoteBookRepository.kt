@@ -6,6 +6,8 @@ import io.legado.app.constant.PreferKey
 import io.legado.app.data.AppDatabase
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.Server
+import io.legado.app.domain.gateway.BackupSettingsGateway
+import io.legado.app.domain.model.settings.S3Container
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.AppWebDav
 import io.legado.app.help.book.getRemoteUrl
@@ -16,6 +18,8 @@ import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.analyzeRule.CustomUrl
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.remote.RemoteBook
+import io.legado.app.model.remote.RemoteBookManager
+import io.legado.app.model.remote.RemoteBookS3
 import io.legado.app.model.remote.RemoteBookWebDav
 import androidx.room.invalidationTrackerFlow
 import io.legado.app.utils.isContentScheme
@@ -24,10 +28,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.mapLatest
-import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 class RemoteBookRepository(
-    private val appDb: AppDatabase
+    private val appDb: AppDatabase,
+    private val backupSettings: BackupSettingsGateway,
 ) {
 
     suspend fun getWebDav(book: Book): RemoteBookWebDav? {
@@ -90,44 +96,52 @@ class RemoteBookRepository(
         book.lastCheckTime = System.currentTimeMillis()
     }
 
-    suspend fun createWebDav(serverId: Long): RemoteBookWebDav? {
-        return appDb.serverDao.get(serverId)
-            ?.getWebDavConfig()
-            ?.let {
-                val authorization = Authorization(it)
-                RemoteBookWebDav(it.url, authorization, serverId)
-            }
+    fun openLibrary(server: Server?): RemoteBookManager? = when (server?.type) {
+        null -> AppWebDav.defaultBookWebDav
+        Server.TYPE.WEBDAV -> server.getWebDavConfig()?.let {
+            RemoteBookWebDav(it.url, Authorization(it), server.id)
+        }
+        Server.TYPE.S3 -> RemoteBookS3(s3LibraryContainer(server), server.id)
     }
 
-    fun getDefaultBookWebDav(): RemoteBookWebDav? {
-        return AppWebDav.defaultBookWebDav
+    fun flowS3Containers(): Flow<List<Pair<String, String>>> = backupSettings.settings.map { settings ->
+        settings.cloud.containers.filter { it.enabled }.map { it.id to it.name.ifBlank { it.bucket } }
+    }.distinctUntilChanged()
+
+    private fun s3LibraryContainer(server: Server): S3Container {
+        val config = requireNotNull(server.getS3Config()) { "Select an S3 container" }
+        val container = requireNotNull(backupSettings.currentSettings.cloud.containers.firstOrNull {
+            it.enabled && it.id == config.containerId
+        }) { "The S3 container is missing or disabled" }
+        val folder = config.folder.trim().trim('/')
+        require(folder.isEmpty() || folder.split('/').none { segment ->
+            segment.isEmpty() || segment == "." || segment == ".." || segment.any { it == '\\' || it.isISOControl() }
+        }) { "Invalid S3 library folder" }
+        return container.copy(prefix = folder)
     }
 
     suspend fun loadBooks(
-        webDav: RemoteBookWebDav,
+        manager: RemoteBookManager,
         path: String?
     ): List<RemoteBook> {
-        val url = path ?: webDav.rootBookUrl
-        return webDav.getRemoteBookList(url)
+        return manager.getRemoteBookList(path ?: manager.rootBookUrl)
     }
 
-    suspend fun downloadBook(
-        webDav: RemoteBookWebDav,
-        remoteBook: RemoteBook
-    ) = webDav.downloadRemoteBook(remoteBook)
-
-    suspend fun importRemoteBookToShelf(webDav: RemoteBookWebDav, remoteBook: RemoteBook): Book? {
-        val downloadBookUri = downloadBook(webDav, remoteBook)
+    suspend fun importRemoteBookToShelf(manager: RemoteBookManager, remoteBook: RemoteBook): Book? {
+        val downloadBookUri = manager.downloadRemoteBook(remoteBook)
         val books = LocalBook.importFiles(downloadBookUri)
-        val book = books.firstOrNull()
-        book?.apply {
-            origin = BookType.webDavTag + CustomUrl(remoteBook.path)
-                .putAttribute("serverID", webDav.serverID)
-                .toString()
-            save()
+        if (manager is RemoteBookWebDav) {
+            val origin = BookType.webDavTag + CustomUrl(remoteBook.path)
+                .putAttribute("serverID", manager.serverID).toString()
+            books.forEach { book ->
+                book.origin = origin
+                book.save()
+            }
         }
-        return book
+        return books.firstOrNull()
     }
+
+    suspend fun getLocalBook(bookUrl: String): Book? = appDb.bookDao.getBook(bookUrl)
 
     // 查询前防抖（同 BookImportRepository.flowLocalBooks 的说明）
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
@@ -147,6 +161,7 @@ class RemoteBookRepository(
     }
 
     suspend fun saveServer(server: Server) {
+        if (server.type == Server.TYPE.S3) s3LibraryContainer(server)
         appDb.serverDao.insert(server)
     }
 

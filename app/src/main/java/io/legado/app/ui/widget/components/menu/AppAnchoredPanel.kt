@@ -38,11 +38,14 @@ fun AppAnchoredPanel(
     width: Dp = 280.dp,
     glassAnchor: GlassMenuAnchor? = null,
     externalTrigger: Boolean = false,
+    floatingActions: Boolean = false,
     trigger: @Composable AppMenuTriggerScope.() -> Unit,
     content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
 ) {
     if (externalTrigger) {
-        ExternalTriggerPanel(expanded, onExpandedChange, modifier, glassAnchor, trigger, content)
+        ExternalTriggerPanel(
+            expanded, onExpandedChange, modifier, glassAnchor, floatingActions, trigger, content,
+        )
         return
     }
     when (LegadoTheme.composeEngine) {
@@ -79,6 +82,7 @@ fun AppAnchoredPanel(
                     onDismissRequest = { onExpandedChange(false) },
                     modifier = modifier,
                     glassAnchor = glassAnchor,
+                    floatingActions = floatingActions,
                     content = content,
                 )
             }
@@ -93,6 +97,7 @@ private fun ExternalTriggerPanel(
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier,
     glassAnchor: GlassMenuAnchor?,
+    floatingActions: Boolean,
     trigger: @Composable AppMenuTriggerScope.() -> Unit,
     content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
 ) {
@@ -106,6 +111,7 @@ private fun ExternalTriggerPanel(
             onDismissRequest = { onExpandedChange(false) },
             modifier = modifier,
             glassAnchor = glassAnchor,
+            floatingActions = floatingActions,
             content = content,
         )
     }

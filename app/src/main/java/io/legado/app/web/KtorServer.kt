@@ -27,6 +27,7 @@ import io.legado.app.web.socket.BookSearchWebSocket
 import io.legado.app.web.socket.BookSourceDebugWebSocket
 import io.legado.app.web.socket.RssSourceDebugWebSocket
 import io.legado.app.web.utils.AssetsWeb
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import splitties.init.appCtx
@@ -61,56 +62,7 @@ class KtorServer(private val port: Int) {
                 post("/saveBook") { handlePost { BookController.saveBook(it) } }
                 post("/deleteBook") { handlePost { BookController.deleteBook(it) } }
                 post("/saveBookProgress") { handlePost { BookController.saveBookProgress(it) } }
-                post("/addLocalBook") {
-                    WebService.serve()
-                    val multipart = call.receiveMultipart()
-                    var fileName: String? = null
-                    val tempFile = File(appCtx.cacheDir, "upload_${System.currentTimeMillis()}")
-                    try {
-                        multipart.forEachPart { part ->
-                            when (part) {
-                                is PartData.FormItem -> {
-                                    if (part.name == "fileName") fileName = part.value
-                                }
-                                is PartData.FileItem -> {
-                                    val channel = part.provider()
-                                    tempFile.outputStream().use { output ->
-                                        val buffer = ByteArray(8192)
-                                        while (true) {
-                                            val bytesRead = channel.readAvailable(buffer)
-                                            if (bytesRead == -1) break
-                                            output.write(buffer, 0, bytesRead)
-                                        }
-                                    }
-                                    if (fileName == null) {
-                                        fileName = part.originalFileName
-                                    }
-                                }
-                                else -> {}
-                            }
-                            part.dispose()
-                        }
-                        if (fileName != null && tempFile.exists()) {
-                            val returnData = withContext(Dispatchers.IO) {
-                                kotlin.runCatching {
-                                    tempFile.inputStream().use {
-                                        val uri = LocalBook.saveBookFile(it, fileName!!)
-                                        LocalBook.importFile(uri)
-                                        ReturnData().setData(true)
-                                    }
-                                }.getOrElse {
-                                    LogUtils.e(TAG, it.stackTraceStr)
-                                    ReturnData().setErrorMsg(it.localizedMessage ?: "Save book error")
-                                }
-                            }
-                            respondReturnData(returnData)
-                        } else {
-                            call.respond(HttpStatusCode.BadRequest, "Missing fileName or fileData")
-                        }
-                    } finally {
-                        if (tempFile.exists()) tempFile.delete()
-                    }
-                }
+                post("/addLocalBook") { addLocalBook() }
                 post("/saveReadConfig") { handlePost { BookController.saveWebReadConfig(it) } }
                 post("/saveRssSource") { handlePost { RssSourceController.saveSource(it) } }
                 post("/saveRssSources") { handlePost { RssSourceController.saveSources(it) } }
@@ -171,6 +123,65 @@ class KtorServer(private val port: Int) {
     fun stop() {
         server?.stop(0, 0)
         wsServer?.stop(0, 0)
+    }
+
+    private suspend fun RoutingContext.addLocalBook() {
+        WebService.serve()
+        val multipart = call.receiveMultipart()
+        val returnData = withContext(Dispatchers.IO) {
+            val tempFile = File.createTempFile("upload_", ".tmp", appCtx.cacheDir)
+            var fileName: String? = null
+            var hasFileData = false
+            try {
+                multipart.forEachPart { part ->
+                    try {
+                        when (part) {
+                            is PartData.FormItem -> {
+                                if (part.name == "fileName") fileName = part.value
+                            }
+                            is PartData.FileItem -> {
+                                val channel = part.provider()
+                                tempFile.outputStream().use { output ->
+                                    val buffer = ByteArray(8192)
+                                    while (true) {
+                                        val bytesRead = channel.readAvailable(buffer)
+                                        if (bytesRead == -1) break
+                                        output.write(buffer, 0, bytesRead)
+                                    }
+                                }
+                                hasFileData = true
+                                if (fileName == null) fileName = part.originalFileName
+                            }
+                            else -> Unit
+                        }
+                    } finally {
+                        part.dispose()
+                    }
+                }
+                val name = fileName
+                if (name == null || !hasFileData) return@withContext null
+
+                try {
+                    tempFile.inputStream().use {
+                        val uri = LocalBook.saveBookFile(it, name)
+                        LocalBook.importFile(uri)
+                    }
+                    ReturnData().setData(true)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    LogUtils.e(TAG, error.stackTraceStr)
+                    ReturnData().setErrorMsg(error.localizedMessage ?: "Save book error")
+                }
+            } finally {
+                tempFile.delete()
+            }
+        }
+        if (returnData == null) {
+            call.respond(HttpStatusCode.BadRequest, "Missing fileName or fileData")
+        } else {
+            respondReturnData(returnData)
+        }
     }
 
     private suspend fun RoutingContext.handlePost(

@@ -221,7 +221,7 @@ class FileAssociationActivity : BaseComposeActivity(transparent = true) {
     }
 
     private fun toastStorageHelp() {
-        val storageHelp = String(assets.open("storageHelp.md").readBytes())
+        val storageHelp = String(assets.open("storageHelp.md").use { it.readBytes() })
         toastOnUi(storageHelp)
     }
 

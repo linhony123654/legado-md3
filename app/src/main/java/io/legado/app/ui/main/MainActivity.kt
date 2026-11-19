@@ -1205,7 +1205,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
         }
         lifecycleScope.launch {
             val lastBackupFile = try {
-                withContext(IO) { viewModel.getLatestWebDavBackup() }
+                withContext(IO) { viewModel.getLatestCloudBackup() }
             } catch (error: CancellationException) {
                 throw error
             } catch (_: Exception) {
@@ -1213,10 +1213,10 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
             } ?: return@launch
             if (lastBackupFile.lastModify - LocalConfig.lastBackup > DateUtils.MINUTE_IN_MILLIS) {
                 LocalConfig.lastBackup = lastBackupFile.lastModify
-                alert(R.string.restore, R.string.webdav_after_local_restore_confirm) {
+                alert(R.string.restore, R.string.cloud_newer_backup) {
                     cancelButton()
                     okButton {
-                        viewModel.restoreWebDav(lastBackupFile.name)
+                        viewModel.restoreCloudBackup(lastBackupFile)
                     }
                 }
             }

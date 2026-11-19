@@ -8,9 +8,12 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -46,6 +49,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
@@ -68,6 +72,7 @@ import top.yukonga.miuix.kmp.glass.GlassTransformPopup
 import top.yukonga.miuix.kmp.window.WindowListPopup
 
 internal val LocalUseWindowPopupForMochiMenu = staticCompositionLocalOf { false }
+internal val LocalFloatingActionMenu = staticCompositionLocalOf { false }
 
 /**
  * Anchor for an OS4 glass menu: the popup anchor plus the anchor control's root bounds.
@@ -104,6 +109,7 @@ fun RoundDropdownMenu(
     verticalSpacing: Dp = defaultRoundDropdownSpacing(),
     mochiAnchorMaxWidth: Dp = Dp.Unspecified,
     glassAnchor: GlassMenuAnchor? = null,
+    floatingActions: Boolean = false,
     content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit
 ) {
     val popupContainerColor = LegadoTheme.colorScheme.surfaceContainer
@@ -196,16 +202,33 @@ fun RoundDropdownMenu(
         }
         else -> {
             val colorScheme = rememberOpaqueColorScheme()
-            val popupContainerColor = if (engine == ComposeEngine.Coui) {
-                CouiMenuDefaults.style().colors.container
-            } else LegadoTheme.colorScheme.surfaceContainerLow
+            val floating = floatingActions && engine == ComposeEngine.Material
+            val popupContainerColor = when {
+                floating -> colorScheme.surfaceBright
+                engine == ComposeEngine.Coui -> CouiMenuDefaults.style().colors.container
+                else -> LegadoTheme.colorScheme.surfaceContainerLow
+            }
+            val popupModifier = if (floating) {
+                val density = LocalDensity.current
+                val windowHeight = LocalWindowInfo.current.containerSize.height
+                val safeInsets = WindowInsets.safeDrawing
+                val heightLimit = with(density) {
+                    val safeHeight = (windowHeight - safeInsets.getTop(this) -
+                        safeInsets.getBottom(this)).coerceAtLeast(0).toDp()
+                    (safeHeight * .65f).coerceIn(48.dp, 496.dp)
+                }
+                // DropdownMenu scrolls its content within this height and keeps the panel
+                // near the anchor when the command list is longer than the viewport.
+                modifier.widthIn(min = 200.dp, max = 256.dp).heightIn(max = heightLimit)
+            } else modifier
 
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = onDismissRequest,
-                modifier = modifier,
-                shape = shape,
-                shadowElevation = shadowElevation,
+                modifier = popupModifier,
+                offset = if (floating) DpOffset(0.dp, 4.dp) else DpOffset.Zero,
+                shape = if (floating) RoundedCornerShape(24.dp) else shape,
+                shadowElevation = if (floating) 6.dp else shadowElevation,
                 containerColor = popupContainerColor
             ) {
                 ProvideAppDensity {
@@ -215,10 +238,14 @@ fun RoundDropdownMenu(
                         motionScheme = MotionScheme.expressive(),
                         shapes = Shapes()
                     ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(verticalSpacing)
-                        ) {
-                            content(onDismissRequest)
+                        CompositionLocalProvider(LocalFloatingActionMenu provides floating) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(
+                                    if (floating) 0.dp else verticalSpacing
+                                )
+                            ) {
+                                content(onDismissRequest)
+                            }
                         }
                     }
                 }

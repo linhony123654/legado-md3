@@ -1,8 +1,8 @@
 # Legado with MD3
 
 <p align="left">
-  <a href="https://github.com/HapeLee/legado-with-MD3">简体中文</a> ｜ 
-  <a href="https://github.com/HapeLee/legado-with-MD3/blob/main/English.md">English</a>
+  <a href="./README.md">简体中文</a> ｜
+  <a href="./English.md">English</a>
 </p>
 
 ## 📖 介绍
@@ -14,6 +14,15 @@ Design 3 风格重构版本。
 框架，目标是提供更加现代、流畅且一致的阅读体验。
 
 ---
+
+## 当前移植分支
+
+这个仓库基于 [HapeLee/legado-with-MD3](https://github.com/HapeLee/legado-with-MD3) 继续开发。项目沿用 [GPL-3.0 许可证](LICENSE)。
+
+- [S3、网盘书库与存储管理](docs/tutorial/cloud-storage.md) 包含 S3 容器设置、WebDAV 和 S3 的备份与章节缓存同步，以及网盘书籍导入。
+- [翻页动画](docs/guide/reading.md#翻页动画) 介绍水波纹和横向涟漪的单本及全局设置。
+- Material 主题的右侧操作菜单采用共用圆角浮层，支持长菜单滚动、图标和选中勾。
+- [变更记录](CHANGELOG.md) 汇总当前移植分支的功能和修复。
 
 ## ✨ 分支特性
 
@@ -40,20 +49,23 @@ Design 3 风格重构版本。
 
 ## 从源码构建
 
-首次检出后运行 `git submodule update --init modules/miuix modules/coui modules/mochi`。使用 JDK 21、Python 3.11+，在 `local.properties` 配置 `sdk.dir` 或设置 `ANDROID_HOME`，安装 Android 36、37.0、37.1 平台后执行：
+需要 JDK 21、Python 3.11+、Android SDK 平台 36、37.0、37.1、37.2 和 Build Tools 36.0.0、37.0.0。在仓库根目录的 `local.properties` 中配置 `sdk.dir`，也可以设置 `ANDROID_HOME`。
 
-```shell
-python scripts/prepare-ui-forks.py
+```sh
+git clone --recurse-submodules --branch porting https://github.com/linhony123654/legado-md3.git
+cd legado-md3
+python3 scripts/prepare-ui-forks.py
+./gradlew :app:assembleAppCoreDebug
 ```
 
-这会将固定提交的 COUI、Mochi 构建到本项目 `build/ui-forks/maven`，随后可照常运行 Gradle；Miuix 继续通过 `includeBuild` 编译。GitHub 的验证、Release 和手动 APK 工作流自动执行相同步骤，不需要 Maven 发布凭据。具体更新流程见 [UI fork 构建说明](docs/dev/ui-fork-builds.md)。
+已有检出可运行 `git submodule update --init modules/miuix modules/coui modules/mochi` 初始化子模块。准备脚本将固定提交的 COUI 和 Mochi 构建到 `build/ui-forks/maven`，Miuix 通过 `includeBuild` 编译。Windows 上使用 `gradlew.bat` 运行对应任务。
+
+Core Debug APK 输出到 `app/build/outputs/apk/appCore/debug/`。含本地漫画推理功能的 Comic 变体可用 `:app:assembleAppComicDebug` 构建。依赖准备及 CI 配置见 [UI fork 构建说明](docs/dev/ui-fork-builds.md)。
 
 ## 💬 交流
 
 * **Telegram 群组：** [Legado with MD3](https://t.me/materado)
-* **版本发布：**
-  最新版本会自动发布至群组，也可在 [GitHub Releases](https://github.com/HapeLee/legado-with-MD3/releases)
-  下载。
+* **上游发布：** [HapeLee/legado-with-MD3 Releases](https://github.com/HapeLee/legado-with-MD3/releases)。
 
 ---
 

@@ -3,6 +3,7 @@ package io.legado.app.ui.config.labConfig
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.legado.app.domain.gateway.LabSettingsGateway
+import io.legado.app.help.eink.SmartOsPageTurnEffect
 import io.legado.app.ui.book.read.pageestimate.LocalPageEstimateMetrics
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +19,7 @@ class LabConfigViewModel(
         LabConfigUiState(
             settings = settingsGateway.currentSettings,
             pageEstimateDiagnosticCount = LocalPageEstimateMetrics.size(),
+            waterRippleSupported = SmartOsPageTurnEffect.isSupported,
         )
     )
     val uiState = _uiState.asStateFlow()
@@ -45,6 +47,10 @@ class LabConfigViewModel(
                 when (intent) {
                     is LabConfigIntent.SetEnabled -> settings.copy(enabled = intent.value)
                     is LabConfigIntent.SetEInkDisplay -> settings.copy(eInkDisplay = intent.value)
+                    is LabConfigIntent.SetEInkWaterRipple ->
+                        settings.copy(eInkWaterRipple = intent.value)
+                    is LabConfigIntent.SetEInkWaterRippleSpeed ->
+                        settings.copy(eInkWaterRippleSpeed = intent.value)
                     LabConfigIntent.ExportPageEstimateDiagnostics -> settings
                 }
             }

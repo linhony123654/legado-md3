@@ -21,7 +21,7 @@ object SourceHelp {
 
     private val list18Plus by lazy {
         try {
-            return@lazy String(appCtx.assets.open("18PlusList.txt").readBytes())
+            return@lazy String(appCtx.assets.open("18PlusList.txt").use { it.readBytes() })
                 .splitNotBlank("\n").map {
                     EncoderUtils.base64Decode(it)
                 }.toHashSet()

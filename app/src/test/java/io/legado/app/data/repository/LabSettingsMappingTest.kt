@@ -2,6 +2,7 @@ package io.legado.app.data.repository
 
 import androidx.datastore.preferences.core.Preferences
 import io.legado.app.constant.PreferKey
+import io.legado.app.domain.model.settings.EInkWaterRippleSpeed
 import io.legado.app.domain.model.settings.LabSettings
 import io.legado.app.help.config.PendingOverlayCore
 import org.junit.Assert.assertEquals
@@ -18,11 +19,23 @@ class LabSettingsMappingTest {
             LabSettings(enabled = true),
             LabSettings(eInkDisplay = true),
             LabSettings(eyeProtection = true),
+            LabSettings(eInkWaterRipple = true),
+            LabSettings(eInkWaterRipple = true, eInkWaterRippleSpeed = EInkWaterRippleSpeed.Fast),
+            LabSettings(eInkWaterRipple = true, eInkWaterRippleSpeed = EInkWaterRippleSpeed.Slow),
         )
 
         samples.forEach { expected ->
             assertEquals(expected, expected.toPrefMap().toTestPreferences().toLabSettings())
         }
+    }
+
+    @Test
+    fun `水波纹速度未知存储值回退标准挡`() {
+        val preferences = mapOf<String, Any?>(
+            PreferKey.labEInkWaterRippleSpeed to "turbo",
+        ).toTestPreferences()
+
+        assertEquals(EInkWaterRippleSpeed.Standard, preferences.toLabSettings().eInkWaterRippleSpeed)
     }
 
     @Test

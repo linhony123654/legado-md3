@@ -8,7 +8,9 @@ import io.legado.app.constant.AppLog
 import io.legado.app.constant.PreferKey
 import io.legado.app.data.repository.HttpTtsRepository
 import io.legado.app.data.appDb
+import io.legado.app.data.repository.S3BackupRepository
 import io.legado.app.domain.gateway.BackupSettingsGateway
+import io.legado.app.domain.model.settings.CloudStorageType
 import io.legado.app.domain.gateway.ReadStyleGateway
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.AppWebDav
@@ -33,6 +35,7 @@ import io.legado.app.utils.normalizeFileName
 import io.legado.app.utils.openOutputStream
 import io.legado.app.utils.outputStream
 import io.legado.app.utils.writeToOutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -40,6 +43,7 @@ import kotlinx.coroutines.withContext
 import org.koin.core.context.GlobalContext
 import splitties.init.appCtx
 import java.io.File
+import java.io.IOException
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
@@ -127,11 +131,17 @@ object Backup {
             Coroutine.async {
                 BackupRestoreLock.withLock {
                     if (shouldBackup()) {
-                        val backupZipFileName = getNowZipFileName()
-                        if (!AppWebDav.hasBackUp(backupZipFileName)) {
-                            backup(context, backupSettingsGateway.currentSettings.backupPath)
-                        } else {
+                        val settings = backupSettingsGateway.currentSettings
+                        val name = getNowZipFileName()
+                        val exists = when {
+                            settings.backupSyncMode == "local" -> false
+                            settings.cloud.type == CloudStorageType.WEBDAV -> AppWebDav.hasBackUp(name)
+                            else -> false // The selected S3 backup key is safely replaced if it already exists.
+                        }
+                        if (exists) {
                             LocalConfig.lastBackup = System.currentTimeMillis()
+                        } else {
+                            backup(context, settings.backupPath, settings.backupSyncMode)
                         }
                     }
                 }
@@ -151,7 +161,7 @@ object Backup {
 
     private suspend fun backup(context: Context, path: String?, mode: String = "both") {
         LogUtils.d(TAG, "开始备份 path:$path")
-        LocalConfig.lastBackup = System.currentTimeMillis()
+        val cloudType = backupSettingsGateway.currentSettings.cloud.type
         val aes = BackupAES()
         FileUtils.delete(backupPath)
         writeListToJson(
@@ -328,33 +338,35 @@ object Backup {
         } else {
             zipFileName
         }
-        if (ZipUtils.zipFiles(paths, zipFilePath)) {
+        try {
+            if (!ZipUtils.zipFiles(paths, zipFilePath)) throw IOException("Could not create backup archive")
             if (mode == "both" || mode == "local") {
                 when {
-                    path.isNullOrBlank() -> {
-                        copyBackup(context.getExternalFilesDir(null)!!, backupFileName)
-                    }
-
-                    path.isContentScheme() -> {
-                        copyBackup(context, path.toUri(), backupFileName)
-                    }
-
-                    else -> {
-                        copyBackup(File(path), backupFileName)
-                    }
+                    path.isNullOrBlank() -> copyBackup(context.getExternalFilesDir(null)!!, backupFileName)
+                    path.isContentScheme() -> copyBackup(context, path.toUri(), backupFileName)
+                    else -> copyBackup(File(path), backupFileName)
                 }
             }
             if (mode == "both" || mode == "webdav") {
-                try {
-                    AppWebDav.backUpWebDav(zipFileName)
-                } catch (e: Exception) {
-                    AppLog.put("上传备份至webdav失败\n$e", e)
+                if (cloudType == CloudStorageType.S3) {
+                    GlobalContext.get().get<S3BackupRepository>().upload(zipFileName, File(zipFilePath))
+                } else {
+                    try {
+                        AppWebDav.backUpWebDav(zipFileName)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        AppLog.put("上传备份至 WebDAV 失败\n$error", error)
+                    }
                 }
             }
+            LocalConfig.lastBackup = System.currentTimeMillis()
+        } finally {
+            FileUtils.delete(backupPath)
+            FileUtils.delete(zipFilePath)
         }
-        FileUtils.delete(backupPath)
-        FileUtils.delete(zipFilePath)
         currentCoroutineContext().ensureActive()
+        if (cloudType == CloudStorageType.S3) return
         readStyleGateway.allBackgroundImagePaths().map {
             if (it.contains(File.separator)) {
                 File(it)

@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import io.legado.app.R
 import io.legado.app.feature.settings.reading.ReadSetting
+import io.legado.app.help.eink.SmartOsPageTurnEffect
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
@@ -49,6 +50,7 @@ fun SettingsSearchRouteScreen(
     onBackClick: () -> Unit,
     onOpenSetting: (String) -> Unit,
     viewModel: SettingsSearchViewModel = koinViewModel(),
+    supportsWaterRipple: Boolean = SmartOsPageTurnEffect.isSupported,
 ) {
     val resources = LocalResources.current
     val configuration = LocalConfiguration.current
@@ -57,8 +59,7 @@ fun SettingsSearchRouteScreen(
         ComposeEngine.Miuix -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         ComposeEngine.Mochi, ComposeEngine.Coui -> false
     }
-    // 按当前配置解析文案，并在主题能力变化时更新可搜索条目。
-    val index = remember(resources, configuration, hasProgressiveBlurSetting) {
+    val index = remember(resources, configuration, hasProgressiveBlurSetting, supportsWaterRipple) {
         val reading = ReadSetting.entries.map { setting ->
             SettingsSearchEntry(
                 id = setting.id,
@@ -73,8 +74,13 @@ fun SettingsSearchRouteScreen(
                 keywords = setting.keywordsRes?.let(resources::getString).orEmpty(),
             )
         }
-        val availableItems = SettingsSearchCatalog.items.filterNot {
-            !hasProgressiveBlurSetting && it.id == "theme.is_blur_progressive_enable"
+        val availableItems = SettingsSearchCatalog.items.filterNot { item ->
+            when (item.id) {
+                "theme.is_blur_progressive_enable" -> !hasProgressiveBlurSetting
+                "lab.lab_eink_water_ripple_title",
+                "lab.lab_eink_water_ripple_speed_title" -> !supportsWaterRipple
+                else -> false
+            }
         }
         val fixed = (SettingsSearchCatalog.categories + availableItems).map { item ->
             val pageTitle = resources.getString(item.page.titleRes)

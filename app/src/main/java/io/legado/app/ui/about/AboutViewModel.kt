@@ -101,7 +101,7 @@ class AboutViewModel(
 
     private fun showMdFile(title: String, fileName: String) {
         execute {
-            String(context.assets.open(fileName).readBytes())
+            String(context.assets.open(fileName).use { it.readBytes() })
         }.onSuccess { content ->
             _uiState.update { it.copy(sheet = AboutSheet.Markdown(title, content)) }
         }

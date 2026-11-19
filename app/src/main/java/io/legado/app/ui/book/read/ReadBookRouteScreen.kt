@@ -8,6 +8,7 @@ import android.hardware.SensorManager
 import android.os.Build
 import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.Surface
 import android.view.View
 import android.view.ViewTreeObserver
 import androidx.activity.compose.BackHandler
@@ -80,8 +81,10 @@ import io.legado.app.feature.reader.core.gesture.ReaderTapActionGrid
 import io.legado.app.feature.reader.core.model.readerBackgroundAlpha
 import io.legado.app.feature.reader.core.transition.ReaderPageTurnSpeed
 import io.legado.app.feature.reader.core.transition.ReaderTransitionMode
+import io.legado.app.feature.reader.core.transition.ReaderTurnDirection
 import io.legado.app.feature.reader.platform.ReaderPerfTrace
 import io.legado.app.help.IntentHelp
+import io.legado.app.help.eink.SmartOsPageTurnEffect
 import io.legado.app.model.ReadBook
 import io.legado.app.model.SourceCallBack
 import io.legado.app.model.translation.TranslationChapterStatus
@@ -202,6 +205,7 @@ fun ReadBookRouteScreen(
         inMultiWindow = controller.isInMultiWindowModeCompat,
     )
     val context = LocalContext.current
+    val readerView = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val appUiConfiguration = LocalAppUiConfiguration.current
     val isDarkTheme = appUiConfiguration.isDarkTheme
@@ -696,7 +700,19 @@ fun ReadBookRouteScreen(
             // 一律让出根层，否则每个翻页帧都要重画一次未压缩的全屏背景位图；画布不可见
             // （首个可读页之前、退出之后）仍由根层兜底。
             val readerCanvasVisible = hasReadablePage
-            val readerTransitionMode = ReaderTransitionMode.fromPageAnim(controller.pageAnim)
+            val baseTransitionMode = ReaderTransitionMode.fromPageAnim(controller.pageAnim)
+            // 水波纹是 EPD 驱动级效果：应用侧动画会让驱动在动画期间反复刷新，
+            // 启用时一律压成无动画，只留一次整页换屏交给驱动做波纹过渡。
+            val waterRippleSpeed = if (SmartOsPageTurnEffect.isSupported) {
+                val labSettings by viewModel.labSettings.collectAsStateWithLifecycle()
+                labSettings.eInkWaterRippleSpeed.takeIf {
+                    labSettings.eInkWaterRipple && baseTransitionMode != ReaderTransitionMode.SCROLL
+                }
+            } else {
+                null
+            }
+            val readerTransitionMode =
+                if (waterRippleSpeed != null) ReaderTransitionMode.NONE else baseTransitionMode
             if (!readerCanvasVisible) {
                 // 归因用：成对 marker 夹住子树，其间隔即该子树的组合耗时（都在
                 // `Compose:recompose` 之内）。子系统不用 tracing 时 marker 是空操作。
@@ -750,6 +766,15 @@ fun ReadBookRouteScreen(
                     ),
                 onPreviousPage = { controller.completeComposePageTurn(PageDirection.PREV) },
                 onNextPage = { controller.completeComposePageTurn(PageDirection.NEXT) },
+                onPageTurnCommitted = { direction ->
+                    if (waterRippleSpeed != null) {
+                        SmartOsPageTurnEffect.prepare(
+                            forward = direction == ReaderTurnDirection.NEXT,
+                            displayRotation = readerView.display?.rotation ?: Surface.ROTATION_0,
+                            speed = waterRippleSpeed,
+                        )
+                    }
+                },
                     onPageBoundaryReached = controller::showComposePageBoundary,
                     // 放行条件读取"书中是否还有邻章"（旧 View hasNextChapter/hasPrevChapter），
                     // 而不是邻章当前是否已排版完成：两章交接期间排版批次可能还没落地。

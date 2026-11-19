@@ -24,6 +24,20 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.DragHandle
+import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.SortByAlpha
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.ToggleOn
+import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.SnackbarHostState
@@ -530,14 +544,31 @@ fun BookSourceScreen(
             AppActionGroup(
                 id = "source_actions",
                 actions = persistentListOf(
-                    AppAction("group_manage", stringResource(R.string.group_manage)),
-                    AppAction("import_local", stringResource(R.string.import_local)),
-                    AppAction("import_by_qr_code", stringResource(R.string.import_by_qr_code)),
-                    AppAction("import_on_line", stringResource(R.string.import_on_line)),
+                    AppAction(
+                        "group_manage",
+                        stringResource(R.string.group_manage),
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.FolderOpen),
+                    ),
+                    AppAction(
+                        "import_local",
+                        stringResource(R.string.import_local),
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.FileOpen),
+                    ),
+                    AppAction(
+                        "import_by_qr_code",
+                        stringResource(R.string.import_by_qr_code),
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.QrCodeScanner),
+                    ),
+                    AppAction(
+                        "import_on_line",
+                        stringResource(R.string.import_on_line),
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.CloudDownload),
+                    ),
                     AppAction(
                         "group_sources_by_domain",
                         stringResource(R.string.group_sources_by_domain),
                         selected = state.groupByDomain,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.Language),
                     ),
                 ),
             ),
@@ -547,34 +578,42 @@ fun BookSourceScreen(
                     AppAction(
                         "sort_manual", stringResource(R.string.sort_manual),
                         selected = state.sort == BookSourceSort.Default,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.DragHandle),
                     ),
                     AppAction(
                         "sort_auto", stringResource(R.string.sort_auto),
                         selected = state.sort == BookSourceSort.Weight,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.AutoAwesome),
                     ),
                     AppAction(
                         "sort_by_name", stringResource(R.string.sort_by_name),
                         selected = state.sort == BookSourceSort.Name,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.SortByAlpha),
                     ),
                     AppAction(
                         "sort_by_url", stringResource(R.string.sort_by_url),
                         selected = state.sort == BookSourceSort.Url,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.Link),
                     ),
                     AppAction(
                         "sort_by_lastUpdateTime", stringResource(R.string.sort_by_lastUpdateTime),
                         selected = state.sort == BookSourceSort.Update,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.Update),
                     ),
                     AppAction(
                         "sort_by_respondTime", stringResource(R.string.sort_by_respondTime),
                         selected = state.sort == BookSourceSort.Respond,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.Speed),
                     ),
                     AppAction(
                         "is_enabled", stringResource(R.string.is_enabled),
                         selected = state.sort == BookSourceSort.Enable,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.ToggleOn),
                     ),
                     AppAction(
                         "sort_desc", stringResource(R.string.sort_desc),
                         selected = !state.sortAscending,
+                        icon = AppIcons.leadingOrNull(Icons.Outlined.SwapVert),
                     ),
                 ),
             ),

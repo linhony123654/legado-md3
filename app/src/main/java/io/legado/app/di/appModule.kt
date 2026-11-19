@@ -31,6 +31,9 @@ import io.legado.app.data.repository.BackupSettingsRepository
 import io.legado.app.data.repository.BookCacheCleanupRepository
 import io.legado.app.data.repository.BookCacheMaintenanceRepository
 import io.legado.app.data.repository.BookCacheManageRepository
+import io.legado.app.data.repository.BookCacheCloudRepository
+import io.legado.app.data.repository.CloudStorageRepository
+import io.legado.app.data.repository.S3BackupRepository
 import io.legado.app.data.repository.BookContentProcessRepository
 import io.legado.app.data.repository.BookDomainRepositoryImpl
 import io.legado.app.data.repository.BookExportSettingsRepository
@@ -88,6 +91,7 @@ import io.legado.app.data.repository.ReadSettingsRepository
 import io.legado.app.data.repository.ReadStyleConfigStore
 import io.legado.app.data.repository.ReadStyleRepository
 import io.legado.app.data.repository.RemoteBookRepository
+import io.legado.app.data.repository.AppStorageRepository
 import io.legado.app.data.repository.ReplaceRuleRepository
 import io.legado.app.data.repository.RssArticleRepository
 import io.legado.app.data.repository.RssFavoriteRepository
@@ -178,6 +182,7 @@ import io.legado.app.domain.gateway.ThemePackageSettingsGateway
 import io.legado.app.domain.gateway.ThemeSettingsGateway
 import io.legado.app.domain.gateway.TranslationCacheGateway
 import io.legado.app.domain.gateway.TranslationSettingsGateway
+import io.legado.app.domain.gateway.S3BackupGateway
 import io.legado.app.domain.gateway.WebDavBackupGateway
 import io.legado.app.domain.repository.BookDomainRepository
 import io.legado.app.domain.usecase.AddBookUseCase
@@ -231,6 +236,7 @@ import io.legado.app.domain.usecase.TranslateChapterUseCase
 import io.legado.app.domain.usecase.UpdateBooksGroupUseCase
 import io.legado.app.domain.usecase.UploadReadingProgressUseCase
 import io.legado.app.domain.usecase.VerifyBookmarkTargetUseCase
+import io.legado.app.domain.usecase.CloudBackupUseCase
 import io.legado.app.domain.usecase.WebDavBackupUseCase
 import io.legado.app.domain.usecase.readRecord.GetReadRecordOverviewUseCase
 import io.legado.app.feature.explore.ExploreMainViewModel
@@ -263,6 +269,7 @@ import io.legado.app.ui.book.explore.ExploreShowViewModel
 import io.legado.app.ui.book.group.GroupViewModel
 import io.legado.app.ui.book.import.local.ImportBookViewModel
 import io.legado.app.ui.book.import.remote.RemoteBookViewModel
+import io.legado.app.feature.storage.StorageManagementViewModel
 import io.legado.app.ui.book.import.remote.ServerConfigViewModel
 import io.legado.app.ui.book.import.remote.ServersViewModel
 import io.legado.app.ui.book.info.BookInfoViewModel
@@ -301,6 +308,7 @@ import io.legado.app.ui.config.ai.AiProviderEditViewModel
 import io.legado.app.ui.config.ai.prompt.AiPromptConfigViewModel
 import io.legado.app.ui.config.ai.summary.AiSummaryConfigViewModel
 import io.legado.app.ui.config.backupConfig.BackupConfigViewModel
+import io.legado.app.feature.s3.S3ContainerManageViewModel
 import io.legado.app.ui.config.bookshelfConfig.BookshelfManageScreenConfig
 import io.legado.app.ui.config.coverConfig.CoverAlbumManageViewModel
 import io.legado.app.ui.config.coverConfig.CoverConfigViewModel
@@ -379,6 +387,7 @@ val appModule = module {
     singleOf(::BookGroupRepository)
     singleOf(::BookmarkRepository)
     singleOf(::BookCacheManageRepository)
+    singleOf(::BookCacheCloudRepository)
     singleOf(::TagGroupRuleApplier)
     single<BookGroupMutationGateway> { BookGroupMutationRepository(get(), get()) }
     single<BookshelfAutoGroupGateway> { BookshelfAutoGroupRepository(get()) }
@@ -397,6 +406,7 @@ val appModule = module {
         )
     }
     singleOf(::RemoteBookRepository)
+    singleOf(::AppStorageRepository)
     singleOf(::SettingsRepository)
     single<AppLocaleGateway> { AppLocaleRepository() }
     single<AppShellSettingsGateway> { AppShellSettingsRepository() }
@@ -508,6 +518,10 @@ val appModule = module {
     factory { GetReadRecordOverviewUseCase() }
     singleOf(::ShrinkDatabaseUseCase)
     singleOf(::WebDavBackupUseCase)
+    singleOf(::CloudBackupUseCase)
+    singleOf(::CloudStorageRepository)
+    singleOf(::S3BackupRepository)
+    single<S3BackupGateway> { get<S3BackupRepository>() }
     singleOf(::BookshelfManageScreenConfig)
     singleOf(::ThemePackageManager)
 
@@ -678,6 +692,7 @@ val appModule = module {
     viewModelOf(::ThemeManageViewModel)
     viewModelOf(::OnboardingViewModel)
     viewModelOf(::BackupConfigViewModel)
+    viewModelOf(::S3ContainerManageViewModel)
     viewModelOf(::LabConfigViewModel)
     viewModelOf(::TranslationConfigViewModel)
     viewModelOf(::AiConfigViewModel)
@@ -702,6 +717,7 @@ val appModule = module {
     viewModelOf(::TocViewModel)
     viewModelOf(::ImportBookViewModel)
     viewModelOf(::RemoteBookViewModel)
+    viewModelOf(::StorageManagementViewModel)
     viewModelOf(::ServerConfigViewModel)
     viewModelOf(::ServersViewModel)
     viewModelOf(::BookInfoViewModel)
@@ -843,6 +859,7 @@ val appModule = module {
             downloadCacheSettingsGateway = get(),
             backupSettingsGateway = get(),
             themeSettingsGateway = get(),
+            labSettingsGateway = get(),
             httpTtsRepository = get(),
             bookSourceRepository = get(),
             bookmarkRepository = get(),

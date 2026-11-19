@@ -316,6 +316,7 @@ fun ThemeListContent(
                             }
                         },
                         externalTrigger = true,
+                        floatingActions = true,
                         modifier = Modifier
                             // 测到之前不约束 ⇒ 弹窗按内容自适应（收窄）；测到之后锁成同一个
                             // 宽度 ⇒ 翻到列数列表时不跳宽、勾也自然离数字更近

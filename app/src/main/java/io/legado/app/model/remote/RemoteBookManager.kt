@@ -5,6 +5,9 @@ import io.legado.app.data.entities.Book
 
 abstract class RemoteBookManager {
 
+    abstract val rootBookUrl: String
+    abstract val serverID: Long?
+
     /**
      * 获取书籍列表
      */
@@ -15,7 +18,8 @@ abstract class RemoteBookManager {
      * 根据书籍地址获取书籍信息
      */
     @Throws(Exception::class)
-    abstract suspend fun getRemoteBook(path: String): RemoteBook?
+    open suspend fun getRemoteBook(path: String): RemoteBook? =
+        throw UnsupportedOperationException()
 
     /**
      * @return Uri：下载到本地的路径
@@ -27,12 +31,12 @@ abstract class RemoteBookManager {
      * 上传书籍
      */
     @Throws(Exception::class)
-    abstract suspend fun upload(book: Book)
+    open suspend fun upload(book: Book): Unit = throw UnsupportedOperationException()
 
     /**
      * 删除书籍
      */
     @Throws(Exception::class)
-    abstract suspend fun delete(remoteBookUrl: String)
+    open suspend fun delete(remoteBookUrl: String): Unit = throw UnsupportedOperationException()
 
 }

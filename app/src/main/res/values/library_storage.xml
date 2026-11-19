@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_library">Cloud library</string>
+    <string name="cloud_library_sources">Library sources</string>
+    <string name="cloud_library_add_source">Add library source</string>
+    <string name="cloud_library_edit_source">Edit library source</string>
+    <string name="cloud_library_choose_source">Add or select a library source from the toolbar.</string>
+    <string name="cloud_library_remove_source">Remove the library source %1$s from this device?</string>
+    <string name="cloud_library_default_webdav">Backup WebDAV</string>
+    <string name="cloud_library_default_description">Use the WebDAV account from Backup settings</string>
+    <string name="cloud_library_s3_container">S3 container</string>
+    <string name="cloud_library_select_container">Select a container</string>
+    <string name="cloud_library_s3_folder">Book folder in bucket (optional)</string>
+    <string name="cloud_library_username">Username</string>
+    <string name="cloud_library_password">Password</string>
+    <string name="cloud_library_import">Add to bookshelf</string>
+    <string name="cloud_library_update">Download again</string>
+    <string name="storage_management">Storage management</string>
+    <string name="storage_current_usage">App storage used</string>
+    <string name="storage_usage_detail">User data %1$s · Cache %2$s</string>
+    <string name="storage_cache">Cache</string>
+    <string name="storage_user_data">User data</string>
+    <string name="storage_reading_cache">Reading cache</string>
+    <string name="storage_network_cache">Network cache and previews</string>
+    <string name="storage_temporary_files">Temporary files</string>
+    <string name="storage_translations">Saved translations</string>
+    <string name="storage_books_and_files">Books and other files</string>
+    <string name="storage_database_settings">Database and settings</string>
+    <string name="storage_directories">Storage folders</string>
+    <string name="storage_app_directory">App data directory</string>
+    <string name="storage_folder_unset">Choose a location for imported books</string>
+    <string name="storage_choose_folder">Choose folder</string>
+    <string name="storage_partial">Some files could not be counted.</string>
+    <string name="storage_read_error">Could not calculate used storage.</string>
+    <string name="storage_folder_error">Could not save the selected folder.</string>
+    <string name="storage_clear_network_confirm">Clear cached network responses and regenerable image previews?</string>
+</resources>

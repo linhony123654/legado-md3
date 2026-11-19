@@ -41,7 +41,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.dropUnlessResumed
 import io.legado.app.R
+import io.legado.app.domain.model.settings.CloudStorageType
 import io.legado.app.help.storage.ImportOldData
 import io.legado.app.lib.permission.Permissions
 import io.legado.app.lib.permission.PermissionsCompat
@@ -73,6 +75,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun BackupConfigRouteScreen(
     onBackClick: () -> Unit,
+    onManageS3: () -> Unit,
     viewModel: BackupConfigViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
@@ -136,6 +139,7 @@ fun BackupConfigRouteScreen(
         onIntent = viewModel::onIntent,
         onBackClick = onBackClick,
         snackbarHostState = snackbarHostState,
+        onManageS3 = dropUnlessResumed(block = onManageS3),
     )
 }
 
@@ -146,6 +150,7 @@ fun BackupConfigScreen(
     onIntent: (BackupConfigIntent) -> Unit,
     onBackClick: () -> Unit,
     snackbarHostState: SnackbarHostState,
+    onManageS3: () -> Unit,
 ) {
     val settings = state.settings
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
@@ -168,65 +173,96 @@ fun BackupConfigScreen(
             ),
         ) {
             item {
-                SplicedColumnGroup(title = stringResource(R.string.web_dav_set)) {
-                    SearchableSetting("backup.web_dav_url") {
-                        InputSettingItem(
-                            title = stringResource(R.string.web_dav_url),
-                            description = stringResource(R.string.web_dav_url_s),
-                            value = settings.webDavUrl,
-                            defaultValue = "",
-                            onConfirm = { onIntent(BackupConfigIntent.SetWebDavUrl(it)) },
+                SplicedColumnGroup(title = stringResource(R.string.cloud_storage)) {
+                    SearchableSetting("backup.cloud_storage_type") {
+                        DropdownListSettingItem(
+                            title = stringResource(R.string.cloud_storage_type),
+                            selectedValue = settings.cloud.type.name,
+                            displayEntries = arrayOf("WebDAV", stringResource(R.string.s3_storage)),
+                            entryValues = arrayOf(CloudStorageType.WEBDAV.name, CloudStorageType.S3.name),
+                            onValueChange = {
+                                onIntent(BackupConfigIntent.SetCloudStorageType(CloudStorageType.fromStoredValue(it)))
+                            },
                         )
                     }
-                    SearchableSetting("backup.web_dav_account") {
+                    if (settings.cloud.type == CloudStorageType.WEBDAV) {
+                        SearchableSetting("backup.web_dav_url") {
+                            InputSettingItem(
+                                title = stringResource(R.string.web_dav_url),
+                                description = stringResource(R.string.web_dav_url_s),
+                                value = settings.webDavUrl,
+                                defaultValue = "",
+                                onConfirm = { onIntent(BackupConfigIntent.SetWebDavUrl(it)) },
+                            )
+                        }
+                        SearchableSetting("backup.web_dav_account") {
+                            ClickableSettingItem(
+                                title = stringResource(R.string.web_dav_account),
+                                description = stringResource(R.string.web_dav_account_d),
+                                onClick = { onIntent(BackupConfigIntent.OpenWebDavAuth) },
+                            )
+                        }
+                        SearchableSetting("backup.sub_dir") {
+                            InputSettingItem(
+                                title = stringResource(R.string.sub_dir),
+                                value = settings.webDavDir,
+                                defaultValue = "legado",
+                                onConfirm = { onIntent(BackupConfigIntent.SetWebDavDir(it)) },
+                            )
+                        }
+                        SearchableSetting("backup.test_sync_t") {
+                            ClickableSettingItem(
+                                title = stringResource(R.string.test_sync_t),
+                                description = stringResource(R.string.test_sync_d),
+                                onClick = { onIntent(BackupConfigIntent.TestWebDav) },
+                            )
+                        }
+                        SearchableSetting("backup.sync_book_progress_t") {
+                            SwitchSettingItem(
+                                title = stringResource(R.string.sync_book_progress_t),
+                                description = stringResource(R.string.sync_book_progress_s),
+                                checked = settings.syncBookProgress,
+                                onCheckedChange = { onIntent(BackupConfigIntent.SetSyncBookProgress(it)) },
+                            )
+                        }
+                        if (settings.syncBookProgress) {
+                            SearchableSetting("backup.sync_book_progress_plus_t") {
+                                SwitchSettingItem(
+                                    title = stringResource(R.string.sync_book_progress_plus_t),
+                                    description = stringResource(R.string.sync_book_progress_plus_s),
+                                    checked = settings.syncBookProgressPlus,
+                                    onCheckedChange = {
+                                        onIntent(BackupConfigIntent.SetSyncBookProgressPlus(it))
+                                    },
+                                )
+                            }
+                        }
+                    } else {
                         ClickableSettingItem(
-                            title = stringResource(R.string.web_dav_account),
-                            description = stringResource(R.string.web_dav_account_d),
-                            onClick = { onIntent(BackupConfigIntent.OpenWebDavAuth) },
+                            title = stringResource(R.string.s3_container_manage),
+                            description = stringResource(R.string.s3_container_manage_summary),
+                            onClick = onManageS3,
                         )
-                    }
-                    SearchableSetting("backup.sub_dir") {
-                        InputSettingItem(
-                            title = stringResource(R.string.sub_dir),
-                            value = settings.webDavDir,
-                            defaultValue = "legado",
-                            onConfirm = { onIntent(BackupConfigIntent.SetWebDavDir(it)) },
+                        ClickableSettingItem(
+                            title = stringResource(R.string.s3_cache_container),
+                            description = settings.cloud.cacheContainer?.let { it.name.ifBlank { it.bucket } }
+                                ?: stringResource(R.string.s3_no_container),
+                            onClick = onManageS3,
+                        )
+                        SwitchSettingItem(
+                            title = stringResource(R.string.s3_auto_switch),
+                            description = stringResource(R.string.s3_auto_switch_summary),
+                            checked = settings.cloud.autoSwitch,
+                            onCheckedChange = { onIntent(BackupConfigIntent.SetS3AutoSwitch(it)) },
                         )
                     }
                     SearchableSetting("backup.webdav_device_name") {
                         InputSettingItem(
-                            title = stringResource(R.string.webdav_device_name),
+                            title = stringResource(R.string.cloud_device_name),
                             value = settings.webDavDeviceName,
                             defaultValue = "",
                             onConfirm = { onIntent(BackupConfigIntent.SetWebDavDeviceName(it)) },
                         )
-                    }
-                    SearchableSetting("backup.test_sync_t") {
-                        ClickableSettingItem(
-                            title = stringResource(R.string.test_sync_t),
-                            description = stringResource(R.string.test_sync_d),
-                            onClick = { onIntent(BackupConfigIntent.TestWebDav) },
-                        )
-                    }
-                    SearchableSetting("backup.sync_book_progress_t") {
-                        SwitchSettingItem(
-                            title = stringResource(R.string.sync_book_progress_t),
-                            description = stringResource(R.string.sync_book_progress_s),
-                            checked = settings.syncBookProgress,
-                            onCheckedChange = { onIntent(BackupConfigIntent.SetSyncBookProgress(it)) },
-                        )
-                    }
-                    if (settings.syncBookProgress) {
-                        SearchableSetting("backup.sync_book_progress_plus_t") {
-                            SwitchSettingItem(
-                                title = stringResource(R.string.sync_book_progress_plus_t),
-                                description = stringResource(R.string.sync_book_progress_plus_s),
-                                checked = settings.syncBookProgressPlus,
-                                onCheckedChange = {
-                                    onIntent(BackupConfigIntent.SetSyncBookProgressPlus(it))
-                                },
-                            )
-                        }
                     }
                     SearchableSetting("backup.auto_check_new_backup_t") {
                         SwitchSettingItem(
@@ -262,7 +298,7 @@ fun BackupConfigScreen(
                     SearchableSetting("backup.backup") {
                         ClickableSettingItem(
                             title = stringResource(R.string.backup),
-                            description = stringResource(R.string.backup_summary),
+                            description = stringResource(R.string.cloud_backup_summary),
                             onClick = {
                                 onIntent(BackupConfigIntent.OpenSheet(BackupConfigSheet.BackupOptions))
                             },
@@ -344,7 +380,7 @@ private fun BackupConfigSheets(
         onRestoreFromNetwork = { onIntent(BackupConfigIntent.RequestNetworkRestore) },
     )
     AppModalBottomSheet(
-        show = state.activeSheet == BackupConfigSheet.RestoreFiles && state.backupNames.isNotEmpty(),
+        show = state.activeSheet == BackupConfigSheet.RestoreFiles && state.cloudBackups.isNotEmpty(),
         onDismissRequest = { onIntent(BackupConfigIntent.DismissSheet) },
         title = stringResource(R.string.select_restore_file),
     ) {
@@ -354,11 +390,12 @@ private fun BackupConfigSheets(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(state.backupNames, key = { it }) { name ->
+            items(state.cloudBackups, key = { it.containerId.orEmpty() + "/" + it.name }) { backup ->
                 SelectionItemCard(
-                    title = name,
+                    title = backup.containerName?.let { stringResource(R.string.cloud_backup_location, backup.name, it) }
+                        ?: backup.name,
                     containerColor = LegadoTheme.colorScheme.surface,
-                    onToggleSelection = { onIntent(BackupConfigIntent.RestoreNetwork(name)) },
+                    onToggleSelection = { onIntent(BackupConfigIntent.RestoreNetwork(backup)) },
                 )
             }
         }
@@ -544,7 +581,7 @@ private fun BackupConfigDialogs(
     ConfirmDialog(
         show = fallback != null,
         title = stringResource(R.string.restore),
-        text = stringResource(R.string.webdav_restore_fallback_message, fallback?.error.orEmpty()),
+        text = stringResource(R.string.cloud_restore_fallback, fallback?.error.orEmpty()),
         onConfirm = { onIntent(BackupConfigIntent.ConfirmLocalRestoreFallback) },
         onDismiss = { onIntent(BackupConfigIntent.DismissDialog) },
     )

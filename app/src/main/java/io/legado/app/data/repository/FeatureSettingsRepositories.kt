@@ -14,8 +14,12 @@ import io.legado.app.domain.gateway.TranslationSettingsGateway
 import io.legado.app.domain.model.TranslationConstants
 import io.legado.app.domain.model.settings.AppShellSettings
 import io.legado.app.domain.model.settings.BackupSettings
+import io.legado.app.domain.model.settings.CloudStorageSettings
+import io.legado.app.domain.model.settings.CloudStorageType
+import io.legado.app.domain.model.settings.S3Container
 import io.legado.app.domain.model.settings.CoverSettings
 import io.legado.app.domain.model.settings.DownloadCacheSettings
+import io.legado.app.domain.model.settings.EInkWaterRippleSpeed
 import io.legado.app.domain.model.settings.LabSettings
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
 import io.legado.app.domain.model.settings.TextAnimationLevel
@@ -30,6 +34,7 @@ import io.legado.app.help.config.compatDsString
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.json.Json
 
 class AppShellSettingsRepository : AppShellSettingsGateway {
     override val currentSettings: AppShellSettings
@@ -142,7 +147,7 @@ class BackupSettingsRepository : BackupSettingsGateway {
         .distinctUntilChanged()
 
     override suspend fun update(transform: (BackupSettings) -> BackupSettings) {
-        AppConfigStore.atomicUpdate(
+        AppConfigStore.atomicUpdateAndAwait(
             read = Preferences::toBackupSettings,
             toPrefMap = BackupSettings::toPrefMap,
             transform = transform,
@@ -223,12 +228,18 @@ internal fun Preferences.toLabSettings(): LabSettings = LabSettings(
     enabled = compatDsBoolean(PreferKey.labEnabled) ?: false,
     eInkDisplay = compatDsBoolean(PreferKey.labEInkDisplay) ?: false,
     eyeProtection = compatDsBoolean(PreferKey.labEyeProtection) ?: false,
+    eInkWaterRipple = compatDsBoolean(PreferKey.labEInkWaterRipple) ?: false,
+    eInkWaterRippleSpeed = EInkWaterRippleSpeed.fromStoredValue(
+        compatDsString(PreferKey.labEInkWaterRippleSpeed)
+    ),
 )
 
 internal fun LabSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.labEnabled to enabled,
     PreferKey.labEInkDisplay to eInkDisplay,
     PreferKey.labEyeProtection to eyeProtection,
+    PreferKey.labEInkWaterRipple to eInkWaterRipple,
+    PreferKey.labEInkWaterRippleSpeed to eInkWaterRippleSpeed.storedValue,
 )
 
 internal fun Preferences.toTranslationSettings(): TranslationSettings {
@@ -267,6 +278,7 @@ internal fun Preferences.toBackupSettings(): BackupSettings = BackupSettings(
     onlyLatestBackup = compatDsBoolean(PreferKey.onlyLatestBackup) ?: true,
     backupSyncMode = compatDsString(PreferKey.backupSyncMode) ?: "both",
     backupPath = compatDsString(PreferKey.backupPath),
+    cloud = toCloudStorageSettings(),
 )
 
 internal fun BackupSettings.toPrefMap(): Map<String, Any?> = mapOf(
@@ -281,7 +293,32 @@ internal fun BackupSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.onlyLatestBackup to onlyLatestBackup,
     PreferKey.backupSyncMode to backupSyncMode,
     PreferKey.backupPath to backupPath,
+    PreferKey.cloudStorageType to cloud.type.name,
+    PreferKey.s3Containers to cloudSettingsJson.encodeToString(cloud.containers),
+    PreferKey.s3ContainerSelections to cloudSettingsJson.encodeToString(
+        mapOf("default" to cloud.defaultContainerId, "cache" to cloud.cacheContainerId),
+    ),
+    PreferKey.autoSwitchS3Container to cloud.autoSwitch,
 )
+
+private val cloudSettingsJson = Json { ignoreUnknownKeys = true }
+
+private inline fun <reified T> Preferences.cloudSetting(key: String, fallback: T): T =
+    compatDsString(key)?.let { value ->
+        runCatching { cloudSettingsJson.decodeFromString<T>(value) }.getOrNull()
+    } ?: fallback
+
+private fun Preferences.toCloudStorageSettings(): CloudStorageSettings {
+    val containers = cloudSetting(PreferKey.s3Containers, emptyList<S3Container>())
+    val selected = cloudSetting(PreferKey.s3ContainerSelections, emptyMap<String, String?>())
+    return CloudStorageSettings(
+        type = CloudStorageType.fromStoredValue(compatDsString(PreferKey.cloudStorageType)),
+        containers = containers.filter { it.id.isNotBlank() }.distinctBy(S3Container::id),
+        defaultContainerId = selected["default"],
+        cacheContainerId = selected["cache"],
+        autoSwitch = compatDsBoolean(PreferKey.autoSwitchS3Container) ?: true,
+    )
+}
 
 internal fun Preferences.toAppShellSettings(): AppShellSettings = AppShellSettings(
     themeMode = compatDsString(PreferKey.themeMode) ?: "0",

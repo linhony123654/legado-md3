@@ -1,8 +1,8 @@
 # Legado with MD3
 
 <p align="left">
-  <a href="https://github.com/HapeLee/legado-with-MD3">简体中文</a> ｜ 
-  <a href="https://github.com/HapeLee/legado-with-MD3/blob/main/English.md">English</a>
+  <a href="./README.md">简体中文</a> ｜
+  <a href="./English.md">English</a>
 </p>
 
 ---
@@ -29,6 +29,16 @@ to deliver a more modern, smooth, and consistent reading experience.
 > (Due to limited developer resources, this process may take a considerable amount of time.)
 
 ---
+
+## Porting branch
+
+This repository builds on [HapeLee/legado-with-MD3](https://github.com/HapeLee/legado-with-MD3) and keeps the [GPL-3.0 license](LICENSE).
+
+- S3-compatible backup, WebDAV and S3 chapter cache sync, a cloud library, and storage management. [Setup guide in Chinese](docs/tutorial/cloud-storage.md).
+- Radial and horizontal ripple page turns, with per-book and global settings. [Reading guide in Chinese](docs/guide/reading.md#翻页动画).
+- A shared, scrollable floating action menu for the Material theme.
+
+The [build instructions](README.md#从源码构建) cover the Core and Comic variants. The [changelog](CHANGELOG.md) lists the current branch changes.
 
 ## ✨ Branch Features
 

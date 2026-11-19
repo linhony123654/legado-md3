@@ -9,6 +9,7 @@ import io.legado.app.constant.AppLog
 import io.legado.app.constant.EventBus
 import io.legado.app.data.repository.ReadSettingsRepository
 import io.legado.app.domain.gateway.AppShellSettingsGateway
+import io.legado.app.domain.gateway.LabSettingsGateway
 import io.legado.app.domain.gateway.ReadStyleColorKey
 import io.legado.app.domain.gateway.ReadStyleGateway
 import io.legado.app.domain.gateway.ReadStyleMutation
@@ -24,6 +25,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileNotFoundException
@@ -33,7 +36,7 @@ import androidx.core.graphics.ColorUtils as AndroidColorUtils
 /**
  * 阅读样式域（R2.2 续批）：字体、取色、背景图、样式方案导入导出、日夜切换与其提醒、护眼。
  *
- * **无自持状态**：`styleConfig` / `sheetConfig` / `activeReminder` / `eyeProtection`
+ * `styleConfig` / `sheetConfig` / `activeReminder` / `eyeProtection`
  * 都被菜单栏与各设置弹层直读，且 `styleConfig` 的重建由 VM 的 `collectReadStyle()`
  * 统一驱动（见那里的三处触发说明）。故与 [ReadConfigUpdateDelegate] 同形：
  * 状态留在 [ReadBookUiState]，读写一律经 [Host]。
@@ -50,6 +53,7 @@ class ReadStyleDelegate(
     private val readStyleGateway: ReadStyleGateway,
     private val appShellSettingsGateway: AppShellSettingsGateway,
     private val themeSettingsGateway: ThemeSettingsGateway,
+    labSettingsGateway: LabSettingsGateway,
 ) {
 
     interface Host {
@@ -70,7 +74,15 @@ class ReadStyleDelegate(
     private var hasDismissedDarkReminder = false
     private var hasDismissedLightReminder = false
 
+    val labSettings = labSettingsGateway.settings.stateIn(
+        scope, SharingStarted.WhileSubscribed(), labSettingsGateway.currentSettings,
+    )
+
     // --- 字体 ---
+
+    fun setFontFolder(value: String) {
+        scope.launch { readSettingsRepository.setFontFolder(value) }
+    }
 
     fun selectFont(path: String) {
         readStyleGateway.updateCurrentStyle(stringMutation(ReadStyleStringKey.TextFont, path))

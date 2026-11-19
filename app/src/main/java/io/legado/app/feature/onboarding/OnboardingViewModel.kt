@@ -57,11 +57,11 @@ class OnboardingViewModel(
     init {
         viewModelScope.launch {
             val privacy = withContext(Dispatchers.IO) {
-                runCatching { appCtx.assets.open("privacyPolicy.md").readBytes().decodeToString() }
+                runCatching { appCtx.assets.open("privacyPolicy.md").use { it.readBytes().decodeToString() } }
                     .getOrDefault("")
             }
             val disclaimer = withContext(Dispatchers.IO) {
-                runCatching { appCtx.assets.open("disclaimer.md").readBytes().decodeToString() }
+                runCatching { appCtx.assets.open("disclaimer.md").use { it.readBytes().decodeToString() } }
                     .getOrDefault("")
             }
             _uiState.update { it.copy(privacyPolicy = privacy, disclaimer = disclaimer) }

@@ -47,7 +47,11 @@ class ExtendedSettingsSearchTest {
     private fun checkCatalog() {
         val app = RuntimeEnvironment.getApplication().also { it.injectAsAppCtx() }
         val vm = SettingsSearchViewModel(SavedStateHandle())
-        compose.setContent { AppTheme(AppUiConfiguration()) { SettingsSearchRouteScreen({}, {}, vm) } }
+        compose.setContent {
+            AppTheme(AppUiConfiguration()) {
+                SettingsSearchRouteScreen({}, {}, vm, supportsWaterRipple = true)
+            }
+        }
         val fixed = SettingsSearchCatalog.categories + SettingsSearchCatalog.items
         compose.runOnIdle {
             assertEquals(fixed.size, fixed.map { it.id }.toSet().size)
@@ -73,6 +77,24 @@ class ExtendedSettingsSearchTest {
     @Test fun `Chinese search covers every category and fixed item`() = checkCatalog()
     @Test @Config(qualifiers = "en-w400dp-h800dp")
     fun `English search covers every category and fixed item`() = checkCatalog()
+
+    @Test
+    fun `search omits iReader ripple controls without device support`() {
+        val app = RuntimeEnvironment.getApplication().also { it.injectAsAppCtx() }
+        val vm = SettingsSearchViewModel(SavedStateHandle())
+        compose.setContent {
+            AppTheme(AppUiConfiguration()) {
+                SettingsSearchRouteScreen({}, {}, vm, supportsWaterRipple = false)
+            }
+        }
+        compose.runOnIdle {
+            for (id in listOf("lab.lab_eink_water_ripple_title", "lab.lab_eink_water_ripple_speed_title")) {
+                val item = requireNotNull(SettingsSearchCatalog.find(id))
+                vm.onIntent(SettingsSearchIntent.QueryChanged(app.getString(item.titleRes)))
+                assertTrue(vm.uiState.value.results.none { it.id == id })
+            }
+        }
+    }
 
     @Test
     fun `Mochi search omits the separate progressive blur setting`() {

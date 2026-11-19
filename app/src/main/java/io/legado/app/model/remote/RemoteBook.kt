@@ -10,8 +10,9 @@ data class RemoteBook(
     val path: String,
     val size: Long,
     val lastModify: Long,
-    var contentType: String = "folder",
-    var isOnBookShelf: Boolean = false
+    val contentType: String = "folder",
+    val isOnBookShelf: Boolean = false,
+    val localBookUrl: String? = null,
 ) {
 
     val isDir get() = contentType == "folder"
@@ -20,12 +21,9 @@ data class RemoteBook(
         webDavFile.displayName,
         webDavFile.path,
         webDavFile.size,
-        webDavFile.lastModify
-    ) {
-        if (!webDavFile.isDir) {
-            contentType = webDavFile.displayName.substringAfterLast(".")
-            isOnBookShelf = LocalBook.isOnBookShelf(webDavFile.displayName)
-        }
-    }
+        webDavFile.lastModify,
+        contentType = if (webDavFile.isDir) "folder" else webDavFile.displayName.substringAfterLast("."),
+        isOnBookShelf = !webDavFile.isDir && LocalBook.isOnBookShelf(webDavFile.displayName),
+    )
 
 }

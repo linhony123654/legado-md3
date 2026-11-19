@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_library">网盘书库</string>
+    <string name="cloud_library_sources">书库源</string>
+    <string name="cloud_library_add_source">添加书库源</string>
+    <string name="cloud_library_edit_source">编辑书库源</string>
+    <string name="cloud_library_choose_source">从右上角添加或选择书库源。</string>
+    <string name="cloud_library_remove_source">移除本机的书库源「%1$s」？</string>
+    <string name="cloud_library_default_webdav">备份 WebDAV</string>
+    <string name="cloud_library_default_description">使用备份设置中的 WebDAV 账号</string>
+    <string name="cloud_library_s3_container">S3 容器</string>
+    <string name="cloud_library_select_container">选择容器</string>
+    <string name="cloud_library_s3_folder">桶内书库目录（可选）</string>
+    <string name="cloud_library_username">用户名</string>
+    <string name="cloud_library_password">密码</string>
+    <string name="cloud_library_import">添加到书架</string>
+    <string name="cloud_library_update">重新下载书籍</string>
+    <string name="storage_management">存储管理</string>
+    <string name="storage_current_usage">应用当前占用</string>
+    <string name="storage_usage_detail">用户数据 %1$s · 缓存 %2$s</string>
+    <string name="storage_cache">缓存</string>
+    <string name="storage_user_data">用户数据</string>
+    <string name="storage_reading_cache">阅读缓存</string>
+    <string name="storage_network_cache">网络缓存和图片预览</string>
+    <string name="storage_temporary_files">临时文件</string>
+    <string name="storage_translations">翻译结果</string>
+    <string name="storage_books_and_files">书籍与其他文件</string>
+    <string name="storage_database_settings">数据库与设置</string>
+    <string name="storage_directories">存储目录</string>
+    <string name="storage_app_directory">应用数据目录</string>
+    <string name="storage_folder_unset">选择导入书籍的保存位置</string>
+    <string name="storage_choose_folder">选择目录</string>
+    <string name="storage_partial">部分文件暂不可统计。</string>
+    <string name="storage_read_error">读取存储占用失败。</string>
+    <string name="storage_folder_error">无法保存所选目录。</string>
+    <string name="storage_clear_network_confirm">清理可重新生成的网络缓存和图片预览？</string>
+</resources>

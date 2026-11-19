@@ -182,6 +182,7 @@ object MainNavigator {
             MainRouteSettingsCover,
             MainRouteSettingsTheme,
             MainRouteSettingsBackup,
+            MainRouteSettingsS3Containers,
             MainRouteSettingsAi,
             is MainRouteSettingsAiProviderEdit,
             is MainRouteSettingsAiModelEdit,
@@ -202,6 +203,7 @@ object MainNavigator {
             MainRouteImportRemote,
             is MainRouteCache,
             MainRouteBookCacheManage,
+            MainRouteStorageManagement,
             is MainRouteReadBook,
             is MainRouteReadManga -> {
                 if (

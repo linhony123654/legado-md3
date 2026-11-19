@@ -18,6 +18,8 @@ object PageAnim {
     const val iosCurlPageAnim = 6
     const val googleCurlPageAnim = 7
     const val parallaxPageAnim = 8
+    const val ripplePageAnim = 9
+    const val horizontalRipplePageAnim = 10
 
     @Target(AnnotationTarget.VALUE_PARAMETER)
     @Retention(AnnotationRetention.SOURCE)
@@ -31,6 +33,8 @@ object PageAnim {
         iosCurlPageAnim,
         googleCurlPageAnim,
         parallaxPageAnim,
+        ripplePageAnim,
+        horizontalRipplePageAnim,
     )
     annotation class Anim
 

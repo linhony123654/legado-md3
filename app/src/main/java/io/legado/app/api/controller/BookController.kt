@@ -46,9 +46,10 @@ object BookController {
 
     private val bookshelfGateway by lazy { GlobalContext.get().get<BookshelfSettingsGateway>() }
 
-    private lateinit var book: Book
-    private var bookSource: BookSource? = null
-    private var bookUrl: String = ""
+    private data class ImageBook(val book: Book, val source: BookSource?)
+
+    @Volatile
+    private var cachedImageBook: ImageBook? = null
     private val defaultCoverCache by lazy { WeakHashMap<Drawable, Bitmap>() }
 
     /**
@@ -120,15 +121,16 @@ object BookController {
         val src = parameters["path"]?.firstOrNull()
             ?: return returnData.setErrorMsg("图片链接为空")
         val width = parameters["width"]?.firstOrNull()?.toInt() ?: 640
-        if (this.bookUrl != bookUrl) {
-            this.book = appDb.bookDao.getBook(bookUrl)
+        val imageBook = cachedImageBook?.takeIf { it.book.bookUrl == bookUrl } ?: run {
+            val book = appDb.bookDao.getBook(bookUrl)
                 ?: return returnData.setErrorMsg("bookUrl不对")
-            this.bookSource = appDb.bookSourceDao.getBookSource(book.origin)
+            ImageBook(book, appDb.bookSourceDao.getBookSource(book.origin)).also {
+                cachedImageBook = it
+            }
         }
-        this.bookUrl = bookUrl
         val bitmap = runBlocking {
-            ImageProvider.cacheImage(book, src, bookSource)
-            ImageProvider.getImage(book, src, width)
+            ImageProvider.cacheImage(imageBook.book, src, imageBook.source)
+            ImageProvider.getImage(imageBook.book, src, width)
         }
         return returnData.setData(bitmap)
     }
@@ -145,26 +147,24 @@ object BookController {
             }
             val book = appDb.bookDao.getBook(bookUrl)
                 ?: return returnData.setErrorMsg("未在数据库找到对应书籍，请先添加")
-            if (book.isLocal) {
-                val toc = LocalBook.getChapterList(book)
-                appDb.bookChapterDao.delByBook(book.bookUrl)
-                appDb.bookChapterDao.insert(*toc.toTypedArray())
-                appDb.bookDao.update(book)
-                return returnData.setData(toc)
+            val toc = if (book.isLocal) {
+                LocalBook.getChapterList(book)
             } else {
                 val bookSource = appDb.bookSourceDao.getBookSource(book.origin)
                     ?: return returnData.setErrorMsg("未找到对应书源,请换源")
-                val toc = runBlocking {
+                runBlocking {
                     if (book.tocUrl.isBlank()) {
                         WebBook.getBookInfoAwait(bookSource, book)
                     }
                     WebBook.getChapterListAwait(bookSource, book).getOrThrow()
                 }
+            }
+            appDb.runInTransaction {
                 appDb.bookChapterDao.delByBook(book.bookUrl)
                 appDb.bookChapterDao.insert(*toc.toTypedArray())
                 appDb.bookDao.update(book)
-                return returnData.setData(toc)
             }
+            return returnData.setData(toc)
         } catch (e: Exception) {
             return returnData.setErrorMsg(e.localizedMessage ?: "refresh toc error")
         }
@@ -199,8 +199,8 @@ object BookController {
         if (index == null) {
             return returnData.setErrorMsg("参数index不能为空, 请指定目录序号")
         }
-        val book = appDb.bookDao.getBook(bookUrl)
-        if (book?.isLocalManga == true) {
+        val book = appDb.bookDao.getBook(bookUrl) ?: return returnData.setErrorMsg("未找到")
+        if (book.isLocalManga) {
             return returnData.setErrorMsg(appCtx.getString(R.string.local_manga_requires_reader))
         }
         val chapter = runBlocking {
@@ -213,7 +213,7 @@ object BookController {
             }
             chapter
         }
-        if (book == null || chapter == null) {
+        if (chapter == null) {
             return returnData.setErrorMsg("未找到")
         }
         fun response(raw: String): ReturnData = runBlocking {

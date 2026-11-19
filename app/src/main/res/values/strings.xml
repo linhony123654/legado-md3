@@ -2597,6 +2597,14 @@
     <string name="lab_eink_display_title">E-Ink Display</string>
     <string name="lab_eink_display_summary">Show E-Ink display option in the tablet interface</string>
     <string name="lab_eink_display_hint">You can adjust E-Ink display settings in Theme → Display options</string>
+    <string name="lab_eink_water_ripple_group">Page Turn</string>
+    <string name="lab_eink_water_ripple_title">Water Ripple Page Turn</string>
+    <string name="lab_eink_water_ripple_summary">E-ink driver refresh effect on iReader SmartOS 4.0+</string>
+    <string name="lab_eink_water_ripple_speed_title">Ripple Speed</string>
+    <string name="lab_eink_water_ripple_speed_fast">Fast</string>
+    <string name="lab_eink_water_ripple_speed_standard">Standard</string>
+    <string name="lab_eink_water_ripple_speed_slow">Slow</string>
+    <string name="lab_eink_water_ripple_hint">Page turn animation is set to none while enabled; the e-ink driver renders the ripple.</string>
     <string name="lab_diagnostics">Diagnostics</string>
     <string name="lab_page_estimate_diagnostics_title">Export page estimate diagnostics</string>
     <string name="lab_page_estimate_diagnostics_summary">Share the latest local-only estimate and correction records. Nothing is uploaded automatically.</string>
@@ -4023,6 +4031,8 @@
     <string name="page_anim_ios_curl">iOS Curl</string>
     <string name="page_anim_google_curl">Google Curl</string>
     <string name="page_anim_parallax">Parallax</string>
+    <string name="page_anim_ripple">Water ripple</string>
+    <string name="page_anim_horizontal_ripple">Horizontal ripple</string>
     <string name="bookmark_target_content_mismatch">The content has changed or its original location can no longer be verified, redirect anyway?</string>
     <string name="search_content_changed">The content or processing settings changed. Please search again.</string>
     <string name="a11y_close_read_menu">Close reading menu</string>

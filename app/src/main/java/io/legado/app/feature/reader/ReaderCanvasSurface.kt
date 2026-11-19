@@ -98,6 +98,8 @@ import io.legado.app.R
 import io.legado.app.domain.model.TextProcessStyle
 import io.legado.app.feature.reader.components.ioscurl.IosCurlPageStack
 import io.legado.app.feature.reader.components.ioscurl.IosCurlTurn
+import io.legado.app.feature.reader.components.ripple.HorizontalRipplePageStack
+import io.legado.app.feature.reader.components.ripple.RipplePageStack
 import io.legado.app.feature.reader.components.googlecurl.GoogleCurlPageStack
 import io.legado.app.feature.reader.core.transition.ReaderParallaxPolicy
 import io.legado.app.feature.reader.core.accessibility.ReaderAccessibilityPolicy
@@ -199,7 +201,7 @@ private const val SelectionHandleFadeInMillis = 140
  * 就绪信号由翻页栈的捕获协程发出，可能因组合层重启或翻页栈未进入组合而丢失；
  * 无上限等待会让本次翻页的偏移动画永远不开始。
  */
-private const val MAX_GOOGLE_CURL_READY_WAIT_FRAMES = 30
+private const val MAX_TURN_SNAPSHOT_WAIT_FRAMES = 30
 
 @Composable
 fun ReaderCanvasSurface(
@@ -219,6 +221,11 @@ fun ReaderCanvasSurface(
     modifier: Modifier = Modifier,
     onPreviousPage: () -> ReaderPageWindow?,
     onNextPage: () -> ReaderPageWindow?,
+    /**
+     * 一次翻页提交、新窗口写入绘制之前的同步通知（滚动跨页不触发）。
+     * 宿主用于墨水屏 EPD 驱动效果：必须赶在新页上屏前发出驱动指令。
+     */
+    onPageTurnCommitted: (ReaderTurnDirection) -> Unit = {},
     onPageBoundaryReached: (ReaderTurnDirection) -> Unit,
     /**
      * 书中业务上是否存在邻章（对照旧 View `ReadView.hasNextChapter()` / `hasPrevChapter()`）。
@@ -278,7 +285,8 @@ fun ReaderCanvasSurface(
     }
     val animationScope = rememberCoroutineScope()
     val iosCurl = remember { IosCurlTurn() }
-    var googleCurlReady by remember { mutableStateOf(false) }
+    var turnSnapshotsReady by remember { mutableStateOf(false) }
+    var rippleTouchOrigin by remember { mutableStateOf<Offset?>(null) }
     val curlDensity = LocalDensity.current.density
     val hapticFeedback = LocalHapticFeedback.current
     val scrollDecay = rememberSplineBasedDecay<Float>()
@@ -298,7 +306,7 @@ fun ReaderCanvasSurface(
      * 不要把 `transition` 读到组合期，否则拖拽的每一帧都会重组整个画布。
      */
     fun applyTransition(next: ReaderPageTransition) {
-        if (!next.dragging || next.direction != transition.direction) googleCurlReady = false
+        if (!next.dragging || next.direction != transition.direction) turnSnapshotsReady = false
         if (next.direction != null && next.dragging) {
             committedTurnPageId = null
             committedTurnOriginId = null
@@ -315,6 +323,7 @@ fun ReaderCanvasSurface(
     var pendingTurnOrigin by remember { mutableStateOf<ReaderPageId?>(null) }
     val latestPreviousPage by rememberUpdatedState(onPreviousPage)
     val latestNextPage by rememberUpdatedState(onNextPage)
+    val latestPageTurnCommitted by rememberUpdatedState(onPageTurnCommitted)
     val latestPageBoundaryReached by rememberUpdatedState(onPageBoundaryReached)
     val latestHasNextChapter by rememberUpdatedState(hasNextChapter)
     val latestHasPreviousChapter by rememberUpdatedState(hasPreviousChapter)
@@ -535,6 +544,8 @@ fun ReaderCanvasSurface(
             null -> null
         }
         if (window != null) {
+            // EPD 驱动效果只认"下一次刷新"：指令必须先于新窗口进入绘制发出。
+            direction?.let { latestPageTurnCommitted(it) }
             pendingPageBase = base
             pendingPageWindow = window
         }
@@ -621,9 +632,9 @@ fun ReaderCanvasSurface(
             // Cold page capture must finish before a tap/keyboard turn consumes its duration.
             // 等待必须有上限：就绪信号由翻页栈发出，一旦丢失（组合层重启 / 翻页栈未进入
             // 组合 / 捕获被取消），无上限等待会让本次翻页的偏移动画永远不开始。
-            if (transitionMode == ReaderTransitionMode.GOOGLE_CURL) {
+            if (transitionMode == ReaderTransitionMode.GOOGLE_CURL || transitionMode == ReaderTransitionMode.RIPPLE) {
                 var frames = 0
-                while (!googleCurlReady && frames < MAX_GOOGLE_CURL_READY_WAIT_FRAMES) {
+                while (!turnSnapshotsReady && frames < MAX_TURN_SNAPSHOT_WAIT_FRAMES) {
                     withFrameNanos { }
                     frames++
                 }
@@ -645,7 +656,7 @@ fun ReaderCanvasSurface(
             finishPageTurn()
         }
     }
-    fun tapPageTurn(direction: ReaderTurnDirection) {
+    fun tapPageTurn(direction: ReaderTurnDirection, touchOrigin: Offset?) {
         val window = currentPageWindow()
         // 放行以"书中是否还有邻章"为准（对照旧 View TextPageFactory.hasNext/hasPrev）：
         // 邻章排版滞后于阅读进度时窗口里还没有邻页，但仍必须把翻页交给宿主，
@@ -655,6 +666,9 @@ fun ReaderCanvasSurface(
             return
         }
         val width = window.current?.widthPx?.toFloat() ?: return
+        if (transitionMode == ReaderTransitionMode.RIPPLE) {
+            rippleTouchOrigin = touchOrigin
+        }
         if (transitionMode == ReaderTransitionMode.IOS_CURL) {
             iosCurl.begin(direction, window.current.widthPx, window.current.heightPx,
                 curlDensity, animationScope, automatic = true, speed = latestPageTurnSpeed)
@@ -796,15 +810,15 @@ fun ReaderCanvasSurface(
             }
         }
     }
-    fun dispatchTapAction(action: ReaderTapAction) {
+    fun dispatchTapAction(action: ReaderTapAction, touchOrigin: Offset? = null) {
         when (action) {
             ReaderTapAction.MENU -> onToggleMenu()
             ReaderTapAction.NEXT_PAGE -> if (transitionMode == ReaderTransitionMode.SCROLL) {
                 tapScrollPage(ReaderTurnDirection.NEXT)
-            } else tapPageTurn(ReaderTurnDirection.NEXT)
+            } else tapPageTurn(ReaderTurnDirection.NEXT, touchOrigin)
             ReaderTapAction.PREVIOUS_PAGE -> if (transitionMode == ReaderTransitionMode.SCROLL) {
                 tapScrollPage(ReaderTurnDirection.PREVIOUS)
-            } else tapPageTurn(ReaderTurnDirection.PREVIOUS)
+            } else tapPageTurn(ReaderTurnDirection.PREVIOUS, touchOrigin)
             else -> latestTapAction(action)
         }
     }
@@ -1402,6 +1416,9 @@ fun ReaderCanvasSurface(
                             }
                         }
                         if (horizontalTurn && transitionMode != ReaderTransitionMode.SCROLL) {
+                            if (transitionMode == ReaderTransitionMode.RIPPLE && !transition.dragging) {
+                                rippleTouchOrigin = down.position
+                            }
                             applyTransition(
                                 horizontalDrag?.transition(
                                     total.x, size.width.toFloat(),
@@ -1619,7 +1636,8 @@ fun ReaderCanvasSurface(
                             down.position.y,
                             size.width.toFloat(),
                             size.height.toFloat(),
-                        )
+                        ),
+                        touchOrigin = down.position,
                     )
                 }
             }
@@ -1697,7 +1715,41 @@ fun ReaderCanvasSurface(
                         selectionColor, textAccentColor, textSelection, selectionPreviewStyle, width, height)
                 },
                 settled = { it.isSnapshotSettled(cachedImage) },
-                onReady = { googleCurlReady = true },
+                onReady = { turnSnapshotsReady = true },
+            ) { page ->
+                ReaderPageCanvas(page, backgroundColor, pageBackgroundImage, backgroundImageAlpha,
+                    selectionColor, textAccentColor, Modifier.fillMaxSize(), textSelection,
+                    selectionPreviewStyle, cachedImage, loadImage, redrawSignal = redrawSignal)
+            }
+        } else if (transitionMode == ReaderTransitionMode.RIPPLE && composedTurnDirection != null) {
+            RipplePageStack(
+                pages = pages,
+                direction = composedTurnDirection,
+                touchOrigin = rippleTouchOrigin,
+                progress = { (abs(displayOffset) / current.widthPx.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                redrawSignal = redrawSignal,
+                snapshots = pageSnapshots,
+                baseLayer = baseSnapshotLayer,
+                revealLayer = revealSnapshotLayer,
+                snapshotKey = { page, width, height ->
+                    pageSnapshotKey(page, backgroundColor, pageBackgroundImage, backgroundImageAlpha,
+                        selectionColor, textAccentColor, textSelection, selectionPreviewStyle, width, height)
+                },
+                settled = { it.isSnapshotSettled(cachedImage) },
+                onReady = { turnSnapshotsReady = true },
+            ) { page ->
+                ReaderPageCanvas(page, backgroundColor, pageBackgroundImage, backgroundImageAlpha,
+                    selectionColor, textAccentColor, Modifier.fillMaxSize(), textSelection,
+                    selectionPreviewStyle, cachedImage, loadImage, redrawSignal = redrawSignal)
+            }
+        } else if (transitionMode == ReaderTransitionMode.HORIZONTAL_RIPPLE && composedTurnDirection != null) {
+            HorizontalRipplePageStack(
+                pages = pages,
+                direction = composedTurnDirection,
+                progress = { (abs(displayOffset) / current.widthPx.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                redrawSignal = redrawSignal,
+                baseLayer = baseSnapshotLayer,
+                revealLayer = revealSnapshotLayer,
             ) { page ->
                 ReaderPageCanvas(page, backgroundColor, pageBackgroundImage, backgroundImageAlpha,
                     selectionColor, textAccentColor, Modifier.fillMaxSize(), textSelection,

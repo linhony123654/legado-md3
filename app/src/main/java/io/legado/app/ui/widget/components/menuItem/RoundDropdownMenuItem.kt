@@ -197,6 +197,7 @@ fun RoundDropdownMenuItem(
             }
         }
         ComposeEngine.Material -> {
+            val floating = LocalFloatingActionMenu.current
             val legadoColorScheme = LegadoTheme.colorScheme
             val selectedContentColor = legadoColorScheme.primary
             val defaultContentColor = legadoColorScheme.onSurface
@@ -213,7 +214,7 @@ fun RoundDropdownMenuItem(
                     else -> defaultContentColor.copy(alpha = 0.38f)
                 }
             }
-            val containerColor = legadoColorScheme.surface
+            val containerColor = if (floating) Color.Transparent else legadoColorScheme.surface
 
             Surface(
                 onClick = onClick,
@@ -245,7 +246,8 @@ fun RoundDropdownMenuItem(
                         Text(
                             modifier = Modifier.widthIn(max = 200.dp),
                             text = text,
-                            style = LegadoTheme.typography.labelLargeEmphasized,
+                            style = if (floating) LegadoTheme.typography.bodyLarge
+                            else LegadoTheme.typography.labelLargeEmphasized,
                             color = contentColor
                         )
                     }

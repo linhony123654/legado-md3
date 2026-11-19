@@ -12,7 +12,9 @@ enum class ReaderTransitionMode {
     FADE,
     NONE,
     GOOGLE_CURL,
-    PARALLAX;
+    PARALLAX,
+    RIPPLE,
+    HORIZONTAL_RIPPLE;
 
     companion object {
         fun fromPageAnim(value: Int): ReaderTransitionMode = when (value) {
@@ -24,6 +26,8 @@ enum class ReaderTransitionMode {
             6 -> IOS_CURL
             7 -> GOOGLE_CURL
             8 -> PARALLAX
+            9 -> RIPPLE
+            10 -> HORIZONTAL_RIPPLE
             else -> NONE
         }
     }

@@ -14,8 +14,12 @@ export const useLoading = (
   let loadingInstance: ReturnType<typeof ElLoading.service> | null = null
   const closeLoading = () => (isLoading.value = false)
   const showLoading = () => (isLoading.value = true)
+  const closeOverlay = () => {
+    loadingInstance?.close()
+    loadingInstance = null
+  }
   watch(isLoading, loading => {
-    if (!loading) return loadingInstance?.close()
+    if (!loading) return closeOverlay()
     loadingInstance = ElLoading.service({
       target: unref(target),
       spinner: spinner,
@@ -32,9 +36,7 @@ export const useLoading = (
     return promise.finally(closeLoading)
   }
 
-  onUnmounted(() => {
-    closeLoading()
-  })
+  onUnmounted(closeOverlay)
 
   return { isLoading, showLoading, closeLoading, loadingWrapper }
 }

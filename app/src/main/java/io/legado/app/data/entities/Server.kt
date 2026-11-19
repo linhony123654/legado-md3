@@ -23,7 +23,7 @@ data class Server(
 ) : Parcelable {
 
     enum class TYPE {
-        WEBDAV
+        WEBDAV, S3
     }
 
     override fun hashCode(): Int {
@@ -46,6 +46,12 @@ data class Server(
     fun getWebDavConfig(): WebDavConfig? {
         return if (type == TYPE.WEBDAV) GSON.fromJsonObject<WebDavConfig>(config).getOrNull() else null
     }
+
+    fun getS3Config(): S3BookConfig? {
+        return if (type == TYPE.S3) GSON.fromJsonObject<S3BookConfig>(config).getOrNull() else null
+    }
+
+    data class S3BookConfig(val containerId: String, val folder: String = "")
 
     @Parcelize
     data class WebDavConfig(

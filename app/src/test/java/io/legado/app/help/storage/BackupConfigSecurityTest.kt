@@ -1,10 +1,19 @@
 package io.legado.app.help.storage
 
+import io.legado.app.constant.PreferKey
 import io.legado.app.data.local.preferences.LocalPreferencesKeys
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackupConfigSecurityTest {
+    @Test
+    fun s3CredentialsAreNotIncludedInPortableBackups() {
+        assertTrue(PreferKey.s3Containers in alwaysIgnoredPreferenceKeys)
+        assertTrue(PreferKey.s3ContainerSelections in alwaysIgnoredPreferenceKeys)
+        assertTrue("s3SecretKey" in alwaysIgnoredPreferenceKeys)
+        assertTrue("s3SessionToken" in alwaysIgnoredPreferenceKeys)
+    }
+
 
     @Test
     fun `local password and migration marker are never exported`() {

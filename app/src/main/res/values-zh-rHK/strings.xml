@@ -2046,6 +2046,14 @@
     <string name="lab_eink_display_hint">可在主題 → 顯示選項中調整 E-Ink 顯示設定</string>
     <string name="lab_eink_display_summary">在平板介面中顯示 E-Ink 顯示選項</string>
     <string name="lab_eink_display_title">E-Ink 顯示</string>
+    <string name="lab_eink_water_ripple_group">翻頁</string>
+    <string name="lab_eink_water_ripple_title">水波紋翻頁</string>
+    <string name="lab_eink_water_ripple_summary">掌閱 SmartOS 4.0+ E-Ink 驅動級刷新效果</string>
+    <string name="lab_eink_water_ripple_speed_title">水波紋速度</string>
+    <string name="lab_eink_water_ripple_speed_fast">快速</string>
+    <string name="lab_eink_water_ripple_speed_standard">標準</string>
+    <string name="lab_eink_water_ripple_speed_slow">慢速</string>
+    <string name="lab_eink_water_ripple_hint">開啟後翻頁動畫自動設為無，由 E-Ink 驅動呈現水波紋。</string>
     <string name="lab_enabled_summary">開啟以顯示實驗性功能。這些功能可能不穩定。</string>
     <string name="lab_enabled_title">啟用實驗室</string>
     <string name="lab_setting">實驗室</string>
@@ -3112,6 +3120,8 @@
     <string name="page_anim_ios_curl">iOS仿真</string>
     <string name="page_anim_google_curl">Google仿真</string>
     <string name="page_anim_parallax">視差</string>
+    <string name="page_anim_ripple">水波紋</string>
+    <string name="page_anim_horizontal_ripple">橫向漣漪</string>
     <string name="bookmark_target_content_mismatch">正文已變動或無法驗證原位置，仍要跳轉嗎？</string>
     <string name="search_content_changed">正文或處理設定已變更，請重新搜尋。</string>
     <string name="a11y_close_read_menu">關閉閱讀選單</string>

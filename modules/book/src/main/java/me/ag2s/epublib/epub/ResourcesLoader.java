@@ -3,6 +3,7 @@ package me.ag2s.epublib.epub;
 import android.util.Log;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Enumeration;
@@ -73,8 +74,9 @@ public class ResourcesLoader {
             if (shouldLoadLazy(href, lazyLoadedTypes)) {
                 resource = new LazyResource(resourceProvider, zipEntry.getSize(), href);
             } else {
-                resource = ResourceUtil
-                        .createResource(zipEntry.getName(), zipFileWrapper.getInputStream(zipEntry));
+                try (InputStream stream = zipFileWrapper.getInputStream(zipEntry)) {
+                    resource = ResourceUtil.createResource(href, stream);
+                }
             }
 
             if (resource.getMediaType() == MediaTypes.XHTML) {

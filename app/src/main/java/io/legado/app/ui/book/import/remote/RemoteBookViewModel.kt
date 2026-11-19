@@ -5,10 +5,10 @@ import androidx.core.net.toUri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import io.legado.app.R
 import io.legado.app.base.BaseViewModel
 import io.legado.app.constant.AppConst
 import io.legado.app.constant.AppLog
-import io.legado.app.constant.BookType
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.Server
 import io.legado.app.data.repository.BookImportRepository
@@ -16,10 +16,9 @@ import io.legado.app.data.repository.RemoteBookRepository
 import io.legado.app.domain.gateway.ImportBookSettingsGateway
 import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.exception.NoStackTraceException
-import io.legado.app.model.analyzeRule.CustomUrl
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.model.remote.RemoteBook
-import io.legado.app.model.remote.RemoteBookWebDav
+import io.legado.app.model.remote.RemoteBookManager
 import io.legado.app.ui.widget.components.list.InteractionState
 import io.legado.app.ui.widget.components.list.ListUiState
 import io.legado.app.ui.widget.components.list.SelectableItem
@@ -30,7 +29,13 @@ import io.legado.app.utils.FileDoc
 import io.legado.app.utils.find
 import io.legado.app.utils.isUri
 import io.legado.app.utils.takePersistablePermissionSafely
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,6 +46,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 @Immutable
@@ -59,6 +65,17 @@ data class RemoteBookItemUi(
 ) : SelectableItem<String>
 
 @Immutable
+data class RemoteLibrarySourceItem(
+    val id: Long,
+    val name: String,
+    val type: Server.TYPE,
+    private val config: String?,
+    private val order: Int,
+) {
+    fun server(): Server = Server(id = id, name = name, type = type, config = config, sortNumber = order)
+}
+
+@Immutable
 data class RemoteBookUiState(
     override val items: List<RemoteBookItemUi> = emptyList(),
     override val selectedIds: Set<Any> = emptySet(),
@@ -67,8 +84,10 @@ data class RemoteBookUiState(
     val navigation: NavigationState = NavigationState(),
     val sortKey: RemoteBookSort = RemoteBookSort.Default,
     val sortAscending: Boolean = false,
-    val servers: List<Server> = emptyList(),
-    val selectedServerId: Long = AppConst.DEFAULT_WEBDAV_ID
+    val servers: ImmutableList<RemoteLibrarySourceItem> = persistentListOf(),
+    val selectedServerId: Long = AppConst.DEFAULT_WEBDAV_ID,
+    val s3Containers: ImmutableList<Pair<String, String>> = persistentListOf(),
+    val connectionError: String? = null,
 ) : ListUiState<RemoteBookItemUi> {
     override val isSearch: Boolean get() = interaction.isSearchMode
     override val isLoading: Boolean get() = interaction.isLoading
@@ -126,9 +145,9 @@ class RemoteBookViewModel(
         val interaction: InteractionState = InteractionState(isLoading = true),
         val searchKey: String = "",
         val selectedIds: Set<String> = emptySet(),
-        val remoteBookWebDav: RemoteBookWebDav? = null,
-        val isDefaultWebdav: Boolean = false,
-        val selectedServerId: Long = AppConst.DEFAULT_WEBDAV_ID
+        val library: RemoteBookManager? = null,
+        val selectedServerId: Long = AppConst.DEFAULT_WEBDAV_ID,
+        val connectionError: String? = null,
     )
 
     private val _state = MutableStateFlow(
@@ -136,12 +155,13 @@ class RemoteBookViewModel(
             selectedServerId = importBookSettingsGateway.currentSettings.remoteServerId,
         )
     )
-    private val _effects = MutableSharedFlow<RemoteBookEffect>(extraBufferCapacity = 1)
+    private val _effects = MutableSharedFlow<RemoteBookEffect>(extraBufferCapacity = 16)
     val effects = _effects.asSharedFlow()
+    private var listingJob: Job? = null
 
     fun dispatch(intent: RemoteBookIntent) {
         when (intent) {
-            RemoteBookIntent.Initialize -> initData { loadRemoteBookList() }
+            RemoteBookIntent.Initialize -> if (listingJob == null) initData()
             RemoteBookIntent.Refresh -> refreshData()
             is RemoteBookIntent.SearchToggle -> setSearchMode(intent.enabled)
             is RemoteBookIntent.SearchChange -> setSearchKey(intent.query)
@@ -182,9 +202,11 @@ class RemoteBookViewModel(
     val uiState: StateFlow<RemoteBookUiState> = combine(
         _state,
         repository.flowLocalBooks(),
-        repository.flowServers()
-    ) { state, localBooks, servers ->
+        repository.flowServers(),
+        repository.flowS3Containers(),
+    ) { state, localBooks, servers, s3Containers ->
         val localFileNames = localBooks.map { it.originName }.toSet()
+        val localUrls = localBooks.mapTo(hashSetOf()) { it.bookUrl }
 
         val sortedBooks = sortBooks(state.remoteBooks, state.sortKey, state.sortAscending)
         val filteredBooks = if (state.searchKey.isBlank()) {
@@ -195,27 +217,35 @@ class RemoteBookViewModel(
 
         RemoteBookUiState(
             items = filteredBooks.map { book ->
-                val isOnShelf = if (book.isDir) false else localFileNames.contains(book.filename)
+                val isOnShelf = !book.isDir && (
+                    book.localBookUrl?.let(localUrls::contains) ?: localFileNames.contains(book.filename)
+                )
                 val updatedBook =
                     if (book.isOnBookShelf != isOnShelf) book.copy(isOnBookShelf = isOnShelf) else book
                 RemoteBookItemUi(
                     remoteBook = updatedBook,
-                    nameWithoutExtension = book.filename.substringBeforeLast("."),
+                    nameWithoutExtension = if (book.isDir) book.filename else book.filename.substringBeforeLast("."),
                     formattedSize = ConvertUtils.formatFileSize(book.size),
-                    formattedDate = AppConst.dateFormat.format(book.lastModify)
+                    formattedDate = if (book.lastModify > 0) AppConst.dateFormat.format(book.lastModify) else ""
                 )
             },
             selectedIds = state.selectedIds,
             searchKey = state.searchKey,
             interaction = state.interaction,
             navigation = NavigationState(
-                pathNames = listOf(if (state.isDefaultWebdav) "books" else "/").plus(state.dirList.map { it.filename }),
+                pathNames = listOf(
+                    servers.firstOrNull { it.id == state.selectedServerId }?.name
+                        ?: context.getString(R.string.cloud_library_default_webdav)
+                ) + state.dirList.map { it.filename },
                 canGoBack = state.dirList.isNotEmpty()
             ),
             sortKey = state.sortKey,
             sortAscending = state.sortAscending,
-            servers = servers,
-            selectedServerId = state.selectedServerId
+            servers = servers.map { RemoteLibrarySourceItem(it.id, it.name, it.type, it.config, it.sortNumber) }
+                .toImmutableList(),
+            selectedServerId = state.selectedServerId,
+            s3Containers = s3Containers.toImmutableList(),
+            connectionError = state.connectionError,
         )
     }.flowOn(Dispatchers.Default)
         .stateIn(
@@ -224,78 +254,80 @@ class RemoteBookViewModel(
             initialValue = RemoteBookUiState()
         )
 
-    fun initData(onSuccess: () -> Unit) {
-        viewModelScope.launch {
-            try {
-                val selectedServerId = importBookSettingsGateway.currentSettings.remoteServerId
-                val webDav = repository.createWebDav(selectedServerId)
-                if (webDav != null) {
-                    _state.update {
-                        it.copy(
-                            remoteBookWebDav = webDav,
-                            isDefaultWebdav = false,
-                            selectedServerId = selectedServerId
-                        )
-                    }
-                    onSuccess()
-                } else {
-                    val defaultWebDav = repository.getDefaultBookWebDav()
-                        ?: throw NoStackTraceException("webDav没有配置")
-                    _state.update {
-                        it.copy(
-                            remoteBookWebDav = defaultWebDav,
-                            isDefaultWebdav = true,
-                            selectedServerId = AppConst.DEFAULT_WEBDAV_ID
-                        )
-                    }
-                    onSuccess()
-                }
-            } catch (e: Exception) {
-                _effects.tryEmit(RemoteBookEffect.ShowToast("初始化webDav出错:${e.localizedMessage}"))
-                _state.update { it.copy(interaction = it.interaction.copy(isLoading = false)) }
+    private fun initData(serverId: Long? = null) {
+        val requestedId = serverId ?: importBookSettingsGateway.currentSettings.remoteServerId
+        _state.update {
+            it.copy(library = null, selectedServerId = requestedId, dirList = emptyList())
+        }
+        browse {
+            if (serverId != null) importBookSettingsGateway.update { it.copy(remoteServerId = serverId) }
+            val (server, library) = withContext(Dispatchers.IO) {
+                val saved = requestedId.takeUnless { it == AppConst.DEFAULT_WEBDAV_ID }
+                    ?.let { repository.getServer(it) }
+                saved to repository.openLibrary(saved)
             }
+            _state.update {
+                it.copy(library = library, selectedServerId = server?.id ?: AppConst.DEFAULT_WEBDAV_ID)
+            }
+            val selected = library ?: throw NoStackTraceException(context.getString(R.string.cloud_library_choose_source))
+            val books = withContext(Dispatchers.IO) { repository.loadBooks(selected, null) }
+            _state.update { it.copy(remoteBooks = books) }
         }
     }
 
-    fun loadRemoteBookList(path: String? = null) {
-        _state.update { it.copy(interaction = it.interaction.copy(isLoading = true)) }
-        viewModelScope.launch {
+    private fun loadRemoteBookList(path: String?) {
+        val library = _state.value.library
+        if (library == null) {
+            initData()
+            return
+        }
+        browse {
+            val books = withContext(Dispatchers.IO) { repository.loadBooks(library, path) }
+            _state.update { it.copy(remoteBooks = books) }
+        }
+    }
+
+    private fun browse(load: suspend () -> Unit) {
+        listingJob?.cancel()
+        _state.update {
+            it.copy(
+                remoteBooks = emptyList(), selectedIds = emptySet(), connectionError = null,
+                interaction = it.interaction.copy(isLoading = true),
+            )
+        }
+        listingJob = viewModelScope.launch {
             try {
-                val webDav = _state.value.remoteBookWebDav
-                    ?: throw NoStackTraceException("没有配置webDav")
-                val bookList = withContext(Dispatchers.IO) {
-                    repository.loadBooks(webDav, path)
-                }
-                _state.update { it.copy(remoteBooks = bookList) }
+                load()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                AppLog.put("获取webDav书籍出错\n${e.localizedMessage}", e)
-                _effects.tryEmit(RemoteBookEffect.ShowToast("获取webDav书籍出错\n${e.localizedMessage}"))
+                _state.update { it.copy(connectionError = e.localizedMessage ?: context.getString(R.string.error)) }
             } finally {
-                _state.update { it.copy(interaction = it.interaction.copy(isLoading = false)) }
+                if (currentCoroutineContext().isActive) {
+                    _state.update { it.copy(interaction = it.interaction.copy(isLoading = false)) }
+                }
             }
         }
     }
 
     suspend fun addToBookshelf(remoteBooks: Set<RemoteBook>): Result<Unit> {
+        val current = _state.value
+        val library = current.library ?: return Result.success(Unit)
+        if (current.interaction.isUploading) return Result.success(Unit)
+        val listing = current.remoteBooks.associateBy { it.path }
+        val downloads = remoteBooks.mapNotNull { selected ->
+            listing[selected.path]?.takeIf { !it.isDir && it.localBookUrl == selected.localBookUrl }
+        }
         _state.update { it.copy(interaction = it.interaction.copy(isUploading = true)) }
         return try {
-            val webDav = _state.value.remoteBookWebDav
-                ?: throw NoStackTraceException("没有配置webDav")
-
             withContext(Dispatchers.IO) {
-                remoteBooks.forEach { remoteBook ->
-                    val downloadBookUri = repository.downloadBook(webDav, remoteBook)
-                    LocalBook.importFiles(downloadBookUri).forEach { book ->
-                        book.origin = BookType.webDavTag + CustomUrl(remoteBook.path)
-                            .putAttribute("serverID", webDav.serverID)
-                            .toString()
-                        book.save()
-                    }
-                }
+                downloads.forEach { repository.importRemoteBookToShelf(library, it) }
             }
 
             _state.update { it.copy(selectedIds = emptySet()) }
             Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: SecurityException) {
             _effects.emit(RemoteBookEffect.RequestBookFolderPicker(defaultBookTreeUri()))
             Result.failure(e)
@@ -415,6 +447,7 @@ class RemoteBookViewModel(
     }
 
     private fun onOpenItem(remoteBook: RemoteBook) {
+        if (_state.value.remoteBooks.none { it.path == remoteBook.path && it.localBookUrl == remoteBook.localBookUrl }) return
         if (remoteBook.isDir) {
             navigateToDir(remoteBook)
             return
@@ -426,7 +459,13 @@ class RemoteBookViewModel(
         viewModelScope.launch {
             val downloadFileName = remoteBook.filename
             if (!ArchiveUtils.isArchive(downloadFileName)) {
-                getLocalBook(downloadFileName)?.let {
+                val localUrl = remoteBook.localBookUrl
+                val book = if (localUrl != null) {
+                    withContext(Dispatchers.IO) { repository.getLocalBook(localUrl) }
+                } else {
+                    getLocalBook(downloadFileName)
+                }
+                book?.let {
                     _effects.emit(RemoteBookEffect.OpenBook(it))
                 }
                 return@launch
@@ -520,23 +559,19 @@ class RemoteBookViewModel(
         execute {
             repository.saveServer(server)
         }.onSuccess {
-            if (importBookSettingsGateway.currentSettings.remoteServerId == server.id) {
-                initData { loadRemoteBookList() }
-            }
+            if (_state.value.selectedServerId == server.id) initData()
         }
     }
 
     fun deleteServer(server: Server) {
         execute {
             repository.deleteServer(server)
+        }.onSuccess {
+            if (_state.value.selectedServerId == server.id) initData(AppConst.DEFAULT_WEBDAV_ID)
         }
     }
 
     fun selectServer(serverId: Long) {
-        viewModelScope.launch {
-            importBookSettingsGateway.update { it.copy(remoteServerId = serverId) }
-            _state.update { it.copy(selectedServerId = serverId, dirList = emptyList()) }
-            initData { loadRemoteBookList() }
-        }
+        initData(serverId)
     }
 }

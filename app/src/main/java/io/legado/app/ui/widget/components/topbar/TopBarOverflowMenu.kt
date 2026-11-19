@@ -53,6 +53,7 @@ internal fun TopBarOverflowMenu(
         onExpandedChange = onExpandedChange,
         glassAnchor = glassAnchor,
         externalTrigger = true,
+        floatingActions = true,
         trigger = {
             TopBarActionButton(
                 onClick = { open() },

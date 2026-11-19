@@ -35,6 +35,7 @@ import io.legado.app.domain.gateway.BackupSettingsGateway
 import io.legado.app.domain.gateway.BookContentProcessGateway
 import io.legado.app.domain.gateway.ChangeSourceSettingsGateway
 import io.legado.app.domain.gateway.DownloadCacheSettingsGateway
+import io.legado.app.domain.gateway.LabSettingsGateway
 import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.domain.gateway.ReadStyleGateway
 import io.legado.app.domain.gateway.ThemeSettingsGateway
@@ -150,6 +151,7 @@ class ReadBookViewModel(
     private val downloadCacheSettingsGateway: DownloadCacheSettingsGateway,
     private val backupSettingsGateway: BackupSettingsGateway,
     private val themeSettingsGateway: ThemeSettingsGateway,
+    labSettingsGateway: LabSettingsGateway,
     private val httpTtsRepository: HttpTtsRepository,
     private val bookSourceRepository: BookSourceRepository,
     private val bookmarkRepository: BookmarkRepository,
@@ -519,6 +521,7 @@ class ReadBookViewModel(
         readStyleGateway = readBookStyleConfigRepository,
         appShellSettingsGateway = appShellSettingsGateway,
         themeSettingsGateway = themeSettingsGateway,
+        labSettingsGateway = labSettingsGateway,
     )
 
     /** 自定义书签角标（拷贝落盘 + 刷新角标），独立于样式域的小委托。 */
@@ -616,6 +619,8 @@ class ReadBookViewModel(
 
     private val _readPreferences = MutableStateFlow(ReadPreferences())
     val readPreferences = _readPreferences.asStateFlow()
+
+    val labSettings get() = styleDelegate.labSettings
 
     private val _seekState = MutableStateFlow(ReadSeekUiState())
 
@@ -989,7 +994,7 @@ class ReadBookViewModel(
                 }
             }
             is ReadBookIntent.FontFolderSelected -> {
-                setFontFolder(intent.uri.toString())
+                styleDelegate.setFontFolder(intent.uri.toString())
                 _uiState.update { it.withSheet(ReadBookSheet.FontSelect) }
             }
             is ReadBookIntent.SureNewProgress -> ReadBook.setProgress(intent.progress)
@@ -1922,12 +1927,6 @@ class ReadBookViewModel(
     private suspend fun syncReadPreferencesSnapshot() {
         val preferences = readSettingsRepository.preferences.first()
         _readPreferences.value = preferences
-    }
-
-    fun setFontFolder(value: String) {
-        viewModelScope.launch {
-            readSettingsRepository.setFontFolder(value)
-        }
     }
 
     private fun ReadPreferences.hasMenuClickArea(): Boolean {

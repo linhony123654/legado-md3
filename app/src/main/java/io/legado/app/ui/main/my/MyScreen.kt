@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FindReplace
@@ -37,6 +38,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Source
 import androidx.compose.material.icons.filled.Web
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -225,6 +227,16 @@ fun MyScreen(
                     onClick = {
                         onNavigate(PrefClickEvent.OpenBookCacheManage)
                     }
+                )
+                ClickableSettingItem(
+                    title = stringResource(R.string.cloud_library),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.Cloud),
+                    onClick = { onNavigate(PrefClickEvent.OpenCloudLibrary) },
+                )
+                ClickableSettingItem(
+                    title = stringResource(R.string.storage_management),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.Storage),
+                    onClick = { onNavigate(PrefClickEvent.OpenStorageManagement) },
                 )
                 ClickableSettingItem(
                     title = stringResource(R.string.file_manage),

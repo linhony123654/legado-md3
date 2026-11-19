@@ -19,12 +19,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
+import io.legado.app.domain.model.settings.EInkWaterRippleSpeed
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
 import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
+import io.legado.app.ui.widget.components.settingItem.DropdownListSettingItem
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
@@ -107,6 +109,40 @@ fun LabConfigScreen(
                         }
                         if (settings.eInkDisplay) {
                             HintText(R.string.lab_eink_display_hint)
+                        }
+                    }
+                }
+                AnimatedVisibility(visible = settings.enabled && state.waterRippleSupported) {
+                    SplicedColumnGroup(title = stringResource(R.string.lab_eink_water_ripple_group)) {
+                        SearchableSetting("lab.lab_eink_water_ripple_title") {
+                            SwitchSettingItem(
+                                title = stringResource(R.string.lab_eink_water_ripple_title),
+                                description = stringResource(R.string.lab_eink_water_ripple_summary),
+                                checked = settings.eInkWaterRipple,
+                                onCheckedChange = { onIntent(LabConfigIntent.SetEInkWaterRipple(it)) },
+                            )
+                        }
+                        if (settings.eInkWaterRipple) {
+                            SearchableSetting("lab.lab_eink_water_ripple_speed_title") {
+                                DropdownListSettingItem(
+                                    title = stringResource(R.string.lab_eink_water_ripple_speed_title),
+                                    selectedValue = settings.eInkWaterRippleSpeed.storedValue,
+                                    displayEntries = arrayOf(
+                                        stringResource(R.string.lab_eink_water_ripple_speed_fast),
+                                        stringResource(R.string.lab_eink_water_ripple_speed_standard),
+                                        stringResource(R.string.lab_eink_water_ripple_speed_slow),
+                                    ),
+                                    entryValues = arrayOf("fast", "standard", "slow"),
+                                    onValueChange = {
+                                        onIntent(
+                                            LabConfigIntent.SetEInkWaterRippleSpeed(
+                                                EInkWaterRippleSpeed.fromStoredValue(it)
+                                            )
+                                        )
+                                    },
+                                )
+                            }
+                            HintText(R.string.lab_eink_water_ripple_hint)
                         }
                     }
                 }

@@ -9,13 +9,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ReaderAdditionalTransitionsTest {
-    @Test fun persistedValuesRemainCompatibleAndBothNewModesRoundTrip() {
+    @Test fun persistedAnimationValuesRemainCompatibleAndRoundTrip() {
         val values = listOf(PageAnim.coverPageAnim, PageAnim.slidePageAnim, PageAnim.simulationPageAnim,
             PageAnim.scrollPageAnim, PageAnim.fadePageAnim, PageAnim.noAnim, PageAnim.iosCurlPageAnim,
-            PageAnim.googleCurlPageAnim, PageAnim.parallaxPageAnim)
-        assertEquals((0..8).toList(), values)
+            PageAnim.googleCurlPageAnim, PageAnim.parallaxPageAnim, PageAnim.ripplePageAnim,
+            PageAnim.horizontalRipplePageAnim)
+        assertEquals((0..10).toList(), values)
         val gson = Gson()
-        for ((value, mode) in listOf(7 to ReaderTransitionMode.GOOGLE_CURL, 8 to ReaderTransitionMode.PARALLAX)) {
+        val modes = listOf(
+            PageAnim.googleCurlPageAnim to ReaderTransitionMode.GOOGLE_CURL,
+            PageAnim.parallaxPageAnim to ReaderTransitionMode.PARALLAX,
+            PageAnim.ripplePageAnim to ReaderTransitionMode.RIPPLE,
+            PageAnim.horizontalRipplePageAnim to ReaderTransitionMode.HORIZONTAL_RIPPLE,
+        )
+        for ((value, mode) in modes) {
             val config = ReadBookConfig.Config(pageAnim = value)
             val restored = gson.fromJson(gson.toJson(config), ReadBookConfig.Config::class.java)
             assertEquals(value, restored.getPageAnim())
@@ -64,8 +71,12 @@ class ReaderAdditionalTransitionsTest {
         assertEquals(.5f, ReaderParallaxPolicy.shadowFade(ReaderTurnDirection.PREVIOUS, .01f, 900f, 18f), .00001f)
     }
 
-    @Test fun bothModesUseEverySpeedSettingAndScaleTheRemainingDistance() {
-        for (mode in listOf(ReaderTransitionMode.GOOGLE_CURL, ReaderTransitionMode.PARALLAX)) {
+    @Test fun additionalModesUseEverySpeedSettingAndScaleTheRemainingDistance() {
+        val modes = listOf(
+            ReaderTransitionMode.GOOGLE_CURL, ReaderTransitionMode.PARALLAX,
+            ReaderTransitionMode.RIPPLE, ReaderTransitionMode.HORIZONTAL_RIPPLE,
+        )
+        for (mode in modes) {
             for (speed in ReaderPageTurnSpeed.entries) {
                 val duration = speed.baseDurationMillis
                 assertEquals(duration, ReaderPageTransitionPolicy.settleDurationMillis(mode, 0f, -800f, 800f, duration))

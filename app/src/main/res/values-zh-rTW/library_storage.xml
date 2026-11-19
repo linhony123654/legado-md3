@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_library">雲端書庫</string>
+    <string name="cloud_library_sources">書庫來源</string>
+    <string name="cloud_library_add_source">新增書庫來源</string>
+    <string name="cloud_library_edit_source">編輯書庫來源</string>
+    <string name="cloud_library_choose_source">從右上角新增或選擇書庫來源。</string>
+    <string name="cloud_library_remove_source">移除此裝置上的書庫來源「%1$s」？</string>
+    <string name="cloud_library_default_webdav">備份 WebDAV</string>
+    <string name="cloud_library_default_description">使用備份設定中的 WebDAV 帳號</string>
+    <string name="cloud_library_s3_container">S3 容器</string>
+    <string name="cloud_library_select_container">選擇容器</string>
+    <string name="cloud_library_s3_folder">儲存桶內的書庫目錄（選填）</string>
+    <string name="cloud_library_username">使用者名稱</string>
+    <string name="cloud_library_password">密碼</string>
+    <string name="cloud_library_import">加入書架</string>
+    <string name="cloud_library_update">重新下載書籍</string>
+    <string name="storage_management">儲存管理</string>
+    <string name="storage_current_usage">應用程式目前用量</string>
+    <string name="storage_usage_detail">使用者資料 %1$s · 快取 %2$s</string>
+    <string name="storage_cache">快取</string>
+    <string name="storage_user_data">使用者資料</string>
+    <string name="storage_reading_cache">閱讀快取</string>
+    <string name="storage_network_cache">網路快取與圖片預覽</string>
+    <string name="storage_temporary_files">暫存檔</string>
+    <string name="storage_translations">翻譯結果</string>
+    <string name="storage_books_and_files">書籍與其他檔案</string>
+    <string name="storage_database_settings">資料庫與設定</string>
+    <string name="storage_directories">儲存目錄</string>
+    <string name="storage_app_directory">應用程式資料目錄</string>
+    <string name="storage_folder_unset">選擇匯入書籍的儲存位置</string>
+    <string name="storage_choose_folder">選擇目錄</string>
+    <string name="storage_partial">部分檔案暫時無法統計。</string>
+    <string name="storage_read_error">無法計算儲存用量。</string>
+    <string name="storage_folder_error">無法儲存選取的目錄。</string>
+    <string name="storage_clear_network_confirm">清除可重新產生的網路快取與圖片預覽？</string>
+</resources>

@@ -595,19 +595,19 @@ class ExportBookService : BaseService(), KoinComponent {
     private fun setAssets(book: Book, epubBook: EpubBook): String {
         epubBook.resources.add(
             Resource(
-                appCtx.assets.open("epub/fonts.css").readBytes(),
+                appCtx.assets.open("epub/fonts.css").use { it.readBytes() },
                 "Styles/fonts.css"
             )
         )
         epubBook.resources.add(
             Resource(
-                appCtx.assets.open("epub/main.css").readBytes(),
+                appCtx.assets.open("epub/main.css").use { it.readBytes() },
                 "Styles/main.css"
             )
         )
         epubBook.resources.add(
             Resource(
-                appCtx.assets.open("epub/logo.png").readBytes(),
+                appCtx.assets.open("epub/logo.png").use { it.readBytes() },
                 "Images/logo.png"
             )
         )
@@ -619,7 +619,7 @@ class ExportBookService : BaseService(), KoinComponent {
                 book.getDisplayIntro(),
                 book.kind,
                 book.wordCount,
-                String(appCtx.assets.open("epub/cover.html").readBytes()),
+                String(appCtx.assets.open("epub/cover.html").use { it.readBytes() }),
                 "Text/cover.html"
             )
         )
@@ -631,11 +631,11 @@ class ExportBookService : BaseService(), KoinComponent {
                 book.getDisplayIntro(),
                 book.kind,
                 book.wordCount,
-                String(appCtx.assets.open("epub/intro.html").readBytes()),
+                String(appCtx.assets.open("epub/intro.html").use { it.readBytes() }),
                 "Text/intro.html"
             )
         )
-        return String(appCtx.assets.open("epub/chapter.html").readBytes())
+        return String(appCtx.assets.open("epub/chapter.html").use { it.readBytes() })
     }
 
     private fun setCover(book: Book, epubBook: EpubBook) {

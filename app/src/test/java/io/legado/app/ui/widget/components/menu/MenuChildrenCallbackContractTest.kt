@@ -10,6 +10,7 @@ import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -131,6 +132,26 @@ class MenuChildrenCallbackContractTest {
 
     @Test
     fun miuixMenuClosesItselfAfterSelection() = assertMenuClosesAfterSelection("miuix")
+
+    @Test
+    fun longMaterialCommandMenuScrollsToAndDispatchesItsLastAction() {
+        val groups = persistentListOf(
+            AppActionGroup(
+                id = "long_menu",
+                actions = (1..18).map { AppAction("item_$it", "Item $it") }.toImmutableList(),
+            ),
+        )
+        var selected: String? = null
+        showActionMenu("material", groups) { selected = it }
+        openMenu("material")
+
+        compose.onNodeWithText("Item 1").assertIsDisplayed()
+        compose.onNodeWithText("Item 18").assertIsNotDisplayed()
+        compose.onNodeWithText("Item 18").performScrollTo().assertIsDisplayed().performClick()
+
+        compose.runOnIdle { assertEquals("item_18", selected) }
+        compose.onNodeWithText("Item 18").assertDoesNotExist()
+    }
 
     @Test
     fun couiBranchKeepsChildIdsInsteadOfCollapsingIntoParent() {

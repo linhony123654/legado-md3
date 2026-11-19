@@ -68,9 +68,9 @@ class ReaderActionMenuContractTest {
         )
     }
 
-    /** 翻页动画十项、选中态，以及写入 `ReadBook.book` 的副作用。 */
+    /** 翻页动画选项、选中态，以及写入 `ReadBook.book` 的副作用。 */
     @Test
-    fun pageAnimOptionsKeepTenChoicesAndSideEffect() {
+    fun pageAnimOptionsKeepChoicesAndSideEffect() {
         val source = codeOf(MORE_ACTIONS)
         listOf(
             "R.string.btn_default_s to -1",
@@ -80,6 +80,8 @@ class ReaderActionMenuContractTest {
             "R.string.page_anim_ios_curl to PageAnim.iosCurlPageAnim",
             "R.string.page_anim_google_curl to PageAnim.googleCurlPageAnim",
             "R.string.page_anim_parallax to PageAnim.parallaxPageAnim",
+            "R.string.page_anim_ripple to PageAnim.ripplePageAnim",
+            "R.string.page_anim_horizontal_ripple to PageAnim.horizontalRipplePageAnim",
             "R.string.page_anim_scroll to PageAnim.scrollPageAnim",
             "R.string.page_anim_fade to PageAnim.fadePageAnim",
             "R.string.page_anim_none to PageAnim.noAnim",

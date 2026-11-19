@@ -8,6 +8,9 @@ import io.legado.app.domain.gateway.BackupSettingsGateway
 import io.legado.app.domain.model.settings.BackupSettings
 import io.legado.app.domain.usecase.BackupRestoreUseCase
 import io.legado.app.domain.usecase.WebDavBackupUseCase
+import io.legado.app.domain.model.CloudBackup
+import io.legado.app.domain.usecase.CloudBackupUseCase
+import kotlinx.coroutines.CancellationException
 import io.legado.app.utils.isContentScheme
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +25,7 @@ import kotlinx.coroutines.withContext
 class BackupConfigViewModel(
     private val settingsGateway: BackupSettingsGateway,
     private val webDavBackupUseCase: WebDavBackupUseCase,
+    private val cloudBackupUseCase: CloudBackupUseCase,
     private val backupRestoreUseCase: BackupRestoreUseCase,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
@@ -48,6 +52,10 @@ class BackupConfigViewModel(
 
     fun onIntent(intent: BackupConfigIntent) {
         when (intent) {
+            is BackupConfigIntent.SetCloudStorageType ->
+                update { it.copy(cloud = it.cloud.copy(type = intent.value)) }
+            is BackupConfigIntent.SetS3AutoSwitch ->
+                update { it.copy(cloud = it.cloud.copy(autoSwitch = intent.value)) }
             is BackupConfigIntent.SetWebDavUrl -> update { it.copy(webDavUrl = intent.value) }
             is BackupConfigIntent.SetWebDavDir -> update { it.copy(webDavDir = intent.value) }
             is BackupConfigIntent.SetWebDavDeviceName ->
@@ -100,7 +108,7 @@ class BackupConfigViewModel(
             BackupConfigIntent.RequestLocalRestore -> requestLocalRestore()
             is BackupConfigIntent.RestoreLocal -> restoreLocal(intent.uri)
             BackupConfigIntent.RequestNetworkRestore -> loadNetworkBackups()
-            is BackupConfigIntent.RestoreNetwork -> restoreNetwork(intent.name)
+            is BackupConfigIntent.RestoreNetwork -> restoreNetwork(intent.backup)
             BackupConfigIntent.ConfirmLocalRestoreFallback -> requestLocalRestore()
             BackupConfigIntent.RequestImportOldData ->
                 _effects.tryEmit(BackupConfigEffect.LaunchImportOldDataPicker)
@@ -262,8 +270,8 @@ class BackupConfigViewModel(
 
     private fun requestBackup(mode: String, selectedPath: String? = null) {
         _uiState.update { it.copy(activeSheet = null) }
-        val path = selectedPath ?: _uiState.value.settings.backupPath.orEmpty()
-        if (path.isEmpty() && mode != "webdav") return
+        val path = if (mode == "webdav") "" else
+            selectedPath ?: _uiState.value.settings.backupPath.orEmpty()
         if (path.isNotEmpty() && !path.isContentScheme()) {
             _effects.tryEmit(BackupConfigEffect.RequestStoragePermission(path, mode))
         } else {
@@ -313,19 +321,23 @@ class BackupConfigViewModel(
             it.copy(activeSheet = null, activeDialog = BackupConfigDialog.Loading(R.string.loading))
         }
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { webDavBackupUseCase.getBackupNames() }
-                .onSuccess { names ->
+            runCatching { cloudBackupUseCase.getBackups() }
+                .onSuccess { backups ->
                     withContext(Dispatchers.Main) {
                         _uiState.update {
                             it.copy(
                                 activeDialog = null,
-                                activeSheet = BackupConfigSheet.RestoreFiles,
-                                backupNames = names.toImmutableList(),
+                                activeSheet = if (backups.isEmpty()) null else BackupConfigSheet.RestoreFiles,
+                                cloudBackups = backups.toImmutableList(),
                             )
+                        }
+                        if (backups.isEmpty()) {
+                            _effects.tryEmit(BackupConfigEffect.ShowMessage(R.string.cloud_no_backup))
                         }
                     }
                 }
                 .onFailure { error ->
+                    if (error is CancellationException) throw error
                     withContext(Dispatchers.Main) {
                         _uiState.update {
                             it.copy(
@@ -339,16 +351,17 @@ class BackupConfigViewModel(
         }
     }
 
-    private fun restoreNetwork(name: String) {
+    private fun restoreNetwork(backup: CloudBackup) {
         _uiState.update {
             it.copy(activeSheet = null, activeDialog = BackupConfigDialog.Loading(R.string.on_restore))
         }
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { webDavBackupUseCase.restore(name) }
-                .fold(
-                    onSuccess = { finishRestoreSuccess() },
-                    onFailure = { finishRestoreFailure(it.localizedMessage, webDav = true) },
-                )
+            runCatching { cloudBackupUseCase.restore(backup) }
+                .onSuccess { finishRestoreSuccess() }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    finishRestoreFailure(it.localizedMessage, cloud = true)
+                }
         }
     }
 
@@ -357,12 +370,12 @@ class BackupConfigViewModel(
         _effects.tryEmit(BackupConfigEffect.ShowMessage(R.string.restore_success))
     }
 
-    private suspend fun finishRestoreFailure(message: String?, webDav: Boolean = false) =
+    private suspend fun finishRestoreFailure(message: String?, cloud: Boolean = false) =
         withContext(Dispatchers.Main) {
             _uiState.update { it.copy(activeDialog = null) }
             _effects.tryEmit(
                 BackupConfigEffect.ShowMessage(
-                    if (webDav) R.string.webdav_restore_fail else R.string.restore_fail_with_error,
+                    if (cloud) R.string.cloud_restore_fail else R.string.restore_fail_with_error,
                     message,
                 )
             )

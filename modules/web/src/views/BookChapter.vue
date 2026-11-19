@@ -119,6 +119,10 @@ const content = ref()
 // loading spinner
 const { isLoading, loadingWrapper } = useLoading(content, '正在获取信息')
 const store = useBookStore()
+const chapterRequests = new AbortController()
+const chapterSignal = chapterRequests.signal
+let stopGamepad: (() => void) | undefined
+let returnToShelfTimer: number | undefined
 
 const {
   catalog,
@@ -179,7 +183,7 @@ const loadMore = () => {
 }
 // IntersectionObserver回调 底部加载
 const onReachBottom = (entries: IntersectionObserverEntry[]) => {
-  if (isLoading.value) return
+  if (chapterSignal.aborted || isLoading.value) return
   for (const { isIntersecting } of entries) {
     if (!isIntersecting) return
     loadMore()
@@ -399,8 +403,9 @@ const getContent = (index: number, reloadChapter = true, chapterPos = 0) => {
   const { title, index: chapterIndex } = catalog.value[index]
 
   loadingWrapper(
-    API.getBookContent(bookUrl, chapterIndex).then(
+    API.getBookContent(bookUrl, chapterIndex, chapterSignal).then(
       res => {
+        if (chapterSignal.aborted) return
         if (res.data.isSuccess) {
           const data = res.data.data
           const content = data.paragraphs.map(paragraph => ({ ...paragraph }))
@@ -430,6 +435,7 @@ const getContent = (index: number, reloadChapter = true, chapterPos = 0) => {
         }
       },
       err => {
+        if (chapterSignal.aborted) return
         const content = [{ html: '获取章节内容失败！', start: 0, endExclusive: 0 }]
         chapterData.value.push({ index, content, title })
         store.setShowContent(true)
@@ -444,7 +450,7 @@ const chapter = ref()
 const chapterRef = ref()
 const toChapterPos = (pos: number) => {
   nextTick(() => {
-    if (chapterRef.value.length === 1)
+    if (chapterRef.value?.length === 1)
       chapterRef.value[0].scrollToReadedLength(pos)
   })
 }
@@ -592,6 +598,7 @@ const ignoreKeyPress = (event: KeyboardEvent) => {
 
 onMounted(async () => {
   await store.loadWebConfig()
+  if (chapterSignal.aborted) return
   if (store.config.autoPage) startAutoPage()
   window.addEventListener('wheel', onUserWheel, { passive: true })
   window.addEventListener('touchstart', onUserTouch, { passive: true })
@@ -605,7 +612,8 @@ onMounted(async () => {
   const isSeachBook = sessionStorage.getItem('isSeachBook') === 'true'
   if (isNullOrBlank(bookUrl) || isNullOrBlank(name) || author === null) {
     ElMessage.warning('书籍信息为空，即将自动返回书架页面...')
-    return setTimeout(toShelf, 500)
+    returnToShelfTimer = window.setTimeout(toShelf, 500)
+    return
   }
   const book: typeof store.readingBook = {
     // @ts-expect-error: bookUrl name author is NON_Blank string here
@@ -619,8 +627,14 @@ onMounted(async () => {
   }
   onResize()
   window.addEventListener('resize', onResize)
+  stopGamepad = initXboxGamepad({
+    onToggleCatalog: () => {
+      popCataVisible.value = !popCataVisible.value
+    },
+  })
   loadingWrapper(
-    store.loadWebCatalog(book).then(chapters => {
+    store.loadWebCatalog(book, chapterSignal).then(chapters => {
+      if (chapterSignal.aborted || chapters === null) return
       store.setReadingBook(book)
       getContent(chapterIndex, true, chapterPos)
       window.addEventListener('keyup', handleKeyPress)
@@ -637,14 +651,12 @@ onMounted(async () => {
       document.title = (name as string) + ' | ' + chapters[chapterIndex].title
     }),
   )
-  initXboxGamepad({
-    onToggleCatalog: () => {
-      popCataVisible.value = !popCataVisible.value
-    },
-  })
 })
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
+  chapterRequests.abort()
+  stopGamepad?.()
+  window.clearTimeout(returnToShelfTimer)
   window.removeEventListener('keyup', handleKeyPress)
   window.removeEventListener('keydown', ignoreKeyPress)
   window.removeEventListener('resize', onResize)

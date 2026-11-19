@@ -294,6 +294,7 @@ fun SelectionItemCardContent(
                     expanded = showMenu,
                     onExpandedChange = { showMenu = it },
                     externalTrigger = true,
+                    floatingActions = true,
                     trigger = {
                         SmallPlainButton(
                             onClick = { open() },

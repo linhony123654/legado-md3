@@ -105,27 +105,30 @@ export const useBookStore = defineStore('book', {
     /** 从后端加载书籍目录，优先返回内存缓存 */
     async loadWebCatalog(
       book: typeof this.readingBook,
-    ): Promise<BookChapter[]> {
+      signal: AbortSignal,
+    ): Promise<BookChapter[] | null> {
       const { bookUrl, name, chapterIndex } = book
-      const fetchChapterList_promise = API.getChapterList(
-        bookUrl as string,
-      ).then(res => {
-        const { isSuccess, data, errorMsg } = res.data
-        if (isSuccess === false) {
-          ElMessage.error(errorMsg)
-          throw new Error()
-        }
-        if (
-          bookUrl === this.readingBook.bookUrl &&
-          data.length !== this.catalog.length &&
-          data.length > 0 &&
-          this.catalog.length > 0
-        ) {
-          ElMessage.info(`书籍${name}: 章节目录已更新`)
-        }
-        this.catalog = data
-        return this.catalog
-      })
+      const refresh = API.getChapterList(bookUrl as string, signal)
+        .then(({ data: { isSuccess, data, errorMsg } }) => {
+          if (signal.aborted) return null
+          if (isSuccess === false) throw new Error(errorMsg || '获取章节目录失败')
+          if (
+            bookUrl === this.readingBook.bookUrl &&
+            data.length !== this.catalog.length &&
+            data.length > 0 &&
+            this.catalog.length > 0
+          ) {
+            ElMessage.info(`书籍${name}: 章节目录已更新`)
+          }
+          this.catalog = data
+          return this.catalog
+        })
+        .catch((error: unknown) => {
+          if (!signal.aborted) {
+            ElMessage.error(error instanceof Error ? error.message : String(error))
+          }
+          return null
+        })
       if (
         bookUrl === this.readingBook.bookUrl &&
         this.catalog.length > 0 &&
@@ -133,7 +136,7 @@ export const useBookStore = defineStore('book', {
       ) {
         return this.catalog
       } else {
-        return await fetchChapterList_promise
+        return await refresh
       }
     },
     setPopCataVisible(visible: boolean) {

@@ -1,13 +1,20 @@
 package io.legado.app.ui.book.cache.manage
 
 import android.app.Application
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Stable
 import androidx.lifecycle.viewModelScope
+import io.legado.app.R
 import io.legado.app.base.BaseViewModel
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookGroup
 import io.legado.app.data.model.BookChapterCacheInfo
 import io.legado.app.data.repository.BookCacheManageRepository
+import io.legado.app.data.repository.BookCacheCloudRepository
+import io.legado.app.data.repository.supportsChapterCloudCache
+import io.legado.app.domain.model.CloudCachedBook
+import io.legado.app.domain.model.CloudCachedChapter
 import io.legado.app.domain.usecase.CacheBookChaptersUseCase
 import io.legado.app.domain.usecase.ClearBookCacheUseCase
 import io.legado.app.help.book.BookHelp
@@ -20,6 +27,12 @@ import io.legado.app.model.CacheBookModel
 import io.legado.app.model.cache.CacheBookDownloadState
 import io.legado.app.model.cache.CacheChapterProgress
 import io.legado.app.model.cache.CacheChapterProgressPhase
+import kotlinx.collections.immutable.ImmutableList
+import kotlinx.collections.immutable.ImmutableMap
+import kotlinx.collections.immutable.persistentMapOf
+import kotlinx.collections.immutable.toImmutableList
+import kotlinx.collections.immutable.toImmutableMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -46,8 +59,21 @@ data class BookCacheManageUiState(
     val downloadSummary: String = "",
     val hasPausedDownloads: Boolean = false,
     val version: Long = 0,
+    val cloud: CloudCacheUiState = CloudCacheUiState(),
 )
 
+@Stable
+data class CloudCacheUiState(
+    val configured: Boolean = false,
+    val loading: Boolean = false,
+    val loaded: Boolean = false,
+    val error: String? = null,
+    val books: ImmutableMap<String, CloudCachedBook> = persistentMapOf(),
+    val chapters: ImmutableMap<String, ImmutableList<CloudCachedChapter>> = persistentMapOf(),
+    val transferring: String? = null,
+)
+
+@Stable
 data class BookCacheBookItem(
     val bookUrl: String,
     val name: String,
@@ -62,6 +88,10 @@ data class BookCacheBookItem(
     val isNotShelf: Boolean,
     val isVideo: Boolean = false,
     val group: Long,
+    val origin: String = "",
+    val supportsCloudCache: Boolean = false,
+    val cloudOnly: Boolean = false,
+    val cachedTextCount: Int = 0,
 ) {
     val progress: Float get() = if (totalCount == 0) 0f else cachedCount.toFloat() / totalCount
     val hasActiveDownload: Boolean get() = waitingCount > 0 || downloadingCount > 0
@@ -70,6 +100,7 @@ data class BookCacheBookItem(
     val isDownloading: Boolean get() = hasActiveDownload
 }
 
+@Stable
 data class BookCacheChapterItem(
     val chapterUrl: String,
     val title: String,
@@ -81,11 +112,14 @@ data class BookCacheChapterItem(
     val isError: Boolean,
     val downloadProgress: Float? = null,
     val progressLabel: String? = null,
+    val inLocalToc: Boolean = true,
 )
 
 sealed interface BookCacheManageIntent {
     data object Initialize : BookCacheManageIntent
     data object Refresh : BookCacheManageIntent
+    data class UploadCloudCache(val bookUrl: String) : BookCacheManageIntent
+    data class RestoreCloudCache(val bookUrl: String) : BookCacheManageIntent
     data object StartAllDownloads : BookCacheManageIntent
     data object StopAllDownloads : BookCacheManageIntent
     data class StartBookDownload(val bookUrl: String) : BookCacheManageIntent
@@ -104,11 +138,13 @@ sealed interface BookCacheManageIntent {
 
 sealed interface BookCacheManageEffect {
     data class ShowMessage(val message: String) : BookCacheManageEffect
+    data class CloudMessage(@StringRes val text: Int, val detail: String? = null) : BookCacheManageEffect
 }
 
 class BookCacheManageViewModel(
     application: Application,
     private val repository: BookCacheManageRepository,
+    private val cloudRepository: BookCacheCloudRepository,
     private val cacheBookChaptersUseCase: CacheBookChaptersUseCase,
     private val clearBookCacheUseCase: ClearBookCacheUseCase,
 ) : BaseViewModel(application) {
@@ -126,6 +162,9 @@ class BookCacheManageViewModel(
 
     private var observeJob: Job? = null
     private var fullReloadJob: Job? = null
+    private var cloudReloadJob: Job? = null
+    private var cloudTransferJob: Job? = null
+    private val cloudChapterJobs = hashMapOf<String, Job>()
     private val bookReloadJobs = hashMapOf<String, Job>()
     private val chapterLoadJobs = hashMapOf<String, Job>()
     private val pendingDownloadRefreshBookUrls = ConcurrentHashMap.newKeySet<String>()
@@ -135,7 +174,12 @@ class BookCacheManageViewModel(
     fun onIntent(intent: BookCacheManageIntent) {
         when (intent) {
             BookCacheManageIntent.Initialize -> initialize()
-            BookCacheManageIntent.Refresh -> reloadAll(forceDatabase = true)
+            BookCacheManageIntent.Refresh -> {
+                reloadAll(forceDatabase = true)
+                refreshCloud(retryDetails = true)
+            }
+            is BookCacheManageIntent.UploadCloudCache -> transferCloud(intent.bookUrl, upload = true)
+            is BookCacheManageIntent.RestoreCloudCache -> transferCloud(intent.bookUrl, upload = false)
             BookCacheManageIntent.StartAllDownloads -> startAllDownloads()
             BookCacheManageIntent.StopAllDownloads -> stopAllDownloads()
             is BookCacheManageIntent.StartBookDownload -> startBookDownload(intent.bookUrl)
@@ -161,6 +205,17 @@ class BookCacheManageViewModel(
 
     private fun initialize() {
         if (observeJob != null) return
+        viewModelScope.launch {
+            cloudRepository.configuration.collect { configured ->
+                cloudReloadJob?.cancel()
+                cloudTransferJob?.cancel()
+                cloudTransferJob = null
+                cloudChapterJobs.values.forEach { it.cancel() }
+                cloudChapterJobs.clear()
+                _uiState.update { it.copy(cloud = CloudCacheUiState(configured = configured)) }
+                refreshCloud()
+            }
+        }
         observeJob = viewModelScope.launch {
             repository.flowBooks().collect { books ->
                 reloadAll(books = books, forceDatabase = false)
@@ -265,7 +320,8 @@ class BookCacheManageViewModel(
                     isLoading = false,
                     shelfBooks = result.items.filterNot { item -> item.isNotShelf },
                     notShelfBooks = result.items.filter { item -> item.isNotShelf },
-                    expandedBookUrls = result.expandedBookUrls,
+                    expandedBookUrls = result.expandedBookUrls +
+                        state.expandedBookUrls.filter { it in state.cloud.books },
                     chaptersByBookUrl = result.chaptersByBookUrl,
                     downloadSummary = buildDownloadSummary(result.items),
                     hasPausedDownloads = CacheBook.hasPausedDownloads,
@@ -356,7 +412,10 @@ class BookCacheManageViewModel(
                         val bookState = CacheBook.downloadStateFlow.value.books[bookUrl]
                             ?: CacheBookDownloadState(bookUrl)
                         applyDownloadStateToBookItem(
-                            item.copy(cachedCount = min(item.cachedCount + 1, item.totalCount)),
+                            item.copy(
+                                cachedCount = min(item.cachedCount + 1, item.totalCount),
+                                cachedTextCount = min(item.cachedTextCount + 1, item.totalCount),
+                            ),
                             bookState,
                             CacheBook.cacheBookMap[bookUrl],
                         )
@@ -414,7 +473,7 @@ class BookCacheManageViewModel(
                     result.item?.let { items + it } ?: items
                 }
             val sortedBooks = sortItems(combinedBooks)
-            val expandedBookUrls = if (result.item == null) {
+            val expandedBookUrls = if (result.item == null && bookUrl !in state.cloud.books) {
                 state.expandedBookUrls - bookUrl
             } else {
                 state.expandedBookUrls
@@ -473,6 +532,11 @@ class BookCacheManageViewModel(
             isNotShelf = book.isNotShelf,
             isVideo = book.isVideo,
             group = book.group,
+            origin = book.origin,
+            supportsCloudCache = book.supportsChapterCloudCache(),
+            cachedTextCount = if (cachedFileCount > 0 && book.supportsChapterCloudCache()) {
+                (cachedCount - repository.getVolumeCount(book.bookUrl)).coerceAtLeast(0)
+            } else 0,
         )
     }
 
@@ -557,6 +621,7 @@ class BookCacheManageViewModel(
             // 折叠立即生效，并取消进行中的章节列表构建，避免扫盘结果回写抢主线程
             bookReloadJobs.remove(bookUrl)?.cancel()
             chapterLoadJobs.remove(bookUrl)?.cancel()
+            cloudChapterJobs.remove(bookUrl)?.cancel()
             _uiState.update { state ->
                 state.copy(
                     expandedBookUrls = state.expandedBookUrls - bookUrl,
@@ -573,6 +638,7 @@ class BookCacheManageViewModel(
             )
         }
         loadBookChapters(bookUrl)
+        loadCloudChapters(bookUrl)
     }
 
     private fun loadBookChapters(bookUrl: String) {
@@ -593,6 +659,96 @@ class BookCacheManageViewModel(
             }
             if (chapterLoadJobs[bookUrl] == currentCoroutineContext()[Job]) {
                 chapterLoadJobs.remove(bookUrl)
+            }
+        }
+    }
+
+    private fun refreshCloud(retryDetails: Boolean = false) {
+        if (!_uiState.value.cloud.configured) return
+        cloudReloadJob?.cancel()
+        cloudReloadJob = viewModelScope.launch {
+            _uiState.update { it.copy(cloud = it.cloud.copy(loading = true, error = null)) }
+            try {
+                val books = cloudRepository.list().associateBy { it.bookUrl }.toImmutableMap()
+                _uiState.update { state ->
+                    state.copy(cloud = state.cloud.copy(
+                        books = books,
+                        chapters = state.cloud.chapters.filterKeys {
+                            books[it] != null && books[it] == state.cloud.books[it]
+                        }.toImmutableMap(),
+                        loading = false,
+                        loaded = true,
+                    ))
+                }
+                for (bookUrl in _uiState.value.expandedBookUrls) {
+                    if (retryDetails) cloudChapterJobs.remove(bookUrl)?.cancel()
+                    loadCloudChapters(bookUrl)
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(cloud = it.cloud.copy(loading = false, error = error.localizedMessage.orEmpty()))
+                }
+            }
+        }
+    }
+
+    private fun loadCloudChapters(bookUrl: String) {
+        val cloud = _uiState.value.cloud
+        val book = cloud.books[bookUrl] ?: return
+        if (bookUrl in cloud.chapters || cloudChapterJobs[bookUrl]?.isActive == true) return
+        cloudChapterJobs[bookUrl] = viewModelScope.launch {
+            try {
+                val chapters = cloudRepository.chapters(book).toImmutableList()
+                _uiState.update { state ->
+                    if (book != state.cloud.books[bookUrl] || bookUrl !in state.expandedBookUrls) state
+                    else state.copy(cloud = state.cloud.copy(chapters = (
+                        state.cloud.chapters + (bookUrl to chapters)
+                    ).toImmutableMap()))
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _effects.tryEmit(BookCacheManageEffect.CloudMessage(
+                    R.string.cloud_cache_error, error.localizedMessage.orEmpty(),
+                ))
+            } finally {
+                if (cloudChapterJobs[bookUrl] == currentCoroutineContext()[Job]) {
+                    cloudChapterJobs.remove(bookUrl)
+                }
+            }
+        }
+    }
+
+    private fun transferCloud(bookUrl: String, upload: Boolean) {
+        val cloud = _uiState.value.cloud
+        if (!cloud.configured || cloud.transferring != null) return
+        val book = cloud.books[bookUrl]
+        if (!upload && book == null) return
+        _uiState.update { it.copy(cloud = it.cloud.copy(transferring = bookUrl)) }
+        cloudTransferJob = viewModelScope.launch {
+            try {
+                if (upload) {
+                    cloudRepository.upload(bookUrl)
+                } else {
+                    cloudRepository.download(checkNotNull(book))
+                    scheduleBookReload(bookUrl, debounceMillis = 0)
+                }
+                _effects.tryEmit(BookCacheManageEffect.CloudMessage(
+                    if (upload) R.string.cloud_cache_uploaded else R.string.cloud_cache_restored,
+                ))
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _effects.tryEmit(BookCacheManageEffect.CloudMessage(
+                    R.string.cloud_cache_error, error.localizedMessage.orEmpty(),
+                ))
+            } finally {
+                if (cloudTransferJob == currentCoroutineContext()[Job]) {
+                    _uiState.update { it.copy(cloud = it.cloud.copy(transferring = null)) }
+                    refreshCloud()
+                }
             }
         }
     }

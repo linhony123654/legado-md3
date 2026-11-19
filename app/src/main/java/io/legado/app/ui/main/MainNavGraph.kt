@@ -156,6 +156,11 @@ import io.legado.app.ui.config.ai.AiProviderEditRouteScreen
 import io.legado.app.ui.config.ai.prompt.AiPromptConfigRouteScreen
 import io.legado.app.ui.config.ai.summary.AiSummaryConfigRouteScreen
 import io.legado.app.ui.config.backupConfig.BackupConfigRouteScreen
+import io.legado.app.feature.s3.S3ContainerManageRouteScreen
+import io.legado.app.feature.storage.StorageManagementRouteScreen
+import io.legado.app.help.book.isAudio
+import io.legado.app.help.book.isVideo
+import io.legado.app.help.book.shouldOpenMangaReader
 import io.legado.app.ui.config.coverConfig.CoverAlbumManageRouteScreen
 import io.legado.app.ui.config.coverConfig.CoverConfigRouteScreen
 import io.legado.app.ui.config.bubble.BubbleConfigRouteScreen
@@ -565,6 +570,9 @@ fun MainActivity.mainEntryProvider(
             onNavigateToBookCacheManage = {
                 onNavigateToRoute(MainRouteBookCacheManage)
             },
+            onNavigateToStorageManagement = {
+                onNavigateToRoute(MainRouteStorageManagement)
+            },
             onOpenBookshelfBook = { book, sharedCoverKey ->
                 if (book.isVideo) {
                     onNavigateToRoute(
@@ -769,6 +777,10 @@ fun MainActivity.mainEntryProvider(
         SettingsDestinationContent(SettingsSearchPage.Backup, onNavigateBack)
     }
 
+    entry<MainRouteSettingsS3Containers> {
+        S3ContainerManageRouteScreen(onBack = onNavigateBack)
+    }
+
     entry<MainRouteSettingsAi> {
         SettingsDestinationContent(SettingsSearchPage.Ai, onNavigateBack)
     }
@@ -861,7 +873,25 @@ fun MainActivity.mainEntryProvider(
 
     entry<MainRouteImportRemote> {
         RemoteBookRouteScreen(
-            onBackClick = { onNavigateBack() }
+            onBackClick = { onNavigateBack() },
+            onManageS3 = { pushRoute(MainRouteSettingsS3Containers) },
+            onReadBook = { book ->
+                pushRoute(
+                    when {
+                        book.isVideo -> MainRouteVideoPlay(bookUrl = book.bookUrl)
+                        book.isAudio -> MainRouteAudioPlay(bookUrl = book.bookUrl)
+                        book.shouldOpenMangaReader(showMangaUi) -> MainRouteReadManga(bookUrl = book.bookUrl)
+                        else -> MainRouteReadBook(bookUrl = book.bookUrl)
+                    }
+                )
+            },
+        )
+    }
+
+    entry<MainRouteStorageManagement> {
+        StorageManagementRouteScreen(
+            onBack = { onNavigateBack() },
+            onOpenBookCache = { pushRoute(MainRouteBookCacheManage) },
         )
     }
 
@@ -883,7 +913,8 @@ fun MainActivity.mainEntryProvider(
 
     entry<MainRouteBookCacheManage> {
         BookCacheManageRouteScreen(
-            onBackClick = { onNavigateBack() }
+            onBackClick = onNavigateBack,
+            onOpenCloudSettings = { pushRoute(MainRouteSettingsBackup) },
         )
     }
 
@@ -2225,7 +2256,10 @@ private fun MainEntryNavigation.SettingsDestinationContent(
             )
         }
         SettingsSearchPage.Backup -> {
-            BackupConfigRouteScreen(onBackClick = { onNavigateBack() })
+            BackupConfigRouteScreen(
+                onBackClick = onNavigateBack,
+                onManageS3 = { pushRoute(MainRouteSettingsS3Containers) },
+            )
         }
         SettingsSearchPage.Ai -> {
             AiConfigRouteScreen(

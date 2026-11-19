@@ -7,10 +7,10 @@ import io.legado.app.data.repository.BookRepository
 import io.legado.app.domain.gateway.BackupSettingsGateway
 import io.legado.app.domain.model.HomeDashboardSection
 import io.legado.app.domain.model.HomeReadingBook
-import io.legado.app.domain.model.WebDavBackup
+import io.legado.app.domain.model.CloudBackup
 import io.legado.app.domain.usecase.BackupRestoreUseCase
 import io.legado.app.domain.usecase.HomeDashboardUseCase
-import io.legado.app.domain.usecase.WebDavBackupUseCase
+import io.legado.app.domain.usecase.CloudBackupUseCase
 import io.legado.app.utils.isContentScheme
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.collections.immutable.toImmutableSet
@@ -32,7 +32,7 @@ import kotlinx.coroutines.sync.Mutex
 class HomeViewModel(
     private val homeDashboardUseCase: HomeDashboardUseCase,
     private val bookRepository: BookRepository,
-    private val webDavBackupUseCase: WebDavBackupUseCase,
+    private val cloudBackupUseCase: CloudBackupUseCase,
     private val backupRestoreUseCase: BackupRestoreUseCase,
     private val backupSettingsGateway: BackupSettingsGateway,
 ) : ViewModel() {
@@ -201,9 +201,9 @@ class HomeViewModel(
             _effects.tryEmit(
                 HomeEffect.ShowMessage(
                     if (_backupState.value.isLoadError) {
-                        R.string.home_webdav_backup_load_error
+                        R.string.cloud_backup_load_error
                     } else {
-                        R.string.home_no_webdav_backup
+                        R.string.cloud_no_backup
                     }
                 )
             )
@@ -249,7 +249,7 @@ class HomeViewModel(
                         backupSettingsGateway.update { it.copy(backupPath = path) }
                     }
                     if (destination != HomeBackupDestination.Local) {
-                        webDavBackupUseCase.refreshConfig()
+                        cloudBackupUseCase.refreshConfig()
                     }
                     backupRestoreUseCase.backup(path, destination.mode)
                 }.onSuccess {
@@ -306,7 +306,7 @@ class HomeViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 runCatching {
-                    webDavBackupUseCase.restore(backup.name)
+                    cloudBackupUseCase.restore(backup)
                 }.onSuccess {
                     _effects.emit(HomeEffect.ShowMessage(R.string.restore_success))
                 }.onFailure { error ->
@@ -340,7 +340,7 @@ class HomeViewModel(
             )
         }
         try {
-            val latest = webDavBackupUseCase.getLatestBackup()
+            val latest = cloudBackupUseCase.getLatestBackup()
             _backupState.update {
                 it.copy(
                     latest = latest,
@@ -361,13 +361,13 @@ class HomeViewModel(
     }
 
     private data class HomeBackupState(
-        val latest: WebDavBackup? = null,
+        val latest: CloudBackup? = null,
         val isLoading: Boolean = true,
         val isLoadError: Boolean = false,
         val isActionRunning: Boolean = false,
     )
 
-    private fun WebDavBackup.toUi() = HomeBackupUi(
+    private fun CloudBackup.toUi() = HomeBackupUi(
         name = name,
         lastModify = lastModify,
     )

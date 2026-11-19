@@ -2,7 +2,9 @@ package io.legado.app.ui.config.backupConfig
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
+import io.legado.app.domain.model.CloudBackup
 import io.legado.app.domain.model.settings.BackupSettings
+import io.legado.app.domain.model.settings.CloudStorageType
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 
@@ -11,7 +13,7 @@ data class BackupConfigUiState(
     val settings: BackupSettings = BackupSettings(),
     val activeSheet: BackupConfigSheet? = null,
     val activeDialog: BackupConfigDialog? = null,
-    val backupNames: ImmutableList<String> = persistentListOf(),
+    val cloudBackups: ImmutableList<CloudBackup> = persistentListOf(),
     val ignoreItems: ImmutableList<BackupIgnoreItem> = persistentListOf(),
     val backupIgnoreItems: ImmutableList<BackupIgnoreItem> = persistentListOf(),
     val dbIgnoreItems: ImmutableList<BackupIgnoreItem> = persistentListOf(),
@@ -47,6 +49,8 @@ sealed interface BackupConfigDialog {
 }
 
 sealed interface BackupConfigIntent {
+    data class SetCloudStorageType(val value: CloudStorageType) : BackupConfigIntent
+    data class SetS3AutoSwitch(val value: Boolean) : BackupConfigIntent
     data class SetWebDavUrl(val value: String) : BackupConfigIntent
     data class SetWebDavDir(val value: String) : BackupConfigIntent
     data class SetWebDavDeviceName(val value: String) : BackupConfigIntent
@@ -82,7 +86,7 @@ sealed interface BackupConfigIntent {
     data object RequestLocalRestore : BackupConfigIntent
     data class RestoreLocal(val uri: String) : BackupConfigIntent
     data object RequestNetworkRestore : BackupConfigIntent
-    data class RestoreNetwork(val name: String) : BackupConfigIntent
+    data class RestoreNetwork(val backup: CloudBackup) : BackupConfigIntent
     data object ConfirmLocalRestoreFallback : BackupConfigIntent
     data object RequestImportOldData : BackupConfigIntent
 }

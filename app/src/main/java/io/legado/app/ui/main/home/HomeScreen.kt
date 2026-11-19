@@ -1184,7 +1184,7 @@ private fun WebDavBackupCard(
     onRetry: () -> Unit,
 ) {
     val lastBackupText = when {
-        isLoading -> stringResource(R.string.home_loading_webdav_backup)
+        isLoading -> stringResource(R.string.cloud_loading_backup)
         latestBackup != null -> {
             val date = remember(latestBackup.lastModify) {
                 DateFormat.getDateTimeInstance(
@@ -1195,8 +1195,8 @@ private fun WebDavBackupCard(
             stringResource(R.string.home_latest_backup_value, date)
         }
 
-        isLoadError -> stringResource(R.string.home_webdav_backup_load_error)
-        else -> stringResource(R.string.home_no_webdav_backup)
+        isLoadError -> stringResource(R.string.cloud_backup_load_error)
+        else -> stringResource(R.string.cloud_no_backup)
     }
 
     GlassCard(
@@ -1218,7 +1218,7 @@ private fun WebDavBackupCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     AppText(
-                        text = stringResource(R.string.home_webdav_backup),
+                        text = stringResource(R.string.cloud_home_backup),
                         style = LegadoTheme.typography.titleMediumEmphasized,
                     )
                     AppText(
@@ -1355,7 +1355,7 @@ private fun HomeDialogs(
         onDismissRequest = { onIntent(HomeIntent.DismissDialog) },
         title = stringResource(R.string.restore_confirmation),
         text = restoreDialog?.let {
-            stringResource(R.string.home_webdav_restore_confirmation, it.backupName)
+            stringResource(R.string.cloud_restore_confirmation, it.backupName)
         },
         confirmText = stringResource(R.string.ok),
         onConfirm = { onIntent(HomeIntent.ConfirmRestore) },
@@ -1428,7 +1428,7 @@ private fun HomeDashboardSection.labelRes(): Int = when (this) {
     HomeDashboardSection.TotalReadTime -> R.string.home_total_reading_time
     HomeDashboardSection.RecentBooks -> R.string.home_recent_books
     HomeDashboardSection.DailyGoal -> R.string.home_today_reading_goal
-    HomeDashboardSection.WebDavBackup -> R.string.home_webdav_backup
+    HomeDashboardSection.WebDavBackup -> R.string.cloud_home_backup
 }
 
 private fun bookAccessibilityLabel(

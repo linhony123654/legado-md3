@@ -35,6 +35,8 @@ internal object MangaPreviewCache {
         }
     }
 
+    fun clear() = cache.clear()
+
     suspend fun key(memoryKey: String, request: ImageRequest): String =
         "manga-preview-v1:$memoryKey:${request.sizeResolver.size()}:${request.scale}:" +
                 request.transformations.joinToString { it.cacheKey }
