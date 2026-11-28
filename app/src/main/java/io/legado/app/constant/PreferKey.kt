@@ -307,6 +307,7 @@ object PreferKey {
     const val bgImageNBlurring = "backgroundImageNightBlurring"
     const val showReadTitleAddition = "showReadTitleAddition"
     const val readBarStyleFollowPage = "readBarStyleFollowPage"
+    const val activeReadingSkinId = "activeReadingSkinId"
     const val contentSelectSpeakMod = "contentReadAloudMod"
     const val speechAnalysisMode = "speechAnalysisMode"
     const val speechAnalysisReasoningLevel = "speechAnalysisReasoningLevel"

@@ -1341,6 +1341,7 @@ sealed interface ReadBookSheet {
     data object SimulatedReading : ReadBookSheet
     data object ToolButtonConfig : ReadBookSheet
     data object EyeProtection : ReadBookSheet
+    data object ReadingSkin : ReadBookSheet
     data object FloatingBarIconConfig : ReadBookSheet
 
     /** 顶栏按钮配置（共用浮动图标/底栏的图标池）。 */

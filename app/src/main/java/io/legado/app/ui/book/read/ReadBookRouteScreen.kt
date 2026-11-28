@@ -44,6 +44,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -80,8 +82,13 @@ import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.BookType
 import io.legado.app.constant.ReadMenuBlurMode
+import io.legado.app.domain.gateway.ReadingSkinGateway
 import io.legado.app.feature.reader.ReaderBackgroundSurface
 import io.legado.app.feature.reader.ReaderCanvasSurface
+import io.legado.app.feature.reader.skin.LocalReadingSkinSettings
+import io.legado.app.feature.reader.skin.ReaderChapterOpeningPolicy
+import io.legado.app.feature.reader.skin.ReaderSkinAtmosphericOverlay
+import io.legado.app.feature.reader.skin.ReaderSkinPaperBackdrop
 import io.legado.app.feature.reader.core.gesture.ReaderTapActionGrid
 import io.legado.app.feature.reader.core.model.readerBackgroundAlpha
 import io.legado.app.feature.reader.core.transition.ReaderPageTurnSpeed
@@ -98,7 +105,9 @@ import io.legado.app.ui.book.read.sheet.CastSheetVisuals
 import io.legado.app.ui.book.read.sheet.LocalCastSheetVisuals
 import io.legado.app.ui.book.read.sheet.ReaderBookSheetRoute
 import io.legado.app.ui.book.read.sheet.ReaderBookSourceActions
+import io.legado.app.ui.book.read.sheet.ReadingSkinSheet
 import io.legado.app.ui.book.read.sheet.TextSelectMenuConfigSheet
+import org.koin.compose.koinInject
 import io.legado.app.ui.book.searchContent.SearchContentResult
 import io.legado.app.ui.login.SourceLoginType
 import io.legado.app.ui.main.AndroidPlatformCapabilities
@@ -602,6 +611,13 @@ fun ReadBookRouteScreen(
         }
     }
 
+    val readingSkinGateway: ReadingSkinGateway = koinInject()
+    val readingSkinSettings by readingSkinGateway.settings.collectAsStateWithLifecycle()
+    val effectiveReadingSkin = readingSkinSettings.effectiveFor(isEInkMode = isEInkMode)
+    val effectiveSkinPalette = effectiveReadingSkin?.takeIf { it.applyPaperPalette }?.paletteFor(isDarkTheme)
+    var skinReplayToken by remember { mutableIntStateOf(0) }
+    val scrollOpeningAlphaState = remember { mutableFloatStateOf(1f) }
+
     val backgroundType = when {
         isEInkMode -> state.styleConfig.bgTypeEInk
         isDarkTheme -> state.styleConfig.bgTypeNight
@@ -612,17 +628,19 @@ fun ReadBookRouteScreen(
         isDarkTheme -> state.styleConfig.bgStrNight
         else -> state.styleConfig.bgStr
     }
-    val usesImageBackground = backgroundType != 0
+    val usesImageBackground = effectiveSkinPalette == null && backgroundType != 0
     // Only image backgrounds need a neutral placeholder independent of asynchronous color extraction.
-    val readerPlaceholderColor = if (usesImageBackground) {
-        LegadoTheme.colorScheme.surface
-    } else {
-        runCatching { Color(android.graphics.Color.parseColor(backgroundValue)) }
-            .getOrDefault(if (isDarkTheme && !isEInkMode) Color.Black else Color.White)
-    }
-    val readerSurfaceColor = if (usesImageBackground) {
-        readerBackground.meanColorArgb.takeIf { it != 0 }?.let(::Color) ?: readerPlaceholderColor
-    } else readerPlaceholderColor
+    val readerPlaceholderColor = effectiveSkinPalette?.let { Color(it.paperTopArgb) }
+        ?: if (usesImageBackground) {
+            LegadoTheme.colorScheme.surface
+        } else {
+            runCatching { Color(android.graphics.Color.parseColor(backgroundValue)) }
+                .getOrDefault(if (isDarkTheme && !isEInkMode) Color.Black else Color.White)
+        }
+    val readerSurfaceColor = effectiveSkinPalette?.let { Color(it.paperTopArgb) }
+        ?: if (usesImageBackground) {
+            readerBackground.meanColorArgb.takeIf { it != 0 }?.let(::Color) ?: readerPlaceholderColor
+        } else readerPlaceholderColor
     val readerEntranceSettled = animatedVisibilityScope?.transition?.let { transition ->
         !transition.isRunning &&
             transition.currentState == EnterExitState.Visible &&
@@ -706,16 +724,36 @@ fun ReadBookRouteScreen(
             }
             val readerTransitionMode =
                 if (waterRippleSpeed != null) ReaderTransitionMode.NONE else baseTransitionMode
+            val useTransparentSkinPages = ReaderChapterOpeningPolicy.shouldUseTransparentPageBackground(
+                skin = effectiveReadingSkin,
+                transitionMode = readerTransitionMode,
+                isEInkMode = isEInkMode,
+            )
+            val chapterOpeningAnchor = remember(
+                displayedReaderPageWindow?.current?.id,
+                displayedReaderPageWindow?.current?.layoutRevision,
+                displayedReaderPageWindow?.current?.isPlaceholder,
+            ) {
+                ReaderChapterOpeningPolicy.resolveAnchor(displayedReaderPageWindow?.current)
+            }
             if (!readerCanvasVisible) {
                 // 归因用：成对 marker 夹住子树，其间隔即该子树的组合耗时（都在
                 // `Compose:recompose` 之内）。子系统不用 tracing 时 marker 是空操作。
                 ReaderPerfTrace.marker("compose.background.begin")
-                ReaderBackgroundSurface(
-                    backgroundImage = readerBackground.drawable,
-                    backgroundImageAlpha = readerBackgroundAlpha(state.styleConfig.bgAlpha),
-                    modifier = Modifier.fillMaxSize(),
-                    animateAppearance = true,
-                )
+                if (effectiveReadingSkin != null && effectiveReadingSkin.applyPaperPalette) {
+                    ReaderSkinPaperBackdrop(
+                        skin = effectiveReadingSkin,
+                        isDark = isDarkTheme,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    ReaderBackgroundSurface(
+                        backgroundImage = readerBackground.drawable,
+                        backgroundImageAlpha = readerBackgroundAlpha(state.styleConfig.bgAlpha),
+                        modifier = Modifier.fillMaxSize(),
+                        animateAppearance = true,
+                    )
+                }
                 ReaderPerfTrace.marker("compose.background.end")
             }
             AnimatedVisibility(
@@ -724,39 +762,50 @@ fun ReadBookRouteScreen(
                 exit = fadeOut(animationSpec = tween(450)),
             ) {
                 ReaderPerfTrace.marker("compose.canvas.begin")
-                ReaderCanvasSurface(
-                    hostPages = displayedReaderPageWindow ?: readerPageWindow,
-                    redrawRevision = readerRenderState.redrawRevision,
-                    transitionMode = readerTransitionMode,
-                    pageTurnSpeed = ReaderPageTurnSpeed.fromValue(state.styleConfig.pageAnimSpeed),
-                backgroundColor = readerSurfaceColor,
-                backgroundImage = readerBackground.drawable,
-                backgroundRevision = readerBackground.revision,
-                backgroundImageAlpha = readerBackgroundAlpha(state.styleConfig.bgAlpha),
-                selectionColor = LegadoTheme.colorScheme.primary.copy(alpha = 0.28f),
-                    selectionPreviewStyle = markingState.previewStyle,
-                textAccentColor = Color(state.sheetConfig.textAccentColor),
-                autoPageIndicatorColor = LegadoTheme.colorScheme.primary,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (displayedReaderPageWindow?.current?.isPlaceholder == false) {
-                            Modifier.testTag("reader_content")
-                        } else Modifier
-                    )
-                    .then(
-                        if (useMenuHazeSource) {
-                            Modifier.hazeSource(menuHazeState)
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .layerBackdrop(menuBackdrop)
-                    .then(
-                        if (selectionBackdrop != null) {
-                            with(selectionBackdrop) { Modifier.recordReaderWhileSelecting(selectionMenuState) }
-                        } else Modifier,
-                    ),
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (useMenuHazeSource) {
+                                Modifier.hazeSource(menuHazeState)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .layerBackdrop(menuBackdrop)
+                ) {
+                    if (effectiveReadingSkin != null && effectiveReadingSkin.applyPaperPalette) {
+                        ReaderSkinPaperBackdrop(
+                            skin = effectiveReadingSkin,
+                            isDark = isDarkTheme,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    ReaderCanvasSurface(
+                        hostPages = displayedReaderPageWindow ?: readerPageWindow,
+                        redrawRevision = readerRenderState.redrawRevision,
+                        transitionMode = readerTransitionMode,
+                        pageTurnSpeed = ReaderPageTurnSpeed.fromValue(state.styleConfig.pageAnimSpeed),
+                        backgroundColor = readerSurfaceColor,
+                        backgroundImage = if (effectiveSkinPalette != null) null else readerBackground.drawable,
+                        backgroundRevision = readerBackground.revision,
+                        backgroundImageAlpha = readerBackgroundAlpha(state.styleConfig.bgAlpha),
+                        selectionColor = LegadoTheme.colorScheme.primary.copy(alpha = 0.28f),
+                        selectionPreviewStyle = markingState.previewStyle,
+                        textAccentColor = Color(state.sheetConfig.textAccentColor),
+                        autoPageIndicatorColor = LegadoTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (displayedReaderPageWindow?.current?.isPlaceholder == false) {
+                                    Modifier.testTag("reader_content")
+                                } else Modifier
+                            )
+                            .then(
+                                if (selectionBackdrop != null) {
+                                    with(selectionBackdrop) { Modifier.recordReaderWhileSelecting(selectionMenuState) }
+                                } else Modifier,
+                            ),
                 onPreviousPage = { controller.completeComposePageTurn(PageDirection.PREV) },
                 onNextPage = { controller.completeComposePageTurn(PageDirection.NEXT) },
                 onPageTurnCommitted = { direction ->
@@ -814,7 +863,23 @@ fun ReadBookRouteScreen(
                     onVisibleBodyTextPositionProvider = controller::setComposeVisibleBodyTextPositionProvider,
                     stageScrollAnchor = stageScrollAnchor,
                     onStageScrollApplied = controller::acknowledgeStageScroll,
+                    transparentPageBackground = useTransparentSkinPages,
+                    scrollOpeningAlphaState = scrollOpeningAlphaState,
                 )
+                    if (effectiveReadingSkin != null) {
+                        ReaderSkinAtmosphericOverlay(
+                            skin = effectiveReadingSkin,
+                            isDark = isDarkTheme,
+                            isEInkMode = isEInkMode,
+                            resolveMediaFile = readingSkinGateway::resolveMediaFile,
+                            openingAnchor = chapterOpeningAnchor,
+                            scrollOpeningAlphaState = scrollOpeningAlphaState,
+                            isScrollMode = readerTransitionMode == ReaderTransitionMode.SCROLL,
+                            replayToken = skinReplayToken,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
                 ReaderPerfTrace.marker("compose.canvas.end")
             }
             AnimatedVisibility(
@@ -860,10 +925,12 @@ fun ReadBookRouteScreen(
             )
         }
         ReaderPerfTrace.marker("compose.chrome.begin")
+        CompositionLocalProvider(LocalReadingSkinSettings provides readingSkinSettings) {
         ReadBookColorTheme(
             styleConfig = state.styleConfig,
             preferences = readPreferences,
             isDarkTheme = isDarkTheme,
+            activeSkin = effectiveReadingSkin,
         ) {
             ReadBookMenuBar(
                 state = state,
@@ -1032,6 +1099,18 @@ fun ReadBookRouteScreen(
                                     )
                                 }
 
+                                ReadBookSheet.ReadingSkin -> {
+                                    ReadingSkinSheet(
+                                        show = visible,
+                                        gateway = readingSkinGateway,
+                                        settings = readingSkinSettings,
+                                        isDarkTheme = isDarkTheme,
+                                        isEInkMode = isEInkMode,
+                                        onReplayChapterFlourish = { skinReplayToken += 1 },
+                                        onDismissRequest = dismissSheet,
+                                    )
+                                }
+
                                 else -> Unit
                             }
                         },
@@ -1062,6 +1141,7 @@ fun ReadBookRouteScreen(
                 )
             }
             ReaderPerfTrace.marker("compose.selection.end")
+        }
         }
         ReaderPerfTrace.marker("compose.chrome.end")
     }

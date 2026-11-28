@@ -94,6 +94,8 @@ import io.legado.app.data.repository.PrivateContentRepository
 import io.legado.app.data.repository.ReadAloudSettingsRepository
 import io.legado.app.data.repository.ReadAloudVoiceRepository
 import io.legado.app.data.repository.ReadBookStyleConfigRepository
+import io.legado.app.data.repository.ReadingSkinRepository
+import io.legado.app.domain.gateway.ReadingSkinGateway
 import io.legado.app.data.repository.ReadRecordRepository
 import io.legado.app.data.repository.ReadSettingsRepository
 import io.legado.app.data.repository.ReadStyleConfigStore
@@ -485,6 +487,8 @@ val appModule = module {
     singleOf(::ReadingAssetLibraryRepository)
     singleOf(::ReadBookStyleConfigRepository)
     single<ReadStyleGateway> { get<ReadBookStyleConfigRepository>() }
+    single { ReadingSkinRepository(get(), get()) }
+    single<ReadingSkinGateway> { get<ReadingSkinRepository>() }
     factoryOf(::MangaReaderDataRepository)
     factoryOf(::MangaReaderActionRepository)
     factory<MangaExportGateway> { MangaExportRepository(get(), get()) }

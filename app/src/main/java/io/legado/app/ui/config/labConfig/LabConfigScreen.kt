@@ -290,6 +290,7 @@ fun LabConfigScreen(
                         ) {
                             HintText(R.string.lab_motion_hint)
                         }
+                        HintText(R.string.lab_motion_skin_hint)
                     }
                 }
                 AnimatedVisibility(visible = settings.enabled) {

@@ -54,7 +54,9 @@ import coil3.compose.AsyncImage
 import io.legado.app.R
 import io.legado.app.constant.PageAnim
 import io.legado.app.data.repository.ReadPreferences
+import io.legado.app.domain.model.skin.ReadingSkinTriggerMode
 import io.legado.app.domain.model.settings.ReadStyleItem
+import io.legado.app.feature.reader.skin.LocalReadingSkinSettings
 import io.legado.app.help.config.ReadStyleResolver
 import io.legado.app.model.ReadBook
 import io.legado.app.ui.book.read.ConfigUpdate
@@ -348,6 +350,47 @@ fun GlobalThemePage(
                 }
             }
         }
+
+        Spacer(Modifier.height(8.dp))
+
+        val skinSettings = LocalReadingSkinSettings.current
+        val activeSkin = skinSettings.activeSkin
+        val skinBadgeText = if (activeSkin == null) {
+            stringResource(R.string.reading_skin_off_short)
+        } else {
+            val modeLabel = when (activeSkin.triggerMode) {
+                ReadingSkinTriggerMode.ChapterStartOnly ->
+                    stringResource(R.string.reading_skin_trigger_chapter_start)
+                ReadingSkinTriggerMode.ChapterStartHeroAmbient ->
+                    stringResource(R.string.reading_skin_trigger_hero_ambient)
+                ReadingSkinTriggerMode.AlwaysAmbient ->
+                    stringResource(R.string.reading_skin_trigger_always)
+            }
+            "${activeSkin.name} · $modeLabel"
+        }
+        TinySettingItem(
+            title = stringResource(R.string.reading_skin_title),
+            onClick = { onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.ReadingSkin)) },
+            modifier = Modifier.fillMaxWidth(),
+            trailingContent = {
+                TextCard(
+                    cornerRadius = 8.dp,
+                    horizontalPadding = 8.dp,
+                    verticalPadding = 4.dp,
+                    text = skinBadgeText,
+                    backgroundColor = if (activeSkin != null) {
+                        LegadoTheme.colorScheme.secondaryContainer
+                    } else {
+                        LegadoTheme.colorScheme.surfaceContainerLow
+                    },
+                    contentColor = if (activeSkin != null) {
+                        LegadoTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        LegadoTheme.colorScheme.onSurface
+                    },
+                )
+            },
+        )
 
         Spacer(Modifier.height(8.dp))
 

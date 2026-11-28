@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -44,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -170,6 +172,7 @@ import io.legado.app.feature.reader.platform.ReaderAndroidPaintFactory
 import io.legado.app.feature.reader.platform.ReaderBookmarkBadgeRenderer
 import io.legado.app.feature.reader.platform.ReaderPageDecorationDrawCache
 import io.legado.app.feature.reader.platform.ReaderTextBackgroundLoader
+import io.legado.app.feature.reader.skin.ReaderChapterOpeningPolicy
 import io.legado.app.ui.theme.LegadoTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -265,6 +268,8 @@ fun ReaderCanvasSurface(
     onVisibleBodyTextPositionProvider: ((() -> ReaderVisibleTextPosition?)?) -> Unit,
     stageScrollAnchor: ReaderVisibleTextPosition? = null,
     onStageScrollApplied: (ReaderVisibleTextPosition) -> Unit = {},
+    transparentPageBackground: Boolean = false,
+    scrollOpeningAlphaState: MutableFloatState? = null,
 ) {
     // 所有翻页同步换窗：宿主回调直接返回新窗口，先写入 pending 供绘制与
     // 手势立即使用；宿主 StateFlow 回声（同一实例）或外部窗口变化会将其清除。
@@ -406,6 +411,24 @@ fun ReaderCanvasSurface(
     // 零重组零重绘（对照 shutiao 的 contentOffset 语义）。
     val scrollOffsetState = remember { mutableFloatStateOf(0f) }
     var scrollOffset by scrollOffsetState
+    LaunchedEffect(transitionMode, scrollOpeningAlphaState) {
+        val target = scrollOpeningAlphaState ?: return@LaunchedEffect
+        if (transitionMode != ReaderTransitionMode.SCROLL) {
+            target.floatValue = 1f
+            return@LaunchedEffect
+        }
+        snapshotFlow {
+            val win = currentPageWindow()
+            val vh = win.current?.heightPx?.toFloat() ?: 0f
+            ReaderChapterOpeningPolicy.resolveScrollOpeningAlpha(
+                window = win,
+                scrollOffsetY = scrollOffsetState.floatValue,
+                viewportHeightPx = vh,
+            )
+        }.collect { alpha ->
+            target.floatValue = alpha
+        }
+    }
     val latestVisibleBodyTextPosition by rememberUpdatedState {
         // 滚动模式要按当前滚动偏移算「屏幕上第一行」；翻页模式整页就是可见内容，
         // 取当前页第一条正文。两条都必须给值，否则点朗读只能退回按 durChapterPos 反查页码。
@@ -1658,7 +1681,7 @@ fun ReaderCanvasSurface(
                 }
             }
         }) {
-        if (ReaderViewportLayerPolicy.usesFixedBackground(transitionMode)) {
+        if (ReaderViewportLayerPolicy.usesFixedBackground(transitionMode) && !transparentPageBackground) {
             ReaderBackgroundSurface(
                 pageBackgroundImage,
                 backgroundImageAlpha,
@@ -1854,6 +1877,9 @@ fun ReaderCanvasSurface(
                     selectionPreviewStyle,
                     cachedImage,
                     loadImage,
+                    drawBackground = !transparentPageBackground ||
+                        transitionMode == ReaderTransitionMode.COVER ||
+                        transitionMode == ReaderTransitionMode.PARALLAX,
                     redrawSignal = redrawSignal,
                 )
             }
@@ -2967,7 +2993,6 @@ private fun ReaderPageCanvas(
     // 整段绘制时临时承载字距的画笔，避免改动 [paints] 里共用的画笔。
     val mergedRunPaint = remember { Paint() }
     val solidBackground = solidPageBackground(background, backgroundImage, backgroundImageAlpha)
-        .takeIf { drawBackground }
     val foregroundOverrides = remember(paints, solidBackground) {
         bookForegroundOverrides(paints.keys, solidBackground)
     }

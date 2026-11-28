@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.core.graphics.toColorInt
 import io.legado.app.data.repository.ReadPreferences
+import io.legado.app.domain.model.skin.ReadingSkin
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadStyleResolver
 import io.legado.app.model.ReadSessionState
@@ -31,6 +32,7 @@ fun ReadBookColorTheme(
     styleConfig: ReadBookStyleConfig,
     preferences: ReadPreferences,
     isDarkTheme: Boolean,
+    activeSkin: ReadingSkin? = null,
     content: @Composable () -> Unit,
 ) {
     ProvideThemeOverride(
@@ -38,6 +40,7 @@ fun ReadBookColorTheme(
             styleConfig = styleConfig,
             preferences = preferences,
             isAppDark = isDarkTheme,
+            activeSkin = activeSkin,
         ),
         content = content
     )
@@ -48,8 +51,19 @@ private fun rememberReadBookColorTheme(
     styleConfig: ReadBookStyleConfig,
     preferences: ReadPreferences,
     isAppDark: Boolean,
+    activeSkin: ReadingSkin? = null,
 ): ThemeOverrideState? {
     val paletteStyle = preferences.readMenuPaletteStyle
+    if (activeSkin != null && activeSkin.linkMenuPalette) {
+        val skinPalette = activeSkin.paletteFor(isAppDark)
+        return rememberCustomReadMenuThemeOverride(
+            accentColor = Color(skinPalette.accentArgb),
+            menuBackgroundColor = Color(skinPalette.menuBgArgb),
+            menuContainerColor = Color(skinPalette.menuContainerArgb),
+            isDark = isAppDark,
+            paletteStyle = paletteStyle,
+        )
+    }
     return when (preferences.readBarStyle) {
         1 -> rememberReadBackgroundTheme(styleConfig, isAppDark, paletteStyle)
         2 -> rememberCustomReadMenuTheme(
