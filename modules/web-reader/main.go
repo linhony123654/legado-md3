@@ -107,6 +107,7 @@ func main() {
 		}
 		defer os.RemoveAll(folder)
 		reader.cache = &chapterCache{store: storage, folder: folder}
+		defer reader.cache.close()
 	}
 	lifecycle, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

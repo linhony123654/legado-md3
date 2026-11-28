@@ -1,7 +1,5 @@
 package io.legado.app.feature.readingexperiments
 
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -86,9 +84,6 @@ internal fun ReadingExperimentRouteScreen(
     }
     LaunchedEffect(isTop) {
         viewModel.onIntent(if (isTop) ExperimentIntent.RefreshModel else ExperimentIntent.Cancel)
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
-        viewModel.onIntent(ExperimentIntent.Cancel)
     }
     DisposableEffect(viewModel) {
         onDispose { viewModel.onIntent(ExperimentIntent.Cancel) }

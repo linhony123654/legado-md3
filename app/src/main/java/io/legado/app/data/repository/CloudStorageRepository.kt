@@ -15,9 +15,15 @@ import kotlinx.coroutines.sync.withLock
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.RequestBody
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 class CloudStorageRepository(private val settings: BackupSettingsGateway) {
-    private val writes = Mutex()
+    private val containerWrites = ConcurrentHashMap<String, Mutex>()
+
+    private fun containerMutex(container: S3Container): Mutex =
+        containerWrites.computeIfAbsent(container.id.ifBlank { "${container.endpoint}|${container.bucket}|${container.prefix}" }) {
+            Mutex()
+        }
 
     fun validateContainer(container: S3Container): S3Container {
         val address = S3Config.parseAddress(container.endpoint, container.bucket, container.region, container.pathStyle)
@@ -32,7 +38,7 @@ class CloudStorageRepository(private val settings: BackupSettingsGateway) {
     suspend fun test(container: S3Container) = S3CloudStorageBackend(container).test()
 
     suspend fun refreshUsage(container: S3Container) {
-        writes.withLock {
+        containerMutex(container).withLock {
             val size = S3CloudStorageBackend(container).listObjects().sumOf { it.size }
             updateUsage(container, refreshed = true) { size }
         }
@@ -67,10 +73,13 @@ class CloudStorageRepository(private val settings: BackupSettingsGateway) {
                 putS3(container, path, body, condition)
             }
 
-            override suspend fun delete(path: String) = writes.withLock {
-                val size = backend.objectSize(path) ?: return@withLock
+            override suspend fun delete(path: String) = containerMutex(container).withLock {
+                val current = settings.currentSettings.cloud.containers.firstOrNull { it.matchesStorage(container) } ?: container
+                val size = if (current.capacityBytes > 0L || current.usedBytes > 0L) {
+                    backend.objectSize(path) ?: return@withLock
+                } else 0L
                 backend.delete(path)
-                updateUsage(container) { it - size }
+                if (size > 0L) updateUsage(container) { it - size }
             }
         }
     }
@@ -99,20 +108,26 @@ class CloudStorageRepository(private val settings: BackupSettingsGateway) {
         path: String,
         body: RequestBody,
         condition: CloudWriteCondition? = null,
-    ) = writes.withLock {
+    ) = containerMutex(container).withLock {
         val backend = S3CloudStorageBackend(container)
         val current = settings.currentSettings.cloud.containers.firstOrNull { it.matchesStorage(container) } ?: container
-        val previousSize = if (condition == CloudWriteCondition.Absent) 0 else backend.objectSize(path) ?: 0
-        val delta = body.contentLength() - previousSize
-        if (current.capacityBytes > 0L && (current.lastRefreshTime == 0L || !current.canFit(delta))) {
-            val used = backend.listObjects().sumOf { it.size }
-            updateUsage(container, refreshed = true) { used }
-            if (!current.copy(usedBytes = used).canFit(delta)) {
-                throw S3ContainerFullException(current.name.ifBlank { current.bucket })
+        if (current.capacityBytes > 0L) {
+            val previousSize = if (condition == CloudWriteCondition.Absent) 0 else backend.objectSize(path) ?: 0
+            val delta = body.contentLength() - previousSize
+            if (current.lastRefreshTime == 0L || !current.canFit(delta)) {
+                val used = backend.listObjects().sumOf { it.size }
+                updateUsage(container, refreshed = true) { used }
+                if (!current.copy(usedBytes = used).canFit(delta)) {
+                    throw S3ContainerFullException(current.name.ifBlank { current.bucket })
+                }
             }
+            backend.put(path, body, condition)
+            updateUsage(container) { it + delta }
+        } else {
+            backend.put(path, body, condition)
+            val contentLength = body.contentLength()
+            if (contentLength > 0L) updateUsage(container) { it + contentLength }
         }
-        backend.put(path, body, condition)
-        updateUsage(container) { it + delta }
     }
 
     private suspend fun updateUsage(container: S3Container, refreshed: Boolean = false, change: (Long) -> Long) {

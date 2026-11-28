@@ -80,9 +80,10 @@ internal fun RipplePageStack(
         var currentBitmap by remember(currentKey, revision) { mutableStateOf(snapshots.get(currentKey)) }
         var targetBitmap by remember(targetKey, revision) { mutableStateOf(snapshots.get(targetKey)) }
         val pagesSettled = settled(current) && settled(target)
-        var renderer by remember(currentKey, targetKey, revision) { mutableStateOf<RipplePageRenderer?>(null) }
+        var renderer by remember { mutableStateOf<RipplePageRenderer?>(null) }
+        var rendererReady by remember(currentKey, targetKey, revision) { mutableStateOf(false) }
         LaunchedEffect(currentKey, targetKey, revision, pagesSettled) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && pagesSettled && renderer == null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && pagesSettled && !rendererReady) {
                 try {
                     if (currentBitmap == null) {
                         withFrameNanos { }
@@ -95,9 +96,17 @@ internal fun RipplePageStack(
                     val first = currentBitmap
                     val second = targetBitmap
                     if (first != null && second != null) {
-                        renderer = RipplePageRenderer(
-                            first.asAndroidBitmap(), second.asAndroidBitmap(), width.toFloat(), height.toFloat(),
-                        )
+                        val existing = renderer
+                        if (existing != null) {
+                            existing.updatePages(
+                                first.asAndroidBitmap(), second.asAndroidBitmap(), width.toFloat(), height.toFloat(),
+                            )
+                        } else {
+                            renderer = RipplePageRenderer(
+                                first.asAndroidBitmap(), second.asAndroidBitmap(), width.toFloat(), height.toFloat(),
+                            )
+                        }
+                        rendererReady = true
                     }
                 } catch (error: CancellationException) {
                     throw error
@@ -118,7 +127,7 @@ internal fun RipplePageStack(
                 return@Canvas
             }
             val radius = (farthestCorner + 2f * bandWidth) * fraction - bandWidth
-            if (fraction > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            if (fraction > 0f && rendererReady && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 renderer?.draw(drawContext.canvas.nativeCanvas, origin.x, origin.y, radius, bandWidth) == true
             ) return@Canvas
 

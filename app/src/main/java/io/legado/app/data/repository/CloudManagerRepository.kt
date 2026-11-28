@@ -27,6 +27,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -66,13 +67,13 @@ internal class CloudManagerRepository(
         get() = settings.currentSettings.cloudManager?.url
 
     suspend fun connect(address: String, token: String): List<CloudFileLibrary> {
-        val url = address.trim().toHttpUrlOrNull()
-        if (url == null || !validAddress(url)) {
-            throw CloudManagerException("invalid_address")
+        val normalized = normalizeServiceBaseUrl(address)
+            ?: throw CloudManagerException("invalid_address")
+        val cleanToken = token.trim().ifBlank {
+            settings.currentSettings.cloudManager?.token.orEmpty()
         }
-        val cleanToken = token.trim()
         if (!tokenFormat.matches(cleanToken)) throw CloudManagerException("unauthorized")
-        val connection = CloudManagerConnection(url.toString(), cleanToken)
+        val connection = CloudManagerConnection(normalized, cleanToken)
         val libraries = libraries(connection)
         settings.update { it.copy(cloudManager = connection) }
         return libraries
@@ -91,7 +92,7 @@ internal class CloudManagerRepository(
             }.build()
             cloudHttpClient.cloudCall(request(connection, url).build()).use { response ->
                 response.requireSuccess()
-                json.decodeFromString(response.body.string())
+                json.decodeFromString(response.readBoundedUtf8(MaxJsonBytes))
             }
         }
 
@@ -119,11 +120,15 @@ internal class CloudManagerRepository(
     ) = withContext(IO) {
         val connection = connection()
         val resolver = context.contentResolver
-        val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { if (it.moveToFirst()) it.getString(0) else null }
-            ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty()
-        val path = replacementPath ?: listOf(folder, name).filter(String::isNotEmpty).joinToString("/")
-        if (name.isBlank() || '/' in name || '\\' in name) throw CloudManagerException("invalid_path")
+        val path = if (replacementPath != null) {
+            replacementPath
+        } else {
+            val name = resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+                ?: uri.lastPathSegment?.substringAfterLast('/').orEmpty()
+            if (name.isBlank() || '/' in name || '\\' in name) throw CloudManagerException("invalid_path")
+            listOf(folder, name).filter(String::isNotEmpty).joinToString("/")
+        }
         val staged = File.createTempFile(".cloud-upload-", ".tmp", context.cacheDir)
         try {
             val input = resolver.openInputStream(uri) ?: throw IOException("Unable to open upload")
@@ -198,12 +203,18 @@ internal class CloudManagerRepository(
         val url = connection.url.toHttpUrl().newBuilder().addPathSegments("api/v1/libraries").build()
         cloudHttpClient.cloudCall(request(connection, url).build()).use {
             it.requireSuccess()
-            json.decodeFromString(it.body.string())
+            json.decodeFromString(it.readBoundedUtf8(MaxJsonBytes))
         }
     }
 
+    private suspend fun Response.readBoundedUtf8(maxBytes: Long): String {
+        val output = ByteArrayOutputStream()
+        body.byteStream().use { it.copyBoundedTo(output, maxBytes) }
+        return output.toString(Charsets.UTF_8.name())
+    }
+
     private fun connection(): CloudManagerConnection = settings.currentSettings.cloudManager
-        ?.takeIf { it.url.toHttpUrlOrNull()?.let(::validAddress) == true && tokenFormat.matches(it.token) }
+        ?.takeIf { normalizeServiceBaseUrl(it.url) != null && tokenFormat.matches(it.token) }
         ?: throw CloudManagerException("invalid_address")
 
     private fun fileURL(connection: CloudManagerConnection, library: String, endpoint: String) =
@@ -232,15 +243,10 @@ internal class CloudManagerRepository(
 
     companion object {
         private const val MaxUploadBytes = 256L * 1024 * 1024
+        private const val MaxJsonBytes = 16L * 1024 * 1024
         private val json = Json { ignoreUnknownKeys = true }
         private val jsonType = "application/json".toMediaType()
         private val binaryType = "application/octet-stream".toMediaType()
         private val tokenFormat = Regex("[A-Za-z0-9_-]{32,128}")
-
-        private fun validAddress(url: HttpUrl): Boolean {
-            val loopback = url.host in setOf("127.0.0.1", "localhost", "::1")
-            return (url.isHttps || loopback) && url.encodedPath == "/" && url.query == null &&
-                url.fragment == null && url.username.isEmpty() && url.password.isEmpty()
-        }
     }
 }

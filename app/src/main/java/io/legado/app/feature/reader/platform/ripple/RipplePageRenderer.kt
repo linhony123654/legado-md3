@@ -15,8 +15,8 @@ import timber.log.Timber
 internal class RipplePageRenderer(
     current: Bitmap,
     target: Bitmap,
-    private val width: Float,
-    private val height: Float,
+    private var width: Float,
+    private var height: Float,
 ) {
     private val shader = RuntimeShader(WATER_RIPPLE).apply {
         setInputShader("currentPage", pageShader(current))
@@ -24,6 +24,14 @@ internal class RipplePageRenderer(
     }
     private val paint = Paint().apply { shader = this@RipplePageRenderer.shader }
     private var usable = true
+
+    fun updatePages(current: Bitmap, target: Bitmap, width: Float, height: Float) {
+        this.width = width
+        this.height = height
+        shader.setInputShader("currentPage", pageShader(current))
+        shader.setInputShader("targetPage", pageShader(target))
+        usable = true
+    }
 
     fun draw(
         canvas: Canvas,

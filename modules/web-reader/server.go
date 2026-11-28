@@ -7,16 +7,80 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
+	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 const apiPrefix = "/api/v1"
+
+type retryState struct {
+	failures int
+	nextAt   time.Time
+}
+
+type loginLimiter struct {
+	mu       sync.Mutex
+	attempts map[string][]time.Time
+}
+
+func (l *loginLimiter) allow(ip string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.attempts == nil {
+		l.attempts = make(map[string][]time.Time)
+	}
+	cutoff := time.Now().Add(-time.Minute)
+	recent := l.attempts[ip][:0]
+	for _, ts := range l.attempts[ip] {
+		if ts.After(cutoff) {
+			recent = append(recent, ts)
+		}
+	}
+	l.attempts[ip] = recent
+	return len(recent) < 10
+}
+
+func (l *loginLimiter) recordFailure(ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.attempts == nil {
+		l.attempts = make(map[string][]time.Time)
+	}
+	l.attempts[ip] = append(l.attempts[ip], time.Now())
+	if len(l.attempts) > 1024 {
+		cutoff := time.Now().Add(-time.Minute)
+		for key, list := range l.attempts {
+			if len(list) == 0 || list[len(list)-1].Before(cutoff) {
+				delete(l.attempts, key)
+			}
+		}
+	}
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func isHTTPSRequest(r *http.Request) bool {
+	if r.TLS != nil {
+		return true
+	}
+	proto := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])
+	return strings.EqualFold(proto, "https")
+}
 
 type ReaderServer struct {
 	db       *Store
@@ -25,6 +89,9 @@ type ReaderServer struct {
 	cache    *chapterCache
 	progress objectStore
 	toc      tocCache
+	limiter  loginLimiter
+	retryMu  sync.Mutex
+	retries  map[string]retryState
 }
 
 func newReaderServer(db *Store, engine *Engine, token string) *ReaderServer {
@@ -90,7 +157,14 @@ func (s *ReaderServer) session(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Forbidden", http.StatusForbidden)
 		return
 	}
+	ip := clientIP(r)
+	if !s.limiter.allow(ip) {
+		w.Header().Set("Retry-After", "60")
+		http.Error(w, "Too Many Requests", http.StatusTooManyRequests)
+		return
+	}
 	if err := r.ParseForm(); err != nil || !s.matchesToken(strings.TrimSpace(r.PostForm.Get("token"))) {
+		s.limiter.recordFailure(ip)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(http.StatusUnauthorized)
 		io.WriteString(w, strings.Replace(loginPage, "<label", "<div role=alert>令牌错误，请重试</div><label", 1))
@@ -100,7 +174,19 @@ func (s *ReaderServer) session(w http.ResponseWriter, r *http.Request) {
 	expiry := strconv.FormatInt(time.Now().Unix()+maxAge, 10)
 	http.SetCookie(w, &http.Cookie{Name: "legado_reader", Value: expiry + "." + s.signSession(expiry),
 		Path: "/", MaxAge: maxAge, HttpOnly: true, SameSite: http.SameSiteStrictMode,
-		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"})
+		Secure: isHTTPSRequest(r)})
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (s *ReaderServer) logout(w http.ResponseWriter, r *http.Request) {
+	if !sameSiteRequest(r) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: "legado_reader", Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: isHTTPSRequest(r),
+	})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
@@ -110,6 +196,7 @@ func (s *ReaderServer) handler(assets fs.FS) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
 	mux.HandleFunc("POST /session", s.session)
+	mux.HandleFunc("POST /logout", s.logout)
 	handle := func(pattern string, fn http.HandlerFunc) { mux.HandleFunc(pattern, fn) }
 	handle("GET "+apiPrefix+"/shelf", s.shelf)
 	handle("POST "+apiPrefix+"/shelf/sync", s.shelf)
@@ -129,9 +216,16 @@ func (s *ReaderServer) handler(assets fs.FS) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Cache-Control", "no-store")
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/assets/"):
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		case r.URL.Path == apiPrefix+"/cover":
+			w.Header().Set("Cache-Control", "private, max-age=3600")
+		default:
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		w.Header().Set("Referrer-Policy", "same-origin")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' https: data:; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 		if strings.HasPrefix(r.URL.Path, apiPrefix+"/") {
 			if !sameSiteRequest(r) {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
@@ -172,6 +266,7 @@ func respond(w http.ResponseWriter, data any, err error) {
 	case errors.Is(err, errDeferredLimit):
 		message = "这本书的待同步目录过多，请在已有目录的进度同步后重试"
 	default:
+		log.Printf("web-reader internal error: %v", err)
 		message = "无法读取数据，请检查书源或存储连接后重试"
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"isSuccess": err == nil, "data": data, "errorMsg": message})
@@ -188,6 +283,15 @@ func parseBody(w http.ResponseWriter, r *http.Request, target any, limit int64) 
 	return nil
 }
 
+func shelfSnapshotETag(snapshot ShelfSnapshot) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "r:%d;n:%d;", snapshot.Revision, len(snapshot.Records))
+	for _, rec := range snapshot.Records {
+		fmt.Fprintf(h, "%s:%d:%t;", rec.ID, rec.Revision, rec.Deleted)
+	}
+	return `"` + hex.EncodeToString(h.Sum(nil))[:24] + `"`
+}
+
 func (s *ReaderServer) shelf(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Changes []ShelfRecord `json:"changes"`
@@ -200,11 +304,18 @@ func (s *ReaderServer) shelf(w http.ResponseWriter, r *http.Request) {
 	}
 	result, err := s.db.syncShelf(r.Context(), body.Changes)
 	if err != nil {
+		log.Printf("web-reader shelf sync failed: %v", err)
 		status := http.StatusInternalServerError
 		if errors.Is(err, errInvalid) {
 			status = http.StatusBadRequest
 		}
 		writeJSON(w, status, map[string]string{"error": "shelf_sync_failed"})
+		return
+	}
+	etag := shelfSnapshotETag(result)
+	w.Header().Set("ETag", etag)
+	if r.Method == http.MethodGet && r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
 		return
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -236,16 +347,17 @@ func (s *ReaderServer) bookshelf(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, err)
 		return
 	}
+	allProgress, err := s.db.allLocalProgress(ctx)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
 	data := []WebBook{}
 	for _, record := range shelf.Records {
 		if record.Deleted || record.Book == nil {
 			continue
 		}
-		progress, err := s.db.localProgress(ctx, record.ID)
-		if err != nil {
-			respond(w, nil, err)
-			return
-		}
+		progress := allProgress[record.ID]
 		book := toWebBook(*record.Book, progress.Progress)
 		book.Shelved, book.Revision = true, record.Revision
 		data = append(data, book)
@@ -282,35 +394,45 @@ func (s *ReaderServer) book(w http.ResponseWriter, r *http.Request) {
 
 func (s *ReaderServer) readTOC(ctx context.Context, book Book, refresh bool) ([]Chapter, error) {
 	id := book.id()
-	started := time.Now()
-	if !refresh {
-		if cached, ok := s.toc.load(id, started); ok {
+	if refresh {
+		s.toc.invalidate(id)
+		s.clearRetryBackoff(id)
+	} else {
+		if cached, ok := s.toc.load(id, time.Now()); ok {
 			return cached.chapters, nil
 		}
 	}
-	source, err := s.db.source(ctx, book.Origin)
-	var toc []Chapter
-	if err == nil && source.Type == 0 {
-		toc, err = s.engine.chapters(ctx, source, book)
-	}
-	if len(toc) == 0 && s.cache != nil {
-		if entry, cacheErr := s.cache.find(ctx, book); cacheErr == nil {
-			manifest, cacheErr := s.cache.manifest(ctx, entry)
-			if cacheErr == nil {
-				toc, err = manifest.Chapters, nil
-			} else {
-				err = cacheErr
+	return s.toc.do(id, func() ([]Chapter, error) {
+		started := time.Now()
+		if !refresh {
+			if cached, ok := s.toc.load(id, started); ok {
+				return cached.chapters, nil
 			}
 		}
-	}
-	if len(toc) == 0 {
-		if err == nil || errors.Is(err, errMissing) {
-			err = errUnsupported
+		source, err := s.db.source(ctx, book.Origin)
+		var toc []Chapter
+		if err == nil && source.Type == 0 {
+			toc, err = s.engine.chapters(ctx, source, book)
 		}
-		return nil, err
-	}
-	s.toc.store(id, recentTOC{toc, started}, time.Now())
-	return toc, nil
+		if len(toc) == 0 && s.cache != nil {
+			if entry, cacheErr := s.cache.find(ctx, book); cacheErr == nil {
+				manifest, cacheErr := s.cache.manifest(ctx, entry)
+				if cacheErr == nil {
+					toc, err = manifest.Chapters, nil
+				} else {
+					err = cacheErr
+				}
+			}
+		}
+		if len(toc) == 0 {
+			if err == nil || errors.Is(err, errMissing) {
+				err = errUnsupported
+			}
+			return nil, err
+		}
+		s.toc.store(id, recentTOC{toc, started}, time.Now())
+		return toc, nil
+	})
 }
 
 func (s *ReaderServer) chapterList(w http.ResponseWriter, r *http.Request) {
@@ -410,44 +532,88 @@ func (s *ReaderServer) search(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, err)
 		return
 	}
-	found := map[string]bool{}
-	results := []WebBook{}
-	add := func(book Book) {
-		if found[book.id()] || s.db.rememberBook(ctx, book) != nil {
+	var (
+		mu      sync.Mutex
+		found   = map[string]bool{}
+		results = []WebBook{}
+	)
+	add := func(book Book, elapsedMs int) {
+		id := book.id()
+		mu.Lock()
+		if found[id] || len(results) >= 250 {
+			mu.Unlock()
 			return
 		}
-		found[book.id()] = true
+		found[id] = true
+		mu.Unlock()
+		if s.db.rememberBook(ctx, book) != nil {
+			return
+		}
 		entry := toWebBook(book, Progress{})
-		respondTime := 0
-		entry.RespondTime = &respondTime
-		results = append(results, entry)
+		entry.RespondTime = &elapsedMs
+		mu.Lock()
+		if len(results) < 250 {
+			results = append(results, entry)
+		}
+		mu.Unlock()
 	}
 	if s.cache != nil {
 		if entries, err := s.cache.entries(ctx); err == nil {
 			for _, entry := range entries {
 				if strings.Contains(strings.ToLower(entry.Name+" "+entry.Author), strings.ToLower(key)) {
-					add(entry.Book)
+					add(entry.Book, 0)
 				}
 			}
 		}
 	}
+	enabled := make([]Source, 0, len(bookSources))
 	for _, source := range bookSources {
-		if ctx.Err() != nil || len(results) >= 250 {
-			break
-		}
-		if source.Enabled != nil && !*source.Enabled {
-			continue
-		}
-		child, stop := context.WithTimeout(ctx, 4*time.Second)
-		books, err := s.engine.search(child, source, key)
-		stop()
-		if err != nil {
-			continue
-		}
-		for _, book := range books {
-			add(book)
+		if source.Enabled == nil || *source.Enabled {
+			enabled = append(enabled, source)
 		}
 	}
+	const searchWorkers = 6
+	jobs := make(chan Source)
+	var wg sync.WaitGroup
+	for range min(searchWorkers, max(1, len(enabled))) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for source := range jobs {
+				if ctx.Err() != nil {
+					continue
+				}
+				mu.Lock()
+				full := len(results) >= 250
+				mu.Unlock()
+				if full {
+					continue
+				}
+				start := time.Now()
+				child, stop := context.WithTimeout(ctx, 4*time.Second)
+				books, err := s.engine.search(child, source, key)
+				stop()
+				if err != nil {
+					continue
+				}
+				elapsed := int(time.Since(start).Milliseconds())
+				for _, book := range books {
+					add(book, elapsed)
+				}
+			}
+		}()
+	}
+	for _, source := range enabled {
+		if ctx.Err() != nil {
+			break
+		}
+		select {
+		case jobs <- source:
+		case <-ctx.Done():
+		}
+	}
+	close(jobs)
+	wg.Wait()
 	respond(w, results, nil)
 }
 
@@ -462,6 +628,10 @@ func (s *ReaderServer) cover(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.NotFound(w, r)
 		return
+	}
+	request.Header.Set("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36")
+	if parsed, parseErr := url.Parse(address); parseErr == nil && parsed.Host != "" {
+		request.Header.Set("Referer", parsed.Scheme+"://"+parsed.Host+"/")
 	}
 	client := &http.Client{Transport: s.engine.transport, Timeout: 8 * time.Second}
 	response, err := client.Do(request)

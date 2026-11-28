@@ -147,13 +147,13 @@ private fun WebShelfScreen(state: WebShelfUiState, onIntent: (WebShelfIntent) ->
                     PrimaryButton(
                         text = stringResource(R.string.web_shelf_sync_now),
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !state.working,
+                        enabled = !busy,
                         onClick = { onIntent(WebShelfIntent.Sync) },
                     )
                     SecondaryButton(
                         text = stringResource(R.string.web_shelf_disconnect),
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !state.working,
+                        enabled = !busy,
                         onClick = { onIntent(WebShelfIntent.Disconnect) },
                     )
                 }

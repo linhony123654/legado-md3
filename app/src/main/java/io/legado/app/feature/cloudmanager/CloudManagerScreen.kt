@@ -239,7 +239,7 @@ private fun ConnectionDialog(
         onDismissRequest = dismiss,
         title = stringResource(R.string.cloud_manager_connect),
         confirmText = stringResource(R.string.save),
-        confirmEnabled = !state.working && address.isNotBlank() && token.isNotBlank(),
+        confirmEnabled = !state.working && address.isNotBlank() && (token.isNotBlank() || state.address != null),
         onConfirm = { onIntent(CloudManagerIntent.Connect(address, token)) },
         dismissText = stringResource(R.string.cancel),
         onDismiss = dismiss,

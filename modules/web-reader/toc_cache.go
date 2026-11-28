@@ -8,8 +8,9 @@ import (
 )
 
 const (
-	maxCachedTOCs = 32
+	maxCachedTOCs = 64
 	maxTOCBytes   = 32 << 20
+	tocCacheTTL   = 20 * time.Minute
 )
 
 type recentTOC struct {
@@ -24,21 +25,68 @@ type cachedTOC struct {
 	size    int64
 }
 
+type tocInflight struct {
+	done     chan struct{}
+	chapters []Chapter
+	err      error
+}
+
 type tocCache struct {
-	mu      sync.Mutex
-	entries []cachedTOC // oldest insertion first
-	bytes   int64
+	mu       sync.Mutex
+	entries  []cachedTOC // LRU order: least recently used first
+	bytes    int64
+	inflight map[string]*tocInflight
 }
 
 func (c *tocCache) load(id string, now time.Time) (recentTOC, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	for _, entry := range c.entries {
+	for i, entry := range c.entries {
 		if entry.id == id && len(entry.chapters) > 0 && now.Before(entry.expires) {
+			if i < len(c.entries)-1 {
+				c.entries = append(append(c.entries[:i], c.entries[i+1:]...), entry)
+			}
 			return entry.recentTOC, true
 		}
 	}
 	return recentTOC{}, false
+}
+
+func (c *tocCache) invalidate(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries = slices.DeleteFunc(c.entries, func(entry cachedTOC) bool {
+		if entry.id == id {
+			c.bytes -= entry.size
+			return true
+		}
+		return false
+	})
+}
+
+func (c *tocCache) do(id string, fetch func() ([]Chapter, error)) ([]Chapter, error) {
+	c.mu.Lock()
+	if c.inflight == nil {
+		c.inflight = make(map[string]*tocInflight)
+	}
+	if call, ok := c.inflight[id]; ok {
+		c.mu.Unlock()
+		<-call.done
+		return call.chapters, call.err
+	}
+	call := &tocInflight{done: make(chan struct{})}
+	c.inflight[id] = call
+	c.mu.Unlock()
+
+	defer func() {
+		c.mu.Lock()
+		delete(c.inflight, id)
+		c.mu.Unlock()
+		close(call.done)
+	}()
+
+	call.chapters, call.err = fetch()
+	return call.chapters, call.err
 }
 
 func (c *tocCache) store(id string, result recentTOC, now time.Time) {
@@ -89,6 +137,6 @@ func (c *tocCache) store(id string, result recentTOC, now time.Time) {
 		c.entries = slices.Delete(c.entries, 0, 1)
 	}
 
-	c.entries = append(c.entries, cachedTOC{result, id, now.Add(time.Minute), size})
+	c.entries = append(c.entries, cachedTOC{result, id, now.Add(tocCacheTTL), size})
 	c.bytes += size
 }

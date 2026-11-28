@@ -268,7 +268,7 @@ internal class ReadingExperimentRepository(
             if (end <= paragraph.start) return@firstNotNullOfOrNull null
             mention(content.current.title, readableText(content.semanticText.substring(paragraph.start, end)))
         }
-        val latest = earlierInChapter ?: previous.firstNotNullOfOrNull { chapter ->
+        val latest = earlierInChapter ?: previous.take(MAX_CHARACTER_LOOKUP_CHAPTERS).firstNotNullOfOrNull { chapter ->
             ensureActive()
             val snapshot = evidenceChapters[chapter.index] ?: loadChapter(content.book, chapter)
             snapshot.passages.asReversed().firstNotNullOfOrNull { mention(snapshot.title, it.text) }
@@ -344,6 +344,7 @@ internal class ReadingExperimentRepository(
     private companion object {
         const val RECAP_TYPE = "reading_recap"
         const val RECAP_FORMAT = "reading-recap-v1"
+        const val MAX_CHARACTER_LOOKUP_CHAPTERS = 30
 
         fun readableText(text: String): String = CastMarkers.strip(text).replace('\uFFFC', ' ').trim()
     }

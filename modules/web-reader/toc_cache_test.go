@@ -64,10 +64,10 @@ func TestTOCCacheBoundsBytesExpiresAndRejectsLateRefreshes(t *testing.T) {
 	if _, ok := c.load("first", now); ok {
 		t.Fatal("byte budget did not evict the older catalogue")
 	}
-	if _, ok := c.load("second", now.Add(time.Minute-time.Nanosecond)); !ok {
+	if _, ok := c.load("second", now.Add(tocCacheTTL-time.Nanosecond)); !ok {
 		t.Fatal("fresh catalogue expired early")
 	}
-	if _, ok := c.load("second", now.Add(time.Minute)); ok {
+	if _, ok := c.load("second", now.Add(tocCacheTTL)); ok {
 		t.Fatal("old catalogue survived TTL")
 	}
 	c.store("book", recentTOC{[]Chapter{{Title: "New"}}, now}, now)

@@ -2,6 +2,7 @@ package io.legado.app.feature.cloudmanager
 
 import android.net.Uri
 import androidx.compose.runtime.Stable
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.legado.app.R
@@ -77,7 +78,10 @@ internal sealed interface CloudManagerIntent {
     data class Upload(val uri: Uri?) : CloudManagerIntent
 }
 
-internal class CloudManagerViewModel(private val repository: CloudManagerRepository) : ViewModel() {
+internal class CloudManagerViewModel(
+    private val repository: CloudManagerRepository,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+) : ViewModel() {
     private val _state = MutableStateFlow(CloudManagerState(address = repository.address))
     val state = _state.asStateFlow()
     private var upload: PendingUpload? = null
@@ -121,12 +125,21 @@ internal class CloudManagerViewModel(private val repository: CloudManagerReposit
             is CloudManagerIntent.ChooseUpload -> {
                 val location = current.location?.takeUnless { it.trash } ?: return
                 upload = PendingUpload(location, intent.replacement)
+                savedStateHandle[KEY_UPLOAD_LIB_ID] = location.library.id
+                savedStateHandle[KEY_UPLOAD_LIB_NAME] = location.library.name
+                savedStateHandle[KEY_UPLOAD_LIB_KIND] = location.library.kind
+                savedStateHandle[KEY_UPLOAD_FOLDER] = location.folder
+                savedStateHandle[KEY_UPLOAD_REPLACE_PATH] = intent.replacement?.path
+                savedStateHandle[KEY_UPLOAD_REPLACE_ETAG] = intent.replacement?.etag
                 _state.update { it.copy(dialog = null, selection = null) }
             }
             is CloudManagerIntent.Upload -> {
-                val pending = upload
+                val pending = upload ?: restorePendingUpload()
                 upload = null
-                if (pending != null && intent.uri != null && pending.location == current.location) {
+                clearPendingUploadState()
+                if (pending != null && intent.uri != null &&
+                    (current.location == null || pending.location == current.location)
+                ) {
                     runTask {
                         repository.upload(
                             pending.location.library.id, pending.location.folder, intent.uri,
@@ -248,5 +261,36 @@ internal class CloudManagerViewModel(private val repository: CloudManagerReposit
         else -> R.string.cloud_manager_failed
     }
 
+    private fun restorePendingUpload(): PendingUpload? {
+        val libId = savedStateHandle.get<String>(KEY_UPLOAD_LIB_ID) ?: return null
+        val libName = savedStateHandle.get<String>(KEY_UPLOAD_LIB_NAME) ?: return null
+        val libKind = savedStateHandle.get<String>(KEY_UPLOAD_LIB_KIND) ?: return null
+        val folder = savedStateHandle.get<String>(KEY_UPLOAD_FOLDER).orEmpty()
+        val replacePath = savedStateHandle.get<String>(KEY_UPLOAD_REPLACE_PATH)
+        val replaceEtag = savedStateHandle.get<String>(KEY_UPLOAD_REPLACE_ETAG)
+        val replacement = replacePath?.let {
+            CloudManagerRow(it, 0L, 0L, directory = false, etag = replaceEtag, trashId = null, canImport = false)
+        }
+        return PendingUpload(CloudManagerLocation(CloudManagerLibrary(libId, libName, libKind), folder), replacement)
+    }
+
+    private fun clearPendingUploadState() {
+        savedStateHandle.remove<String>(KEY_UPLOAD_LIB_ID)
+        savedStateHandle.remove<String>(KEY_UPLOAD_LIB_NAME)
+        savedStateHandle.remove<String>(KEY_UPLOAD_LIB_KIND)
+        savedStateHandle.remove<String>(KEY_UPLOAD_FOLDER)
+        savedStateHandle.remove<String>(KEY_UPLOAD_REPLACE_PATH)
+        savedStateHandle.remove<String>(KEY_UPLOAD_REPLACE_ETAG)
+    }
+
     private data class PendingUpload(val location: CloudManagerLocation, val replacement: CloudManagerRow?)
+
+    private companion object {
+        const val KEY_UPLOAD_LIB_ID = "pending_upload_lib_id"
+        const val KEY_UPLOAD_LIB_NAME = "pending_upload_lib_name"
+        const val KEY_UPLOAD_LIB_KIND = "pending_upload_lib_kind"
+        const val KEY_UPLOAD_FOLDER = "pending_upload_folder"
+        const val KEY_UPLOAD_REPLACE_PATH = "pending_upload_replace_path"
+        const val KEY_UPLOAD_REPLACE_ETAG = "pending_upload_replace_etag"
+    }
 }

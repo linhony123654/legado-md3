@@ -11,6 +11,7 @@ import io.legado.app.domain.model.ReadingProgressSample
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isImage
 import io.legado.app.receiver.NetworkChangedListener
+import io.legado.app.service.ReadingProgressSyncJobService
 import io.legado.app.utils.NetworkUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Queues immutable reader snapshots before requesting a network flush. */
 object ReadingProgressSync {
@@ -26,6 +28,9 @@ object ReadingProgressSync {
     private val scope = CoroutineScope(IO + SupervisorJob())
     private val localRequests = Channel<suspend () -> Unit>(Channel.UNLIMITED)
     private val flushRequests = Channel<Unit>(Channel.CONFLATED)
+    private val started = AtomicBoolean(false)
+    @Volatile
+    private var appContext: Context? = null
 
     init {
         scope.launch {
@@ -33,20 +38,32 @@ object ReadingProgressSync {
         }
         scope.launch {
             for (ignored in flushRequests) {
-                if (NetworkUtils.isAvailable()) safely { gateway?.flush() }
+                if (NetworkUtils.isAvailable()) {
+                    safely { gateway?.flush() }
+                } else {
+                    appContext?.let { ReadingProgressSyncJobService.schedule(it) }
+                }
             }
         }
     }
 
     fun start(context: Context) {
-        val network = NetworkChangedListener(context.applicationContext)
+        val ctx = context.applicationContext
+        appContext = ctx
+        if (!started.compareAndSet(false, true)) return
+        val network = NetworkChangedListener(ctx)
         network.onNetworkChanged = { requestFlush() }
         scope.launch {
             LifecycleHelp.appVisible.collect { visible ->
                 if (visible) {
                     network.register()
                     requestFlush()
-                } else network.unRegister()
+                } else {
+                    network.unRegister()
+                    if (gateway?.isConfigured == true) {
+                        ReadingProgressSyncJobService.schedule(ctx)
+                    }
+                }
             }
         }
     }
@@ -57,7 +74,14 @@ object ReadingProgressSync {
     }
 
     fun record(sample: ReadingProgressSample?) {
-        if (sample != null) localRequests.trySend { gateway?.stage(sample) }
+        if (sample != null) {
+            localRequests.trySend {
+                gateway?.stage(sample)
+                if (!NetworkUtils.isAvailable()) {
+                    appContext?.let { ReadingProgressSyncJobService.schedule(it) }
+                }
+            }
+        }
     }
 
     fun requestFlush() {

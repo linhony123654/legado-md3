@@ -80,6 +80,7 @@ private data class ShelfJournal(
     val revisions: Map<String, Long> = emptyMap(),
     val groups: Map<String, Long> = emptyMap(),
     val bookOrder: WebShelfOrderState? = null,
+    val etag: String? = null,
 )
 
 internal class WebShelfRepository(
@@ -102,9 +103,22 @@ internal class WebShelfRepository(
             visible && address != null
         }.distinctUntilChanged().collectLatest { active ->
             if (active) {
+                var consecutiveFailures = 0
                 while (true) {
                     sync(rescanHistory = false)
-                    delay(8_000)
+                    val problem = _status.value.problem
+                    if (problem == null || problem == WebShelfProblem.Conflict) {
+                        consecutiveFailures = 0
+                    } else {
+                        consecutiveFailures = (consecutiveFailures + 1).coerceAtMost(3)
+                    }
+                    val intervalMs = when (consecutiveFailures) {
+                        0 -> 30_000L
+                        1 -> 45_000L
+                        2 -> 90_000L
+                        else -> 120_000L
+                    }
+                    delay(intervalMs)
                 }
             }
         }
@@ -112,18 +126,17 @@ internal class WebShelfRepository(
 
     suspend fun connect(address: String, token: String) = withContext(IO) {
         mutex.withLock {
-            val url = address.trim().toHttpUrlOrNull()
+            val normalized = normalizeServiceBaseUrl(address)
             val secret = token.trim()
-            if (url == null || !url.isHttps || url.encodedPath != "/" || url.username.isNotEmpty() ||
-                url.password.isNotEmpty() || url.query != null || url.fragment != null || !tokenPattern.matches(secret)) {
+            if (normalized == null || !tokenPattern.matches(secret)) {
                 _status.value = _status.value.copy(problem = WebShelfProblem.InvalidConnection)
                 return@withLock
             }
-            val candidate = WebShelfConnection(url.toString(), secret)
+            val candidate = WebShelfConnection(normalized, secret)
             reportStatus {
                 val advertised = exchange(candidate)
                 val previous = readJournal()
-                writeJournal(if (previous.connection?.address == candidate.address) previous.copy(connection = candidate)
+                writeJournal(if (previous.connection?.address == candidate.address) previous.copy(connection = candidate, etag = null)
                     else ShelfJournal(connection = candidate))
                 _status.value = WebShelfStatus(
                     address = candidate.address, syncing = true, supportsSharedReading = advertised.historySync,
@@ -181,9 +194,46 @@ internal class WebShelfRepository(
         val changes = webShelfChanges(old.local, sent, old.revisions)
         val conflicts = mutableSetOf<String>()
         var remote = WebShelfSnapshot()
-        for (page in changes.chunked(150).ifEmpty { listOf(emptyList()) }) {
-            remote = exchange(connection, page)
-            conflicts += remote.conflicts
+        var remoteEtag = old.etag
+        if (changes.isEmpty() && old.etag != null && !rescanHistory) {
+            val check = exchangeIfModified(connection, old.etag)
+            if (check == null) {
+                val shared = old.local.entries.filter { !it.value.deleted && it.value.book != null }.mapTo(mutableSetOf()) { it.key }
+                val marks = if (_status.value.marks != null) {
+                    try {
+                        markSync.sync(connection.address, connection.token, shared)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        WebMarkSyncStatus(failed = true)
+                    }
+                } else null
+                val history = if (_status.value.supportsSharedReading) {
+                    try {
+                        readingHistory.sync(connection.address, connection.token, shared, rescan = false)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        WebReadingHistoryStatus.Failed
+                    }
+                } else null
+                _status.value = _status.value.copy(
+                    completedAt = System.currentTimeMillis(),
+                    syncing = false,
+                    marks = marks,
+                    history = history,
+                )
+                return
+            }
+            remote = check.first
+            remoteEtag = check.second
+        } else {
+            for (page in changes.chunked(150).ifEmpty { listOf(emptyList()) }) {
+                val (snapshot, etag) = exchangeWithEtag(connection, page)
+                remote = snapshot
+                remoteEtag = etag
+                conflicts += remote.conflicts
+            }
         }
         _status.value = _status.value.copy(supportsSharedReading = remote.historySync)
         if (remote.revision < (old.revisions.values.maxOrNull() ?: 0)) {
@@ -245,6 +295,7 @@ internal class WebShelfRepository(
             local = confirmed,
             revisions = remote.records.associate { it.id to it.revision },
             groups = aliases.toMap(),
+            etag = remoteEtag,
         )
         writeJournal(synced)
         var orderConflict = false
@@ -417,7 +468,13 @@ internal class WebShelfRepository(
         return changed
     }
 
-    private suspend fun exchange(connection: WebShelfConnection, records: List<WebShelfRecord>? = null): WebShelfSnapshot {
+    private suspend fun exchange(connection: WebShelfConnection, records: List<WebShelfRecord>? = null): WebShelfSnapshot =
+        exchangeWithEtag(connection, records).first
+
+    private suspend fun exchangeWithEtag(
+        connection: WebShelfConnection,
+        records: List<WebShelfRecord>? = null,
+    ): Pair<WebShelfSnapshot, String?> {
         val path = if (records == null) "api/v1/shelf" else "api/v1/shelf/sync"
         val request = shelfRequest(connection, path)
             .header("X-Legado-Shelf-Order", "1")
@@ -426,7 +483,25 @@ internal class WebShelfRepository(
             .apply {
                 if (records != null) post(json.encodeToString(Changes(records)).toRequestBody(jsonType))
             }.build()
-        return httpClient.cloudCall(request).use { it.shelfBody() }
+        return httpClient.cloudCall(request).use { response ->
+            response.shelfBody<WebShelfSnapshot>() to response.header("ETag")
+        }
+    }
+
+    private suspend fun exchangeIfModified(
+        connection: WebShelfConnection,
+        etag: String,
+    ): Pair<WebShelfSnapshot, String?>? {
+        val request = shelfRequest(connection, "api/v1/shelf")
+            .header("X-Legado-Shelf-Order", "1")
+            .header("X-Legado-Mark-Sync", "1")
+            .header("X-Legado-Reading-History", "1")
+            .header("If-None-Match", etag)
+            .build()
+        return httpClient.cloudCall(request).use { response ->
+            if (response.code == 304) null
+            else response.shelfBody<WebShelfSnapshot>() to response.header("ETag")
+        }
     }
 
     private suspend fun exchangeBookOrder(
@@ -508,6 +583,27 @@ private fun Long.isGroupFlag(): Boolean = this != 0L && countOneBits() == 1
 private fun String.isWebAddress(): Boolean {
     val address = substringBefore(",{").toHttpUrlOrNull()
     return address != null && address.username.isEmpty() && address.password.isEmpty()
+}
+
+internal fun isPrivateOrLoopbackHost(host: String): Boolean {
+    val clean = host.trim().lowercase().removePrefix("[").removeSuffix("]")
+    if (clean == "localhost" || clean == "127.0.0.1" || clean == "::1" || clean.endsWith(".local")) return true
+    val parts = clean.split('.')
+    if (parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 }) {
+        val a = parts[0].toInt()
+        val b = parts[1].toInt()
+        return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && b in 16..31)
+    }
+    return false
+}
+
+internal fun normalizeServiceBaseUrl(raw: String): String? {
+    val url = raw.trim().toHttpUrlOrNull() ?: return null
+    if (!url.isHttps && !isPrivateOrLoopbackHost(url.host)) return null
+    if (url.username.isNotEmpty() || url.password.isNotEmpty() || url.query != null || url.fragment != null) return null
+    if (url.pathSegments.any { it == "." || it == ".." }) return null
+    val normalizedPath = if (url.encodedPath.endsWith("/")) url.encodedPath else "${url.encodedPath}/"
+    return url.newBuilder().encodedPath(normalizedPath).build().toString()
 }
 
 internal fun Iterable<BookGroup>.webShelfPrivateMask(): Long =

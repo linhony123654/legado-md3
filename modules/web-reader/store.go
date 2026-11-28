@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	_ "modernc.org/sqlite"
 )
@@ -53,7 +54,10 @@ type ShelfSnapshot struct {
 	Conflicts []string      `json:"conflicts"`
 }
 
-type Store struct{ *sql.DB }
+type Store struct {
+	*sql.DB
+	catalogueWrites atomic.Int64
+}
 
 var (
 	errInvalid = errors.New("invalid request")
@@ -68,6 +72,8 @@ func openStore(filename string) (*Store, error) {
 	}
 	db.SetMaxOpenConns(1)
 	if _, err = db.Exec(`
+		PRAGMA journal_mode = WAL;
+		PRAGMA synchronous = NORMAL;
 		PRAGMA busy_timeout = 5000;
 		CREATE TABLE IF NOT EXISTS shelf (
 			id TEXT PRIMARY KEY, revision INTEGER NOT NULL, record TEXT NOT NULL
@@ -82,7 +88,7 @@ func openStore(filename string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	return &Store{db}, nil
+	return &Store{DB: db}, nil
 }
 
 func httpURL(value string) bool {
@@ -222,7 +228,34 @@ func (db *Store) rememberBook(ctx context.Context, book Book) error {
 	}
 	_, err = db.ExecContext(ctx, `INSERT INTO catalogue(id,book) VALUES(?,?)
 		ON CONFLICT(id) DO UPDATE SET book=excluded.book`, book.id(), body)
+	if err == nil && db.catalogueWrites.Add(1)%200 == 0 {
+		_, _ = db.ExecContext(ctx, `DELETE FROM catalogue WHERE rowid NOT IN (
+			SELECT rowid FROM catalogue ORDER BY rowid DESC LIMIT 2000
+		)`)
+	}
 	return err
+}
+
+func (db *Store) allLocalProgress(ctx context.Context) (map[string]browserProgress, error) {
+	rows, err := db.QueryContext(ctx, "SELECT id, checkpoint FROM progress")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make(map[string]browserProgress)
+	for rows.Next() {
+		var id string
+		var raw []byte
+		if err := rows.Scan(&id, &raw); err != nil {
+			return nil, err
+		}
+		var progress browserProgress
+		if err := json.Unmarshal(raw, &progress); err != nil {
+			continue
+		}
+		result[id] = progress
+	}
+	return result, rows.Err()
 }
 
 func (db *Store) book(ctx context.Context, id string) (Book, error) {
@@ -238,12 +271,37 @@ func (db *Store) bookRecord(ctx context.Context, id string) (Book, ShelfRecord, 
 	if err != nil {
 		return Book{}, shelf, err
 	}
+	var cached Book
+	hasCached := false
+	if catalogueJSON.Valid {
+		if err := json.Unmarshal([]byte(catalogueJSON.String), &cached); err == nil && cached.id() == id {
+			hasCached = true
+		}
+	}
 	if shelfJSON.Valid {
 		if err := json.Unmarshal([]byte(shelfJSON.String), &shelf); err != nil {
 			return Book{}, shelf, err
 		}
 		if shelf.Book != nil && !shelf.Deleted {
-			return *shelf.Book, shelf, nil
+			book := *shelf.Book
+			if hasCached {
+				if book.TocURL == "" {
+					book.TocURL = cached.TocURL
+				}
+				if book.CoverURL == "" {
+					book.CoverURL = cached.CoverURL
+				}
+				if book.Intro == "" {
+					book.Intro = cached.Intro
+				}
+				if book.Kind == "" {
+					book.Kind = cached.Kind
+				}
+				if book.OriginName == "" {
+					book.OriginName = cached.OriginName
+				}
+			}
+			return book, shelf, nil
 		}
 	}
 	if !catalogueJSON.Valid {

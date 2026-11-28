@@ -4,10 +4,53 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"net/http"
 	"sync"
 	"time"
 )
+
+func (s *ReaderServer) clearRetryBackoff(id string) {
+	s.retryMu.Lock()
+	delete(s.retries, id)
+	s.retryMu.Unlock()
+}
+
+func (s *ReaderServer) shouldRetryBook(id string, now time.Time) bool {
+	s.retryMu.Lock()
+	defer s.retryMu.Unlock()
+	if st, ok := s.retries[id]; ok && now.Before(st.nextAt) {
+		return false
+	}
+	return true
+}
+
+func (s *ReaderServer) recordRetryFailure(id string, catalogueConflict bool) {
+	s.retryMu.Lock()
+	defer s.retryMu.Unlock()
+	if s.retries == nil {
+		s.retries = make(map[string]retryState)
+	}
+	st := s.retries[id]
+	st.failures++
+	var wait time.Duration
+	if catalogueConflict {
+		wait = 15 * time.Minute
+	} else {
+		switch st.failures {
+		case 1:
+			wait = 12 * time.Second
+		case 2:
+			wait = 30 * time.Second
+		case 3:
+			wait = 2 * time.Minute
+		default:
+			wait = 10 * time.Minute
+		}
+	}
+	st.nextAt = time.Now().Add(wait)
+	s.retries[id] = st
+}
 
 type progressView struct {
 	browserProgress
@@ -139,6 +182,7 @@ func (s *ReaderServer) saveProgress(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, err)
 		return
 	}
+	s.clearRetryBackoff(request.ID)
 	if local.Pending && s.progress != nil && local.Generation == candidate.Generation && sameChapter(local.Progress, toc) {
 		stored := s.flushPosition(ctx, book, local, toc)
 		if sameChapter(stored.Progress, toc) {
@@ -160,10 +204,16 @@ func (s *ReaderServer) flushPosition(ctx context.Context, book Book, local brows
 	next := local
 	switch {
 	case errors.Is(err, errCatalogue):
+		s.recordRetryFailure(book.id(), true)
 		next.CatalogueConflict = true
 	case err != nil || head == nil:
+		if err != nil {
+			log.Printf("web-reader progress sync failed for %s: %v", book.id()[:12], err)
+			s.recordRetryFailure(book.id(), false)
+		}
 		return local
 	default:
+		s.clearRetryBackoff(book.id())
 		next = browserProgress{Checkpoint: *head}
 	}
 	if next == local {
@@ -185,12 +235,16 @@ func (s *ReaderServer) retryProgress(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			s.flushPendingProgress(ctx)
+			s.flushPendingProgressWithBackoff(ctx, true)
 		}
 	}
 }
 
 func (s *ReaderServer) flushPendingProgress(ctx context.Context) {
+	s.flushPendingProgressWithBackoff(ctx, false)
+}
+
+func (s *ReaderServer) flushPendingProgressWithBackoff(ctx context.Context, respectBackoff bool) {
 	// Conflicts can stay queued across many passes. Visit every pending book in key
 	// order so a permanently incompatible catalogue cannot starve later books.
 	var after string
@@ -218,9 +272,13 @@ func (s *ReaderServer) flushPendingProgress(ctx context.Context) {
 
 		var workers sync.WaitGroup
 		slots := make(chan struct{}, 4)
+		now := time.Now()
 		for _, id := range ids {
 			if ctx.Err() != nil {
 				break
+			}
+			if respectBackoff && !s.shouldRetryBook(id, now) {
+				continue
 			}
 			slots <- struct{}{}
 			workers.Go(func() {
@@ -249,6 +307,8 @@ func (s *ReaderServer) retryBookProgress(parent context.Context, id string) {
 	}
 	toc, err := s.readTOC(ctx, book, false)
 	if err != nil {
+		log.Printf("web-reader retry TOC failed for %s: %v", id[:12], err)
+		s.recordRetryFailure(id, false)
 		return
 	}
 	if local.Pending {

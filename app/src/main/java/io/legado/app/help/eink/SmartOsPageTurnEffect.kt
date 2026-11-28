@@ -5,6 +5,7 @@ import android.util.Log
 import android.view.Surface
 import io.legado.app.domain.model.settings.EInkWaterRippleSpeed
 import java.lang.reflect.Method
+import java.util.concurrent.TimeUnit
 
 /**
  * 掌阅 SmartOS 4.0+ 的 EPD 驱动级水波纹翻页。
@@ -81,9 +82,17 @@ object SmartOsPageTurnEffect {
             val process = ProcessBuilder("/system/bin/getprop", name)
                 .redirectErrorStream(true)
                 .start()
-            process.inputStream.bufferedReader().use { it.readText() }
-                .trim()
-                .takeIf { it.isNotBlank() }
+            try {
+                if (!process.waitFor(250, TimeUnit.MILLISECONDS)) {
+                    process.destroyForcibly()
+                    return null
+                }
+                process.inputStream.bufferedReader().use { it.readText() }
+                    .trim()
+                    .takeIf { it.isNotBlank() }
+            } finally {
+                process.destroy()
+            }
         }.getOrNull()
     }
 }

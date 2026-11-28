@@ -765,6 +765,7 @@ fun ReadBookRouteScreen(
                             forward = direction == ReaderTurnDirection.NEXT,
                             displayRotation = readerView.display?.rotation ?: Surface.ROTATION_0,
                             speed = waterRippleSpeed,
+                            rightToLeft = readerView.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL,
                         )
                     }
                 },

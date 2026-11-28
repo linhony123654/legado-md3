@@ -15,10 +15,12 @@ import (
 	"io/fs"
 	"log"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,12 +36,99 @@ const (
 	maxCopyBytes    = 5 << 30
 )
 
+type keyLockEntry struct {
+	mu   sync.Mutex
+	refs int
+}
+
+type keyLocker struct {
+	mu    sync.Mutex
+	locks map[string]*keyLockEntry
+}
+
+func (k *keyLocker) lock(keys ...string) func() {
+	unique := make([]string, 0, len(keys))
+	for _, key := range keys {
+		if key != "" {
+			unique = append(unique, key)
+		}
+	}
+	slices.Sort(unique)
+	unique = slices.Compact(unique)
+
+	entries := make([]*keyLockEntry, len(unique))
+	k.mu.Lock()
+	if k.locks == nil {
+		k.locks = make(map[string]*keyLockEntry)
+	}
+	for i, key := range unique {
+		entry := k.locks[key]
+		if entry == nil {
+			entry = &keyLockEntry{}
+			k.locks[key] = entry
+		}
+		entry.refs++
+		entries[i] = entry
+	}
+	k.mu.Unlock()
+
+	for _, entry := range entries {
+		entry.mu.Lock()
+	}
+
+	return func() {
+		for i := len(entries) - 1; i >= 0; i-- {
+			entries[i].mu.Unlock()
+		}
+		k.mu.Lock()
+		for i, key := range unique {
+			entries[i].refs--
+			if entries[i].refs == 0 {
+				delete(k.locks, key)
+			}
+		}
+		k.mu.Unlock()
+	}
+}
+
+type cloudLoginLimiter struct {
+	mu       sync.Mutex
+	attempts map[string][]time.Time
+}
+
+func (l *cloudLoginLimiter) allow(ip string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.attempts == nil {
+		l.attempts = make(map[string][]time.Time)
+	}
+	cutoff := time.Now().Add(-time.Minute)
+	recent := l.attempts[ip][:0]
+	for _, ts := range l.attempts[ip] {
+		if ts.After(cutoff) {
+			recent = append(recent, ts)
+		}
+	}
+	l.attempts[ip] = recent
+	return len(recent) < 10
+}
+
+func (l *cloudLoginLimiter) recordFailure(ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.attempts == nil {
+		l.attempts = make(map[string][]time.Time)
+	}
+	l.attempts[ip] = append(l.attempts[ip], time.Now())
+}
+
 type manager struct {
 	store       objectStore
 	libraries   []library
 	tokenHash   [32]byte
 	uploadSlots chan struct{}
-	writes      sync.Mutex
+	keyLocks    keyLocker
+	limiter     cloudLoginLimiter
 }
 
 func newManager(store objectStore, libraries []library, token string) *manager {
@@ -81,7 +170,11 @@ func (m *manager) handler(assets fs.FS) http.Handler {
 	mux.HandleFunc("POST "+root+"/purge", m.inLibrary(m.mutate("purge")))
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
+		if r.URL.Path == "/app.js" || r.URL.Path == "/style.css" {
+			w.Header().Set("Cache-Control", "no-cache")
+		} else {
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; img-src 'self' data:")
@@ -148,11 +241,21 @@ func browserCookie(r *http.Request, value string, age int) *http.Cookie {
 }
 
 func (m *manager) login(w http.ResponseWriter, r *http.Request) {
+	ip, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		ip = r.RemoteAddr
+	}
+	if !m.limiter.allow(ip) {
+		w.Header().Set("Retry-After", "60")
+		writeProblem(w, http.StatusTooManyRequests, "too_many_requests")
+		return
+	}
 	var credentials struct{ Token string }
 	if !decodeBody(w, r, &credentials) {
 		return
 	}
 	if !m.tokenMatches(credentials.Token) {
+		m.limiter.recordFailure(ip)
 		writeProblem(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
@@ -331,8 +434,8 @@ func (m *manager) putFile(w http.ResponseWriter, r *http.Request, lib library) {
 		return
 	}
 
-	m.writes.Lock()
-	defer m.writes.Unlock()
+	unlock := m.keyLocks.lock(key)
+	defer unlock()
 	if ctx.Err() != nil {
 		return
 	}
@@ -406,8 +509,8 @@ func (m *manager) mutate(action string) func(http.ResponseWriter, *http.Request,
 			writeProblem(w, http.StatusBadRequest, "invalid_path")
 			return
 		}
-		m.writes.Lock()
-		defer m.writes.Unlock()
+		unlock := m.keyLocks.lock(source, destination)
+		defer unlock()
 		ctx := r.Context()
 		item, err := m.requireVersion(ctx, source, request.ETag)
 		if err != nil {

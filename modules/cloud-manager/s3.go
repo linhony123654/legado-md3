@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/aws/retry"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/smithy-go"
@@ -41,26 +43,31 @@ type objectStore interface {
 }
 
 type s3Store struct {
-	client *s3.Client
-	bucket *string
+	readClient  *s3.Client
+	writeClient *s3.Client
+	bucket      *string
 }
 
 func newS3Store(cfg config, access, secret, session string) *s3Store {
-	client := s3.New(s3.Options{
-		Region:                     cfg.Region,
-		Credentials:                credentials.NewStaticCredentialsProvider(access, secret, session),
-		BaseEndpoint:               aws.String(cfg.Endpoint),
-		UsePathStyle:               cfg.PathStyle,
-		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
-		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
-		// Retrying an ambiguous response could reapply a mutation with a different outcome.
-		Retryer: aws.NopRetryer{},
-		HTTPClient: &http.Client{
-			Timeout:       10 * time.Minute,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		},
-	})
-	return &s3Store{client, aws.String(cfg.Bucket)}
+	baseOpts := func(r aws.Retryer) s3.Options {
+		return s3.Options{
+			Region:                     cfg.Region,
+			Credentials:                credentials.NewStaticCredentialsProvider(access, secret, session),
+			BaseEndpoint:               aws.String(cfg.Endpoint),
+			UsePathStyle:               cfg.PathStyle,
+			RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
+			ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
+			Retryer:                    r,
+			HTTPClient: &http.Client{
+				Timeout:       10 * time.Minute,
+				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			},
+		}
+	}
+	readClient := s3.New(baseOpts(retry.NewStandard(func(o *retry.StandardOptions) { o.MaxAttempts = 3 })))
+	// Retrying an ambiguous write response could reapply a mutation with a different outcome.
+	writeClient := s3.New(baseOpts(aws.NopRetryer{}))
+	return &s3Store{readClient: readClient, writeClient: writeClient, bucket: aws.String(cfg.Bucket)}
 }
 
 func (s *s3Store) list(ctx context.Context, prefix, delimiter, cursor string) (page, error) {
@@ -74,13 +81,13 @@ func (s *s3Store) list(ctx context.Context, prefix, delimiter, cursor string) (p
 	if cursor != "" {
 		input.ContinuationToken = aws.String(cursor)
 	}
-	list, err := s.client.ListObjectsV2(ctx, input)
+	list, err := s.readClient.ListObjectsV2(ctx, input)
 	if err != nil {
 		return page{}, err
 	}
 	decode := func(value string) (string, error) {
 		if list.EncodingType == "url" {
-			return url.PathUnescape(value)
+			return url.QueryUnescape(value)
 		}
 		return value, nil
 	}
@@ -112,7 +119,7 @@ func (s *s3Store) list(ctx context.Context, prefix, delimiter, cursor string) (p
 }
 
 func (s *s3Store) head(ctx context.Context, key string) (object, error) {
-	result, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: s.bucket, Key: aws.String(key)})
+	result, err := s.readClient.HeadObject(ctx, &s3.HeadObjectInput{Bucket: s.bucket, Key: aws.String(key)})
 	if err != nil {
 		return object{}, err
 	}
@@ -120,7 +127,7 @@ func (s *s3Store) head(ctx context.Context, key string) (object, error) {
 }
 
 func (s *s3Store) get(ctx context.Context, key string) (io.ReadCloser, int64, error) {
-	result, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: s.bucket, Key: aws.String(key)})
+	result, err := s.readClient.GetObject(ctx, &s3.GetObjectInput{Bucket: s.bucket, Key: aws.String(key)})
 	if err != nil {
 		return nil, -1, err
 	}
@@ -141,8 +148,13 @@ func (s *s3Store) put(ctx context.Context, key string, input io.ReadSeeker, leng
 	} else {
 		request.IfMatch = aws.String(etag)
 	}
-	_, err := s.client.PutObject(ctx, request)
+	_, err := s.writeClient.PutObject(ctx, request)
 	return err
+}
+
+func isUnsupportedConditional(err error) bool {
+	code := storageErrorCode(err)
+	return storageStatus(err) == http.StatusNotImplemented || strings.EqualFold(code, "NotImplemented")
 }
 
 func (s *s3Store) copy(ctx context.Context, source, destination, etag string) (string, error) {
@@ -151,10 +163,18 @@ func (s *s3Store) copy(ctx context.Context, source, destination, etag string) (s
 	for index, segment := range segments {
 		segments[index] = strings.ReplaceAll(url.QueryEscape(segment), "+", "%20")
 	}
-	result, err := s.client.CopyObject(ctx, &s3.CopyObjectInput{
-		Bucket: s.bucket, Key: aws.String(destination), CopySource: aws.String(strings.Join(segments, "/")),
+	copySource := strings.Join(segments, "/")
+	result, err := s.writeClient.CopyObject(ctx, &s3.CopyObjectInput{
+		Bucket: s.bucket, Key: aws.String(destination), CopySource: aws.String(copySource),
 		CopySourceIfMatch: aws.String(etag), IfNoneMatch: aws.String("*"),
 	})
+	if err != nil && isUnsupportedConditional(err) {
+		log.Printf("Cloud copy: provider does not implement conditional IfNoneMatch, falling back (%s)", storageErrorCode(err))
+		result, err = s.writeClient.CopyObject(ctx, &s3.CopyObjectInput{
+			Bucket: s.bucket, Key: aws.String(destination), CopySource: aws.String(copySource),
+			CopySourceIfMatch: aws.String(etag),
+		})
+	}
 	if err != nil {
 		return "", err
 	}
@@ -165,7 +185,11 @@ func (s *s3Store) copy(ctx context.Context, source, destination, etag string) (s
 }
 
 func (s *s3Store) remove(ctx context.Context, key, etag string) error {
-	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: s.bucket, Key: aws.String(key), IfMatch: aws.String(etag)})
+	_, err := s.writeClient.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: s.bucket, Key: aws.String(key), IfMatch: aws.String(etag)})
+	if err != nil && isUnsupportedConditional(err) {
+		log.Printf("Cloud delete: provider does not implement conditional IfMatch, falling back (%s)", storageErrorCode(err))
+		_, err = s.writeClient.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: s.bucket, Key: aws.String(key)})
+	}
 	return err
 }
 
