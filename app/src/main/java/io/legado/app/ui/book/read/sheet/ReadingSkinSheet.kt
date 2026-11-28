@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -35,8 +36,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Upload
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,11 +107,26 @@ fun ReadingSkinSheet(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val activeSkin = settings.activeSkin
+    val customSkins = remember(settings.skins) { settings.skins.filterNot { it.isBuiltIn } }
+    val builtInSkins = remember(settings.skins) { settings.skins.filter { it.isBuiltIn } }
+    // Show custom skins right after "Off" so newly created skins are immediately visible on screen
+    val orderedGallerySkins = remember(customSkins, builtInSkins) { customSkins + builtInSkins }
 
     var showEditor by remember { mutableStateOf(false) }
     var editingSkin by remember { mutableStateOf<ReadingSkin?>(null) }
     var pendingDeleteSkin by remember { mutableStateOf<ReadingSkin?>(null) }
     var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
+
+    val galleryListState = rememberLazyListState()
+    LaunchedEffect(activeSkin?.id, orderedGallerySkins.size, showEditor) {
+        if (showEditor) return@LaunchedEffect
+        val activeId = activeSkin?.id ?: return@LaunchedEffect
+        val skinIdx = orderedGallerySkins.indexOfFirst { it.id == activeId }
+        if (skinIdx >= 0) {
+            // +1 accounts for the leading "Off" card
+            galleryListState.animateScrollToItem((skinIdx + 1).coerceAtLeast(0))
+        }
+    }
 
     val importPackLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
@@ -164,12 +182,45 @@ fun ReadingSkinSheet(
         }
     }
 
+    val sheetTitle = if (showEditor) {
+        stringResource(
+            if (editingSkin == null) R.string.reading_skin_editor_title_new
+            else R.string.reading_skin_editor_title_edit
+        )
+    } else {
+        stringResource(R.string.reading_skin_title)
+    }
+
     AppModalBottomSheet(
         show = show,
-        onDismissRequest = onDismissRequest,
-        title = stringResource(R.string.reading_skin_title),
+        onDismissRequest = {
+            if (showEditor) {
+                showEditor = false
+                editingSkin = null
+            } else {
+                onDismissRequest()
+            }
+        },
+        title = sheetTitle,
         contentWindowInsets = { WindowInsets.navigationBars },
     ) {
+        if (showEditor) {
+            ReadingSkinEditorContent(
+                gateway = gateway,
+                editingSkin = editingSkin,
+                onSaved = {
+                    showEditor = false
+                    editingSkin = null
+                    onReplayChapterFlourish()
+                },
+                onCancel = {
+                    showEditor = false
+                    editingSkin = null
+                },
+            )
+            return@AppModalBottomSheet
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -223,8 +274,9 @@ fun ReadingSkinSheet(
                 }
             }
 
-            // Horizontal skin gallery with live miniature vector/image previews
+            // Horizontal skin gallery with live miniature previews (custom skins appear first!)
             LazyRow(
+                state = galleryListState,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(vertical = 2.dp),
                 modifier = Modifier.fillMaxWidth(),
@@ -237,7 +289,7 @@ fun ReadingSkinSheet(
                         },
                     )
                 }
-                items(settings.skins, key = { it.id }) { skin ->
+                items(orderedGallerySkins, key = { it.id }) { skin ->
                     SkinPreviewCard(
                         skin = skin,
                         selected = activeSkin?.id == skin.id,
@@ -253,11 +305,58 @@ fun ReadingSkinSheet(
                 }
             }
 
+            // Dedicated "My Custom Skins" section for effortless viewing, editing, and deleting
+            if (customSkins.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AppText(
+                        text = stringResource(R.string.reading_skin_my_custom_section, customSkins.size),
+                        style = LegadoTheme.typography.labelMedium,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    )
+                    customSkins.forEach { customSkin ->
+                        CustomSkinManageRow(
+                            skin = customSkin,
+                            isSelected = activeSkin?.id == customSkin.id,
+                            isDarkTheme = isDarkTheme,
+                            mediaFile = gateway.resolveMediaFile(customSkin, isDarkTheme),
+                            onSelect = {
+                                scope.launch {
+                                    gateway.selectSkin(customSkin.id)
+                                    onReplayChapterFlourish()
+                                }
+                            },
+                            onEdit = {
+                                editingSkin = customSkin
+                                showEditor = true
+                            },
+                            onDelete = { pendingDeleteSkin = customSkin },
+                        )
+                    }
+                }
+            }
+
             if (activeSkin != null) {
                 val updateCurrent: ((ReadingSkin) -> ReadingSkin) -> Unit = { transform ->
                     scope.launch {
                         gateway.updateSkin(transform(activeSkin))
                     }
+                }
+
+                // Crystal-clear switch to keep the user's original reading background image
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TinySwitchSettingItem(
+                        title = stringResource(R.string.reading_skin_keep_original_bg),
+                        checked = !activeSkin.applyPaperPalette,
+                        onCheckedChange = { keepOriginal ->
+                            updateCurrent { it.copy(applyPaperPalette = !keepOriginal) }
+                        },
+                    )
+                    AppText(
+                        text = stringResource(R.string.reading_skin_keep_original_bg_hint),
+                        style = LegadoTheme.typography.labelSmall,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                 }
 
                 // Trigger mode (Chapter-Start-Only default!)
@@ -440,14 +539,7 @@ fun ReadingSkinSheet(
                     },
                 )
 
-                // Palette linkage switches
-                TinySwitchSettingItem(
-                    title = stringResource(R.string.reading_skin_apply_paper),
-                    checked = activeSkin.applyPaperPalette,
-                    onCheckedChange = { checked ->
-                        updateCurrent { it.copy(applyPaperPalette = checked) }
-                    },
-                )
+                // Menu palette linkage switch
                 TinySwitchSettingItem(
                     title = stringResource(R.string.reading_skin_link_menu),
                     checked = activeSkin.linkMenuPalette,
@@ -537,23 +629,6 @@ fun ReadingSkinSheet(
         }
     }
 
-    if (showEditor) {
-        ReadingSkinEditorDialog(
-            show = showEditor,
-            gateway = gateway,
-            editingSkin = editingSkin,
-            onSaved = {
-                showEditor = false
-                editingSkin = null
-                onReplayChapterFlourish()
-            },
-            onDismissRequest = {
-                showEditor = false
-                editingSkin = null
-            },
-        )
-    }
-
     pendingDeleteSkin?.let { target ->
         AppAlertDialog(
             show = true,
@@ -563,11 +638,155 @@ fun ReadingSkinSheet(
             confirmText = stringResource(R.string.delete),
             onConfirm = {
                 pendingDeleteSkin = null
-                scope.launch { gateway.deleteCustomSkin(target.id) }
+                scope.launch {
+                    val deleted = gateway.deleteCustomSkin(target.id)
+                    if (deleted) {
+                        context.toastOnUi(
+                            resources.getString(R.string.reading_skin_delete_success, target.name)
+                        )
+                    }
+                }
             },
             dismissText = stringResource(R.string.cancel),
             onDismiss = { pendingDeleteSkin = null },
         )
+    }
+}
+
+@Composable
+private fun CustomSkinManageRow(
+    skin: ReadingSkin,
+    isSelected: Boolean,
+    isDarkTheme: Boolean,
+    mediaFile: File?,
+    onSelect: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    val palette = skin.paletteFor(isDarkTheme)
+    val topColor = Color(palette.paperTopArgb)
+    val bottomColor = Color(palette.paperBottomArgb)
+    val accentColor = Color(palette.accentArgb)
+
+    val mediaTypeLabel = when (skin.mediaKind) {
+        ReadingSkinMediaKind.LoopVideo -> stringResource(R.string.reading_skin_media_video_badge)
+        ReadingSkinMediaKind.AnimatedImage -> stringResource(R.string.reading_skin_media_gif_badge)
+        ReadingSkinMediaKind.StaticImage -> stringResource(R.string.reading_skin_media_image_badge)
+        ReadingSkinMediaKind.None -> stringResource(R.string.reading_skin_media_particle_only_badge)
+        ReadingSkinMediaKind.BuiltInVector -> stringResource(R.string.reading_skin_custom_badge)
+    }
+    val modeLabel = when (skin.triggerMode) {
+        ReadingSkinTriggerMode.ChapterStartOnly -> stringResource(R.string.reading_skin_trigger_chapter_start)
+        ReadingSkinTriggerMode.ChapterStartHeroAmbient -> stringResource(R.string.reading_skin_trigger_hero_ambient)
+        ReadingSkinTriggerMode.AlwaysAmbient -> stringResource(R.string.reading_skin_trigger_always)
+    }
+    val bgLabel = if (!skin.applyPaperPalette) {
+        " · ${stringResource(R.string.reading_skin_original_bg_short)}"
+    } else ""
+
+    NormalCard(
+        onClick = onSelect,
+        cornerRadius = 10.dp,
+        containerColor = if (isSelected) {
+            LegadoTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+        } else {
+            LegadoTheme.colorScheme.surfaceContainerLow
+        },
+        border = if (isSelected) {
+            BorderStroke(1.dp, LegadoTheme.colorScheme.primary)
+        } else null,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Thumbnail preview
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Brush.verticalGradient(listOf(topColor, bottomColor))),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (mediaFile != null && (skin.mediaKind == ReadingSkinMediaKind.StaticImage ||
+                        skin.mediaKind == ReadingSkinMediaKind.AnimatedImage)
+                ) {
+                    AsyncImage(
+                        model = mediaFile,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    Text(
+                        text = mediaTypeLabel.take(2),
+                        style = LegadoTheme.typography.labelSmall,
+                        color = accentColor,
+                    )
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AppText(
+                        text = skin.name,
+                        style = LegadoTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(LegadoTheme.colorScheme.primary)
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.reading_skin_in_use_badge),
+                                style = LegadoTheme.typography.labelSmall,
+                                color = LegadoTheme.colorScheme.onPrimary,
+                            )
+                        }
+                    }
+                }
+                AppText(
+                    text = "$mediaTypeLabel · $modeLabel$bgLabel",
+                    style = LegadoTheme.typography.labelSmall,
+                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            IconButton(
+                onClick = onEdit,
+                modifier = Modifier.size(34.dp),
+            ) {
+                AppIcon(
+                    imageVector = Icons.Default.Edit,
+                    contentDescription = stringResource(R.string.reading_skin_edit_media),
+                    modifier = Modifier.size(18.dp),
+                    tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.size(34.dp),
+            ) {
+                AppIcon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = stringResource(R.string.delete),
+                    modifier = Modifier.size(18.dp),
+                    tint = LegadoTheme.colorScheme.error,
+                )
+            }
+        }
     }
 }
 
@@ -656,7 +875,7 @@ private fun SkinPreviewCard(
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
-                        alpha = 0.55f,
+                        alpha = 0.62f,
                     )
                 }
                 skin.mediaKind == ReadingSkinMediaKind.BuiltInVector -> {
@@ -675,26 +894,24 @@ private fun SkinPreviewCard(
                 else -> Unit
             }
 
-            // Badge for animated GIF / MP4 custom skins
-            if (skin.mediaKind == ReadingSkinMediaKind.LoopVideo ||
-                skin.mediaKind == ReadingSkinMediaKind.AnimatedImage
-            ) {
+            // Badge for custom / animated / video skins
+            val badgeRes = when {
+                skin.mediaKind == ReadingSkinMediaKind.LoopVideo -> R.string.reading_skin_media_video_badge
+                skin.mediaKind == ReadingSkinMediaKind.AnimatedImage -> R.string.reading_skin_media_gif_badge
+                !skin.isBuiltIn -> R.string.reading_skin_custom_badge
+                else -> null
+            }
+            if (badgeRes != null) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(4.dp)
                         .clip(RoundedCornerShape(4.dp))
-                        .background(accentColor.copy(alpha = 0.82f))
+                        .background(accentColor.copy(alpha = 0.85f))
                         .padding(horizontal = 4.dp, vertical = 1.dp),
                 ) {
                     Text(
-                        text = stringResource(
-                            if (skin.mediaKind == ReadingSkinMediaKind.LoopVideo) {
-                                R.string.reading_skin_media_video_badge
-                            } else {
-                                R.string.reading_skin_media_gif_badge
-                            }
-                        ),
+                        text = stringResource(badgeRes),
                         style = LegadoTheme.typography.labelSmall,
                         color = Color.White,
                     )

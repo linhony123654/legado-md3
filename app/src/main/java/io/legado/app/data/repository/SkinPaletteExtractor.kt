@@ -25,10 +25,15 @@ object SkinPaletteExtractor {
         uri: Uri,
         isVideo: Boolean,
     ): ExtractedSkinPalettes? {
+        val data: Any = if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+            java.io.File(uri.path!!)
+        } else {
+            uri
+        }
         val seedArgb = if (isVideo) {
             extractVideoFirstFrameSeed(context, uri)
         } else {
-            imageLoader.extractSeedColor(context = context, data = uri)?.toArgb()
+            imageLoader.extractSeedColor(context = context, data = data)?.toArgb()
         } ?: return null
         return derivePalettesFromSeedArgb(seedArgb)
     }
@@ -37,7 +42,11 @@ object SkinPaletteExtractor {
         withContext(Dispatchers.IO) {
             val retriever = MediaMetadataRetriever()
             try {
-                retriever.setDataSource(context, uri)
+                if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+                    retriever.setDataSource(uri.path)
+                } else {
+                    retriever.setDataSource(context, uri)
+                }
                 val frame = retriever.getFrameAtTime(
                     0L,
                     MediaMetadataRetriever.OPTION_CLOSEST_SYNC,

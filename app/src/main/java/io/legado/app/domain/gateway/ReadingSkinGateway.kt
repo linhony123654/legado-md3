@@ -2,6 +2,7 @@ package io.legado.app.domain.gateway
 
 import android.net.Uri
 import io.legado.app.domain.model.skin.CustomReadingSkinDraft
+import io.legado.app.domain.model.skin.ExistingBackgroundAsset
 import io.legado.app.domain.model.skin.ExtractedSkinPalettes
 import io.legado.app.domain.model.skin.ReadingSkin
 import io.legado.app.domain.model.skin.ReadingSkinSettings
@@ -33,6 +34,8 @@ interface ReadingSkinGateway {
     suspend fun deleteCustomSkin(skinId: String): Boolean
 
     suspend fun extractPaletteFromUri(uri: Uri): ExtractedSkinPalettes?
+
+    suspend fun listExistingBackgroundImages(): List<ExistingBackgroundAsset>
 
     suspend fun exportSkinPack(
         skinId: String,

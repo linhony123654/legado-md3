@@ -10,11 +10,13 @@ import io.legado.app.domain.gateway.ReadingSkinGateway
 import io.legado.app.domain.model.ReadingAssetKind
 import io.legado.app.domain.model.skin.BuiltInReadingSkins
 import io.legado.app.domain.model.skin.CustomReadingSkinDraft
+import io.legado.app.domain.model.skin.ExistingBackgroundAsset
 import io.legado.app.domain.model.skin.ExtractedSkinPalettes
 import io.legado.app.domain.model.skin.ReadingSkin
 import io.legado.app.domain.model.skin.ReadingSkinMediaKind
 import io.legado.app.domain.model.skin.ReadingSkinSettings
 import io.legado.app.help.config.AppConfigStore
+import io.legado.app.help.storage.ReadingAssetDirectory
 import io.legado.app.help.storage.installReadingAsset
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.GSON
@@ -252,7 +254,7 @@ class ReadingSkinRepository(
         val mime = context.contentResolver.getType(uri).orEmpty()
         val isVideo = mime.startsWith("video/", ignoreCase = true) ||
             runCatching {
-                context.contentResolver.openInputStream(uri)?.use { input ->
+                openMediaInputStream(uri)?.use { input ->
                     val head = ByteArray(32)
                     val n = input.read(head)
                     if (n > 0) {
@@ -268,6 +270,29 @@ class ReadingSkinRepository(
             isVideo = isVideo,
         )
     }
+
+    override suspend fun listExistingBackgroundImages(): List<ExistingBackgroundAsset> =
+        withContext(Dispatchers.IO) {
+            val candidates = linkedMapOf<String, Pair<File, Long>>()
+            ReadingAssetDirectory.entries
+                .filter { it.kind == ReadingAssetKind.Image }
+                .forEach { dir ->
+                    dir.list(dir.localFolder(context)).forEach { file ->
+                        val canonical = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+                        if (file.isFile && file.length() > 0 && canonical !in candidates) {
+                            candidates[canonical] = file to file.lastModified()
+                        }
+                    }
+                }
+            candidates.values
+                .sortedByDescending { it.second }
+                .map { (file, _) ->
+                    ExistingBackgroundAsset(
+                        path = file.absolutePath,
+                        name = file.name,
+                    )
+                }
+        }
 
     override suspend fun exportSkinPack(
         skinId: String,
@@ -348,8 +373,15 @@ class ReadingSkinRepository(
         return file.takeIf { it.isFile && it.length() > 0 }
     }
 
+    private fun openMediaInputStream(uri: Uri) =
+        if (uri.scheme == "file" && !uri.path.isNullOrBlank()) {
+            File(uri.path!!).takeIf(File::isFile)?.inputStream()
+        } else {
+            context.contentResolver.openInputStream(uri)
+        }
+
     private fun readAndValidateMediaUri(uri: Uri): Pair<ByteArray, ReadingSkinPackTransfer.DetectedMedia> {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { input ->
+        val bytes = openMediaInputStream(uri)?.use { input ->
             val max = ReadingSkinPackTransfer.MAX_SINGLE_MEDIA_BYTES.toInt()
             val out = java.io.ByteArrayOutputStream()
             val buf = ByteArray(16384)

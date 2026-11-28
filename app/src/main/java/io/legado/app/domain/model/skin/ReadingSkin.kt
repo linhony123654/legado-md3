@@ -151,6 +151,11 @@ data class ExtractedSkinPalettes(
     val nightPalette: ReadingSkinPalette,
 )
 
+data class ExistingBackgroundAsset(
+    val path: String,
+    val name: String,
+)
+
 data class CustomReadingSkinDraft(
     val name: String,
     val mediaKind: ReadingSkinMediaKind,

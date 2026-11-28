@@ -1,8 +1,6 @@
 package io.legado.app.feature.reader.skin
 
 import io.legado.app.domain.model.skin.ReadingSkin
-import io.legado.app.domain.model.skin.ReadingSkinMediaKind
-import io.legado.app.domain.model.skin.ReadingSkinTriggerMode
 import io.legado.app.feature.reader.core.model.ReaderElement
 import io.legado.app.feature.reader.core.model.ReaderPage
 import io.legado.app.feature.reader.core.model.ReaderPageWindow
@@ -83,7 +81,10 @@ object ReaderChapterOpeningPolicy {
         isEInkMode: Boolean,
     ): Boolean {
         if (skin == null || isEInkMode) return false
-        val supportsTransparentPages = when (transitionMode) {
+        // When applyPaperPalette is false, preserve the user's own reading background image/color
+        // drawn by ReaderCanvasSurface so turning off paper override never blanks their wallpaper.
+        if (!skin.applyPaperPalette) return false
+        return when (transitionMode) {
             ReaderTransitionMode.SCROLL,
             ReaderTransitionMode.SLIDE,
             ReaderTransitionMode.FADE,
@@ -91,9 +92,5 @@ object ReaderChapterOpeningPolicy {
             -> true
             else -> false
         }
-        if (!supportsTransparentPages) return false
-        return skin.applyPaperPalette ||
-            (skin.triggerMode == ReadingSkinTriggerMode.AlwaysAmbient &&
-                skin.mediaKind != ReadingSkinMediaKind.None)
     }
 }

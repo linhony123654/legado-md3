@@ -175,5 +175,20 @@ class ReadingSkinModelTest {
                 skin, ReaderTransitionMode.SLIDE, isEInkMode = true
             )
         )
+        // Keeping user's original background image (applyPaperPalette = false) must never skip drawing it
+        val keepOriginalBgSkin = skin.copy(
+            applyPaperPalette = false,
+            triggerMode = ReadingSkinTriggerMode.AlwaysAmbient,
+        )
+        assertFalse(
+            ReaderChapterOpeningPolicy.shouldUseTransparentPageBackground(
+                keepOriginalBgSkin, ReaderTransitionMode.SCROLL, isEInkMode = false
+            )
+        )
+        assertFalse(
+            ReaderChapterOpeningPolicy.shouldUseTransparentPageBackground(
+                keepOriginalBgSkin, ReaderTransitionMode.SLIDE, isEInkMode = false
+            )
+        )
     }
 }
