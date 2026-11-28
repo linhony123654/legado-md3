@@ -36,19 +36,39 @@ This repository builds on [HapeLee/legado-with-MD3](https://github.com/HapeLee/l
 
 Porting version 1.1.2 is based on upstream 3.26.29 and includes selected fixes and interaction improvements from 3.26.30. The app checks this repository for updates.
 
-- S3-compatible backup, WebDAV and S3 reading progress and chapter cache sync, a cloud library, and storage management. [Setup guide in Chinese](docs/tutorial/cloud-storage.md).
-- Radial and horizontal ripple page turns, with per-book and global settings. [Reading guide in Chinese](docs/guide/reading.md#翻页动画).
-- Shared, scrollable floating menus for actions and single-choice controls in the Material theme.
+- **Cloud Storage & Progress Sync**: S3-compatible backup & object storage (with SigV4 `x-amz-security-token`, virtual-hosted style, and paginated listing), WebDAV recursive directory creation, cross-device reading progress & offline queue replay, chapter cache sync, and cloud library import. [Setup guide (Chinese)](docs/tutorial/cloud-storage.md).
+- **Self-Hosted Go Companion Services & Docker**:
+  - [Standalone Go Web Reader](modules/web-reader/README.md) with Android bookshelf, shelf-order, bookmarks/notes, and reading-history sync, source management, change-source, explore feed, inline chapter images, and S3/WebDAV progress & cache integration.
+  - [Go Cloud Manager](modules/cloud-manager/README.md) for WebDAV/S3 browsing, folder creation, batch move/trash/restore/purge, HTTP `Range` downloads, server-side search, thumbnail grid, and live `@font-face` font previews.
+  - Ready-to-run Dockerfiles and [Docker Compose stack](deploy/compose.yaml) for both services.
+- **Animated Reading Skins** (*Reader Menu → Style → Animated Reading Skin*): 5 original procedural Day/Night skins (*Jade Bamboo*, *Sakura Breeze*, *Ink Mist*, *Starlit Firefly*, *Autumn Maple*) with a distraction-free **Chapter Start Only** default (gentle header artwork and 30fps battery-capped particles appear only on page 1 of each chapter and fade away on page 2+), a **Keep My Original Background Image** toggle, direct picking from existing reading wallpapers or importing custom PNG/JPG/WebP/animated GIF/looping MP4 media with auto-extracted Day/Night menu palettes, a dedicated custom skin manager, and secure `.legadoskin.zip` pack import/export.
+- **Lab Enhanced Motion** (*Settings → Lab → Enable Lab → Enhanced Motion*): 4 book open/close transitions (*3D Spine Flip*, *Fluid Spring Zoom*, *Circular Ripple Reveal*, *Silk 3D Parallax*), 3 global page navigation styles, 3 motion speed presets, bookshelf elastic press feedback, and an in-settings interactive live preview card.
+- **Typography & Page Turns**: Ported upstream `<ruby>` phonetic annotation rendering & cache upgrade; radial and horizontal ripple page turns ([Reading guide (Chinese)](docs/guide/reading.md#翻页动画)); shared scrollable floating menus in the Material theme.
+- See [CHANGELOG.md](CHANGELOG.md) for the full list of additions and fixes on this branch.
 
-The [build instructions](README.md#从源码构建) cover the Core and Comic variants. The [changelog](CHANGELOG.md) lists the current branch changes.
+### Build from Source
+
+Requires JDK 21, Python 3.11+, Android SDK platforms 36 / 37, and Build Tools 36.0.0 / 37.0.0 (`sdk.dir` in `local.properties` or `ANDROID_HOME`).
+
+```sh
+git clone --recurse-submodules --branch porting https://github.com/linhony123654/legado-md3.git
+cd legado-md3
+python3 scripts/prepare-ui-forks.py
+./gradlew :app:assembleAppCoreDebug
+```
+
+- Run `./gradlew :app:assembleAppCoreRelease` for the R8-minified Core release APK, or `:app:assembleAppComicDebug` for the Comic variant with local manga OCR/bubble models.
+- Run `./gradlew verifyConfigArchitecture` for config/DAO boundary checks and `./gradlew :app:testAppCoreDebugPureJvmUnitTest` for fast parallel pure-JVM unit tests.
+- See [UI fork build notes](docs/dev/ui-fork-builds.md) and [deploy/compose.yaml](deploy/compose.yaml) for CI and Docker self-hosting details.
+
+_Updated: 2026-11-28 18:39 +08:00 · Gemini 4 Neon_
 
 ## ✨ Branch Features
 
 Compared to the official version, this project provides the following exclusive features:
 
 * **New Theme System:**
-  A fully redesigned Material Design 3 UI, with support for **predictive back gestures** and *
-  *shared element transitions**.
+  A fully redesigned Material Design 3 UI, with support for **predictive back gestures** and **shared element transitions**.
 * **Reading Interface:**
   More personalized reading layouts and menu configurations.
 * **Reading Records:**

@@ -21,12 +21,16 @@ Design 3 风格重构版本。
 
 移植版 1.1.2 基于上游 3.26.29，包含 3.26.30 的部分修复和交互改进。应用内检查更新使用本仓库的发布版本。
 
-- [S3、网盘书库与存储管理](docs/tutorial/cloud-storage.md) 包含 S3 容器设置、WebDAV 和 S3 的备份与章节缓存同步，以及网盘书籍导入。
-- [独立 Go 网页版阅读](modules/web-reader/README.md) 提供浏览器阅读、安卓书架同步和 S3 进度与章节缓存。
-- [云端进度](docs/tutorial/cloud-storage.md#云端阅读进度) 支持在 WebDAV 或 S3 续读，并回到历史位置。
-- [翻页动画](docs/guide/reading.md#翻页动画) 介绍水波纹和横向涟漪的单本及全局设置。
-- Material 主题的顶栏操作菜单与单选菜单共用圆角浮层，支持长菜单滚动、图标和选中勾。
-- [变更记录](CHANGELOG.md) 汇总当前移植分支的功能和修复。
+- [S3、网盘书库与存储管理](docs/tutorial/cloud-storage.md) 包含 S3 容器设置（兼容 SigV4 `x-amz-security-token`、虚拟主机样式与分页列举）、WebDAV 递归建目录、备份与章节缓存同步，以及网盘书籍导入。
+- [云端进度](docs/tutorial/cloud-storage.md#云端阅读进度) 支持在 WebDAV 或 S3 续读、断网待传补传，并可随时回看历史位置。
+- [独立 Go 网页版阅读](modules/web-reader/README.md) 提供浏览器阅读、安卓书架/排序/书签笔记/阅读历史跨端同步、书源管理与在线换源、发现页、内联章节图片与 S3/WebDAV 进度缓存。
+- [Go 云端文件管理](modules/cloud-manager/README.md) 提供 S3/WebDAV 文件浏览、目录新建、批量移动与回收站、HTTP `Range` 下载、服务端搜索、缩略图网格与 `@font-face` 字体实时预览，并附带 [Docker Compose 一键部署](deploy/compose.yaml)。
+- **动效阅读皮肤**（阅读菜单 → 样式 → 动效阅读皮肤）：内置 5 套原创国风/夜读动态皮肤（青竹玉韵、樱落微风、水墨烟雨、星夜萤火、金秋枫笺），默认「仅章首」无干扰模式（仅每章第 1 页标题留白处优雅绽放并定时静息，第 2 页起自动淡出），支持「保留我原来的阅读背景图」、从已有背景图直选或导入自定义图片/GIF/WebP/循环 MP4、智能提取日夜菜单色板、专属自定义皮肤管理列表及 `.legadoskin.zip` 皮肤包导入导出。
+- **实验室动效增强**（设置 → 实验室 → 启用实验室 → 动效增强）：提供 4 种书籍开合动效（3D 书脊翻开、流体弹簧缩放、光晕圆形展开、丝滑视差浮升）、3 种全局页面转场增强、3 档动效速度、书架封面弹性按压反馈与设置页内实时预览卡。
+- **排版与翻页增强**：移植上游 `<ruby>` 注音排版及缓存升级；[翻页动画](docs/guide/reading.md#翻页动画) 介绍水波纹和横向涟漪的单本及全局设置；Material 主题的顶栏操作菜单与单选菜单共用圆角浮层。
+- [变更记录](CHANGELOG.md) 汇总当前移植分支的完整功能和修复。
+
+_Updated: 2026-11-28 18:39 +08:00 · Gemini 4 Neon_
 
 ## ✨ 分支特性
 
@@ -64,7 +68,11 @@ python3 scripts/prepare-ui-forks.py
 
 已有检出可运行 `git submodule update --init modules/miuix modules/coui modules/mochi` 初始化子模块。准备脚本将固定提交的 COUI 和 Mochi 构建到 `build/ui-forks/maven`，Miuix 通过 `includeBuild` 编译。Windows 上使用 `gradlew.bat` 运行对应任务。
 
-Core Debug APK 输出到 `app/build/outputs/apk/appCore/debug/`。含本地漫画推理功能的 Comic 变体可用 `:app:assembleAppComicDebug` 构建。依赖准备及 CI 配置见 [UI fork 构建说明](docs/dev/ui-fork-builds.md)。
+Core Debug APK 输出到 `app/build/outputs/apk/appCore/debug/`，Release APK 可用 `:app:assembleAppCoreRelease` 构建。含本地漫画推理功能的 Comic 变体可用 `:app:assembleAppComicDebug` 构建；快速纯 JVM 单测可运行 `./gradlew :app:testAppCoreDebugPureJvmUnitTest`，架构校验运行 `./gradlew verifyConfigArchitecture`。依赖准备及 CI 配置见 [UI fork 构建说明](docs/dev/ui-fork-builds.md)。
+
+自托管 `web-reader` 与 `cloud-manager` 服务可直接使用仓库内置的 [deploy/compose.yaml](deploy/compose.yaml) 进行 Docker Compose 部署。
+
+_Updated: 2026-11-28 18:39 +08:00 · Gemini 4 Neon_
 
 ## 💬 交流
 
