@@ -3,6 +3,7 @@ package io.legado.app.domain.usecase
 import io.legado.app.domain.gateway.AiStreamEvent
 import io.legado.app.domain.gateway.AiTextGateway
 import io.legado.app.domain.gateway.AiToolGateway
+import io.legado.app.domain.gateway.executeOfferedTool
 import io.legado.app.domain.model.AiGenerateRequest
 import io.legado.app.domain.model.AiMessage
 import io.legado.app.domain.model.AiMessageRole
@@ -54,7 +55,7 @@ class AiToolAwareGenerationUseCase(
             }
 
             val toolResultMessages = toolCalls.map { toolCall ->
-                val result = aiToolGateway.execute(toolCall)
+                val result = aiToolGateway.executeOfferedTool(toolCall, currentRequest.tools)
                 AiMessage(
                     role = AiMessageRole.TOOL,
                     content = result.content.truncateToolOutput(),
@@ -77,7 +78,7 @@ class AiToolAwareGenerationUseCase(
     private fun AiGenerateRequest.withReadOnlyTools(): AiGenerateRequest {
         val readOnlyTools = aiToolGateway.availableTools()
             .filterNot { aiToolGateway.requiresConfirmation(it.name) }
-        if (readOnlyTools.isEmpty()) return this
+        if (readOnlyTools.isEmpty()) return copy(tools = emptyList())
         return copy(
             messages = buildList {
                 add(TOOL_CONTEXT_MESSAGE)

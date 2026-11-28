@@ -1,0 +1,11 @@
+{
+  "endpoint": "https://s3.bitiful.net",
+  "region": "cn-east-1",
+  "bucket": "your-bucket",
+  "pathStyle": true,
+  "libraries": [
+    { "id": "books", "name": "网盘书库", "kind": "books", "prefix": "legado/books" },
+    { "id": "gallery", "name": "我的图库", "kind": "images", "prefix": "legado/backgrounds" },
+    { "id": "fonts", "name": "字体管理", "kind": "fonts", "prefix": "legado/fonts" }
+  ]
+}

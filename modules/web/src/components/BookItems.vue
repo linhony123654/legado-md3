@@ -6,9 +6,13 @@
         v-for="book in books"
         :key="book.bookUrl"
         @click="handleClick(book)"
+        :role="isStandaloneReader ? 'button' : undefined"
+        :tabindex="isStandaloneReader ? 0 : undefined"
+        @keydown.enter.prevent="handleClick(book)"
       >
         <div class="cover-img">
           <img
+            v-if="!isStandaloneReader || book.coverUrl"
             class="cover"
             :src="getCover(book)"
             :key="book.coverUrl"
@@ -31,7 +35,7 @@
                 {{ tag }}
               </el-tag>
             </div>
-            <div class="update-info" v-if="!isSearch">
+            <div class="update-info" v-if="!isSearch && (!isStandaloneReader || (book as Book).totalChapterNum)">
               <div class="dot">•</div>
               <div class="size">共{{ (book as Book).totalChapterNum }}章</div>
               <div class="dot">•</div>
@@ -42,10 +46,10 @@
           </div>
           <div class="intro" v-if="isSearch">{{ book.intro }}</div>
 
-          <div class="dur-chapter" v-if="!isSearch">
+          <div class="dur-chapter" v-if="!isSearch && (!isStandaloneReader || (book as Book).durChapterTitle)">
             已读：{{ (book as Book).durChapterTitle }}
           </div>
-          <div class="last-chapter">最新：{{ book.latestChapterTitle }}</div>
+          <div class="last-chapter" v-if="!isStandaloneReader || book.latestChapterTitle">最新：{{ book.latestChapterTitle }}</div>
         </div>
       </div>
     </div>
@@ -55,6 +59,7 @@
 import type { Book, SeachBook } from '@/book'
 import { dateFormat, isLegadoUrl } from '../utils/utils'
 import API from '@api'
+import { isStandaloneReader } from '@/api/standalone'
 const props = defineProps<{
   books: Array<Book | SeachBook>
   isSearch: boolean
@@ -63,6 +68,7 @@ const props = defineProps<{
 const emit = defineEmits(['bookClick'])
 const handleClick = (book: Book | SeachBook) => emit('bookClick', book)
 const getCover = ({ bookUrl, coverUrl }: Book | SeachBook) => {
+  if (isStandaloneReader && coverUrl) return API.getProxyCoverUrl(coverUrl)
   if (coverUrl === undefined) return API.getProxyCoverUrl(bookUrl)
   return isLegadoUrl(coverUrl) ? API.getProxyCoverUrl(coverUrl) : coverUrl
 }

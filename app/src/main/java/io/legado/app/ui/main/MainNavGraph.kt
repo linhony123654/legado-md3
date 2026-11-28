@@ -1,5 +1,12 @@
 package io.legado.app.ui.main
 
+import io.legado.app.domain.gateway.LabSettingsGateway
+import io.legado.app.domain.model.ReadingExperiment
+import io.legado.app.feature.readingexperiments.ReadingExperimentRouteScreen
+import io.legado.app.feature.reader.bookhome.ReaderBookHomeRoute
+import io.legado.app.feature.reader.bookhome.shouldOpenReaderBookHome
+import io.legado.app.ui.main.bookshelf.toLightBook
+import io.legado.app.model.ReadAloud
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -158,6 +165,9 @@ import io.legado.app.ui.config.ai.summary.AiSummaryConfigRouteScreen
 import io.legado.app.ui.config.backupConfig.BackupConfigRouteScreen
 import io.legado.app.feature.s3.S3ContainerManageRouteScreen
 import io.legado.app.feature.storage.StorageManagementRouteScreen
+import io.legado.app.feature.cloudmanager.CloudManagerRouteScreen
+import io.legado.app.feature.webshelf.WebShelfRoute
+import io.legado.app.feature.readingassets.ReadingAssetLibraryRouteScreen
 import io.legado.app.help.book.isAudio
 import io.legado.app.help.book.isVideo
 import io.legado.app.help.book.shouldOpenMangaReader
@@ -330,6 +340,9 @@ fun MainActivity.mainEntryProvider(
             viewModel = tocViewModel,
             bookUrl = route.bookUrl,
             initialPage = route.initialPage,
+            onOpenReadingRecap = route.recapRequest?.let { request ->
+                { if (backStack.lastOrNull() == route) pushRoute(MainRouteReadingExperiment(request)) }
+            },
             onBackClick = { closeBookPage(backStack, route) },
             onChapterClick = { index ->
                 closeBookPage(backStack, route, BookPageResult.ChapterSelected(index, 0))
@@ -573,6 +586,10 @@ fun MainActivity.mainEntryProvider(
             onNavigateToStorageManagement = {
                 onNavigateToRoute(MainRouteStorageManagement)
             },
+            onNavigateToCloudManager = { onNavigateToRoute(MainRouteCloudManager) },
+            onNavigateToReadingAssets = { kind ->
+                pushRoute(MainRouteReadingAssetLibrary(kind))
+            },
             onOpenBookshelfBook = { book, sharedCoverKey ->
                 if (book.isVideo) {
                     onNavigateToRoute(
@@ -593,6 +610,8 @@ fun MainActivity.mainEntryProvider(
                             sharedCoverKey = sharedCoverKey
                         )
                     )
+                } else if (book.toLightBook().shouldOpenReaderBookHome() && !ReadAloud.bookSession.owns(book.bookUrl)) {
+                    pushRoute(MainRouteReaderBookHome(book.bookUrl, sharedCoverKey = sharedCoverKey))
                 } else {
                     onNavigateToRoute(
                         MainRouteReadBook(
@@ -781,6 +800,10 @@ fun MainActivity.mainEntryProvider(
         S3ContainerManageRouteScreen(onBack = onNavigateBack)
     }
 
+    entry<MainRouteWebShelf> {
+        WebShelfRoute(onBack = onNavigateBack)
+    }
+
     entry<MainRouteSettingsAi> {
         SettingsDestinationContent(SettingsSearchPage.Ai, onNavigateBack)
     }
@@ -895,6 +918,95 @@ fun MainActivity.mainEntryProvider(
         )
     }
 
+    entry<MainRouteCloudManager> {
+        CloudManagerRouteScreen(onBack = { onNavigateBack() })
+    }
+
+    entry<MainRouteReadingExperiment> { route ->
+        val gateway: LabSettingsGateway = org.koin.compose.koinInject()
+        val labs by gateway.settings.collectAsStateWithLifecycle(gateway.currentSettings)
+        val top = backStack.lastOrNull() == route
+        if (labs.allows(route.request.experiment)) {
+            PrivateReadGate(
+                bookUrl = route.request.bookUrl,
+                onExit = { closeBookPage(backStack, route) },
+                onOpenLocalPasswordSettings = { onNavigateToRoute(MainRouteSettingsPrivate) },
+            ) {
+                ReadingExperimentRouteScreen(
+                    request = route.request,
+                    isTop = top,
+                    onBack = { position ->
+                        closeBookPage(
+                            backStack,
+                            route,
+                            if (route.request.experiment == ReadingExperiment.Stage) {
+                                BookPageResult.StagePosition(route.request, position)
+                            } else null,
+                        )
+                    },
+                    onEditNote = { draft ->
+                        closeBookPage(backStack, route, BookPageResult.CompanionNote(route.request, draft))
+                    },
+                    onConfigureModel = {
+                        if (backStack.lastOrNull() == route) pushRoute(MainRouteSettingsAi)
+                    },
+                )
+            }
+        } else {
+            LaunchedEffect(top) { if (top) closeBookPage(backStack, route) }
+        }
+    }
+
+    entry<MainRouteReaderBookHome>(
+        metadata = bookInfoEntryMetadata(configuration.appShell.predictiveBackEnabled)
+    ) { route ->
+        PrivateReadGate(
+            bookUrl = route.bookUrl,
+            onExit = { exitReaderGate(backStack, route) },
+            onOpenLocalPasswordSettings = { onNavigateToRoute(MainRouteSettingsPrivate) },
+        ) {
+            ReaderBookHomeRoute(
+                bookUrl = route.bookUrl,
+                fromReader = route.fromReader,
+                onBack = { closeBookPage(backStack, route) },
+                onRead = { readAloud ->
+                    if (backStack.lastOrNull() == route) {
+                        if (route.fromReader && backStack.getOrNull(backStack.lastIndex - 1) is MainRouteReadBook) {
+                            closeBookPage(
+                                backStack,
+                                route,
+                                BookPageResult.StartReadAloudFromBookHome.takeIf { readAloud },
+                            )
+                        } else {
+                            ReaderPerfTrace.marker("open.request")
+                            ReadBook.prefetchForOpen(route.bookUrl)
+                            backStack[backStack.lastIndex] = MainRouteReadBook(
+                                bookUrl = route.bookUrl,
+                                readAloud = readAloud,
+                                inBookshelf = route.inBookshelf,
+                                sharedCoverKey = route.sharedCoverKey,
+                            )
+                            navRouteTracker.onBackStackChanged(backStack)
+                        }
+                    }
+                },
+            )
+        }
+    }
+
+    entry<MainRouteReadingAssetLibrary> { route ->
+        ReadingAssetLibraryRouteScreen(
+            kind = route.kind,
+            selecting = route.target != null,
+            onBack = { onNavigateBack() },
+            onSelect = { path ->
+                route.target?.let {
+                    closeBookPage(backStack, route, BookPageResult.ReadingAssetSelected(path, it))
+                }
+            },
+        )
+    }
+
     entry<MainRouteCache> { route ->
         BookshelfManageRouteScreen(
             groupId = route.groupId,
@@ -996,6 +1108,17 @@ fun MainActivity.mainEntryProvider(
                     is BookPageResult.SourceEdited -> readBookViewModel.onIntent(
                         ReadBookIntent.SourceEditResult(result.sourceUrl)
                     )
+                    is BookPageResult.ReadingAssetSelected -> readBookViewModel.onIntent(
+                        ReadBookIntent.ReadingAssetSelected(result.path, result.target)
+                    )
+                    is BookPageResult.StagePosition -> controller.applyStagePosition(result.request, result.position)
+                    is BookPageResult.CompanionNote -> controller.openExperimentNote(result.request, result.draft)
+                    BookPageResult.StartReadAloudFromBookHome -> {
+                        val state = readBookViewModel.uiState.value
+                        if (!state.isReadAloudRunning || state.isReadAloudPaused) {
+                            readBookViewModel.onIntent(ReadBookIntent.ToggleReadAloud)
+                        }
+                    }
                     BookPageResult.RulesClosed -> readBookViewModel.onIntent(ReadBookIntent.ReplaceRuleResult)
                     else -> Unit
                 }
@@ -1054,7 +1177,25 @@ fun MainActivity.mainEntryProvider(
                     route.bookUrl == null || it.bookUrl == route.bookUrl
                 } ?: false,
                 onEffectsReady = { effectsReady.complete(Unit) },
-                onOpenToc = { bookUrl, page -> onNavigateToRoute(MainRouteToc(bookUrl, page)) },
+                onOpenReadingAssetPicker = { target -> pushRoute(MainRouteReadingAssetLibrary(target.kind, target)) },
+                onOpenReadingExperiment = {
+                    if (backStack.lastOrNull() == route) pushRoute(MainRouteReadingExperiment(it))
+                },
+                onOpenBookHome = { bookUrl ->
+                    if (backStack.lastOrNull() == route) {
+                        pushRoute(
+                            MainRouteReaderBookHome(
+                                bookUrl,
+                                fromReader = true,
+                                inBookshelf = readBookViewModel.uiState.value.inBookshelf,
+                            )
+                        )
+                    }
+                },
+                onOpenToc = { bookUrl, page ->
+                    val recap = controller.captureReadingExperiment(ReadingExperiment.Recap)
+                    onNavigateToRoute(MainRouteToc(bookUrl, page, recapRequest = recap))
+                },
                 onOpenTocRulePreview = { bookUrl, tocRegex ->
                     onNavigateToRoute(
                         MainRouteTxtTocRulePreview(bookUrl = bookUrl, currentTocRegex = tocRegex)
@@ -2259,6 +2400,7 @@ private fun MainEntryNavigation.SettingsDestinationContent(
             BackupConfigRouteScreen(
                 onBackClick = onNavigateBack,
                 onManageS3 = { pushRoute(MainRouteSettingsS3Containers) },
+                onWebShelf = { pushRoute(MainRouteWebShelf) },
             )
         }
         SettingsSearchPage.Ai -> {

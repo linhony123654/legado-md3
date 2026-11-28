@@ -192,6 +192,7 @@ fun TocRouteScreen(
      * `ConsumeBookPageResult` 回灌 `TocIntent.SaveTocRegex`。
      */
     onPickLocalTocRule: (String?) -> Unit,
+    onOpenReadingRecap: (() -> Unit)? = null,
 ) {
     val state by viewModel.screenState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -225,6 +226,7 @@ fun TocRouteScreen(
             exportLauncher.launch(fileName)
         },
         initialPage = initialPage,
+        onOpenReadingRecap = onOpenReadingRecap,
     )
 }
 
@@ -240,6 +242,7 @@ fun TocScreen(
     onEditLocalTocRule: (String?) -> Unit,
     onExportBookmarks: (isMarkdown: Boolean, fileName: String) -> Unit,
     initialPage: Int = 0,
+    onOpenReadingRecap: (() -> Unit)? = null,
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     val book = uiState.book
@@ -475,6 +478,14 @@ fun TocScreen(
                 onClearSelection = { onIntent(TocIntent.ClearSelection) },
                 menuGroups = if (pagerState.currentPage == 0) {
                     buildList {
+                        if (onOpenReadingRecap != null) add(
+                            AppActionGroup(
+                                id = "reading_recap",
+                                actions = persistentListOf(
+                                    AppAction("reading_recap", stringResource(R.string.experiment_recap)),
+                                ),
+                            ),
+                        )
                         add(
                             AppActionGroup(
                                 id = "toc_display",
@@ -553,7 +564,8 @@ fun TocScreen(
                     )
                 },
                 onMenuAction = { id ->
-                    when (val behavior = tocMenuBehaviorFor(id)) {
+                    if (id == "reading_recap") onOpenReadingRecap?.invoke()
+                    else when (val behavior = tocMenuBehaviorFor(id)) {
                         is TocMenuBehavior.Dispatch -> onIntent(behavior.intent)
                         TocMenuBehavior.OpenReplaceRuleList -> onOpenReplaceRule(null)
                         TocMenuBehavior.OpenNewReplaceRule -> {

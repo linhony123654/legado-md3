@@ -508,9 +508,7 @@ class ReadBookDomainSplitBoundaryTest {
                     "bookRepository.getChapterTitle",
                 ),
             ),
-            // 云端进度同步域无自持状态：投影目标 isReadingProgressSyncConfigured 是菜单
-            // 可见性输入，仍在 UiState；靠 stateTypes 守「订阅云端可用性流 + 开菜单补
-            // 初始化不回流 VM」——这两件事一回流，入口就会重新变成「读一次快照」。
+            // 云端进度同步域持有历史浮层的状态。菜单可见性由云端配置流投影进 UiState。
             // 离线缓存域无自持状态：范围预览是弹窗瞬态（同 pendingBookmarkTarget），留 UiState；
             // 靠 stateTypes 守「章节筛选、范围统计与派发文案不回流 VM」
             DomainSplit(
@@ -526,10 +524,11 @@ class ReadBookDomainSplitBoundaryTest {
             DomainSplit(
                 name = "云端进度同步",
                 delegateFile = "io/legado/app/ui/book/read/ReadingProgressSyncDelegate.kt",
-                stateFields = emptySet(),
+                stateFields = setOf("cloudProgress"),
                 stateTypes = listOf(
                     "isConfiguredFlow",
-                    "useCase.ensureConfigured",
+                    "ReaderCloudProgressState",
+                    "historyJob",
                 ),
             ),
         )

@@ -2,7 +2,11 @@
 
 ## 对于[Web](/app/src/main/java/io/legado/app/web/)的配置
 
-您需要先在设置中启用"Web 服务"。
+在手机的「我的 → Web 服务」启用服务，页面会显示访问地址、用户名 `legado` 和本次启动的随机密码。在浏览器中打开该地址，按登录框提示输入用户名和密码。重启服务后使用手机显示的新密码。
+
+原生客户端和插件使用 HTTP Basic 认证，将用户名和密码设置在 HTTP 客户端的认证配置中。仅支持自定义请求头的客户端可发送 `Authorization: Basic <Base64(legado:本次密码)>`。访问地址只填写服务地址。旧版插件若只提供地址输入框，需要客户端支持 Basic 认证才能连接。通过公网接入时使用 HTTPS 反向代理保护登录凭据。
+
+内置网页在已登录的 HTTP 连接上请求 `GET /webSocketTicket`，并把响应的 `data` 作为第二个 WebSocket 子协议、`legado` 作为第一个。票据单次有效，60 秒后过期。原生客户端也可以在 WebSocket 握手请求头里直接使用 Basic 认证。
 
 ## 使用
 
@@ -291,3 +295,5 @@ Method = query
 URL = content://providerHost/book/cover/query?path=xxxx
 Method = query
 ```
+
+Model gpt-6.2-astra · Finalized 2026-11-26 21:31 (Beijing time, UTC+08:00)

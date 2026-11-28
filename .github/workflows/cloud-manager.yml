@@ -1,0 +1,27 @@
+name: Verify cloud manager
+
+on:
+  push:
+    paths: ['modules/cloud-manager/**', '.github/workflows/cloud-manager.yml']
+  pull_request:
+    paths: ['modules/cloud-manager/**', '.github/workflows/cloud-manager.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: modules/cloud-manager
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: modules/cloud-manager/go.mod
+          cache-dependency-path: modules/cloud-manager/go.sum
+      - run: go test -race ./...
+      - run: go vet ./...
+      - run: CGO_ENABLED=0 go build -trimpath .

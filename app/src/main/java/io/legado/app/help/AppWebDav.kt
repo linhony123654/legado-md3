@@ -4,30 +4,25 @@ import android.net.Uri
 import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.data.appDb
-import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookProgress
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.domain.gateway.BackupSettingsGateway
-import io.legado.app.help.config.LocalConfig
+import io.legado.app.domain.model.settings.BackupSettings
 import io.legado.app.help.storage.Backup
-import io.legado.app.help.storage.BackupRestoreLock
 import io.legado.app.help.storage.Restore
 import io.legado.app.lib.webdav.Authorization
 import io.legado.app.lib.webdav.WebDav
 import io.legado.app.lib.webdav.WebDavException
 import io.legado.app.lib.webdav.WebDavFile
+import io.legado.app.model.ReadBook
 import io.legado.app.model.remote.RemoteBookWebDav
 import io.legado.app.utils.AlphanumComparator
-import io.legado.app.utils.FileUtils
-import io.legado.app.utils.GSON
 import io.legado.app.utils.NetworkUtils
 import io.legado.app.utils.UrlUtil
-import io.legado.app.utils.compress.ZipUtils
-import io.legado.app.utils.fromJsonObject
-import io.legado.app.utils.isJson
 import io.legado.app.utils.normalizeFileName
 import io.legado.app.utils.toastOnUi
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -109,17 +104,14 @@ object AppWebDav {
     val isJianGuoYun get() = rootWebDavUrl.startsWith(defaultWebDavUrl, true)
 
     private val rootWebDavUrl: String
-        get() {
-            val configUrl = backupGateway.currentSettings.webDavUrl.trim()
-            var url = if (configUrl.isEmpty()) defaultWebDavUrl else configUrl
-            if (!url.endsWith("/")) url = "${url}/"
-            backupGateway.currentSettings.webDavDir.trim().let {
-                if (it.isNotEmpty()) {
-                    url = "${url}${it}/"
-                }
-            }
-            return url
-        }
+        get() = rootUrl(backupGateway.currentSettings)
+
+    internal fun rootUrl(config: BackupSettings): String {
+        val url = config.webDavUrl.trim().ifEmpty { defaultWebDavUrl }
+        val address = if (url.endsWith('/')) url else "$url/"
+        val directory = config.webDavDir.trim()
+        return if (directory.isEmpty()) address else "$address$directory/"
+    }
 
     suspend fun upConfig() {
         configMutex.withLock {
@@ -217,13 +209,7 @@ object AppWebDav {
     suspend fun restoreWebDav(name: String) {
         authorization?.let {
             val webDav = WebDav(rootWebDavUrl + name, it)
-            BackupRestoreLock.withLock {
-                webDav.downloadTo(Backup.zipFilePath, true)
-                FileUtils.delete(Backup.backupPath)
-                ZipUtils.unZipToPath(File(Backup.zipFilePath), Backup.backupPath)
-                Restore.restoreUnzipped(Backup.backupPath)
-                LocalConfig.lastBackup = System.currentTimeMillis()
-            }
+            Restore.restoreArchive(webDav::downloadInputStream)
         }
     }
 
@@ -366,84 +352,8 @@ object AppWebDav {
         }
     }
 
-    suspend fun uploadBookProgress(
-        book: Book,
-        toast: Boolean = false,
-        onSuccess: (() -> Unit)? = null
-    ) {
-        val authorization = authorization ?: return
-        if (!backupGateway.currentSettings.syncBookProgress) return
-        if (!NetworkUtils.isAvailable()) return
-        try {
-            val bookProgress = BookProgress(book)
-            val json = GSON.toJson(bookProgress)
-            val url = getProgressUrl(book.name, book.author)
-            WebDav(url, authorization).upload(json.toByteArray(), "application/json")
-            book.syncTime = System.currentTimeMillis()
-            onSuccess?.invoke()
-        } catch (e: Exception) {
-            currentCoroutineContext().ensureActive()
-            AppLog.put("上传进度失败\n${e.localizedMessage}", e, toast)
-        }
-    }
-
-    suspend fun uploadBookProgress(
-        bookProgress: BookProgress,
-        onSuccess: (() -> Unit)? = null
-    ): Boolean {
-        try {
-            val authorization = authorization ?: return false
-            if (!backupGateway.currentSettings.syncBookProgress) return false
-            if (!NetworkUtils.isAvailable()) return false
-            val json = GSON.toJson(bookProgress)
-            val url = getProgressUrl(bookProgress.name, bookProgress.author)
-            WebDav(url, authorization).upload(json.toByteArray(), "application/json")
-            onSuccess?.invoke()
-            return true
-        } catch (e: Exception) {
-            currentCoroutineContext().ensureActive()
-            AppLog.put("上传进度失败\n${e.localizedMessage}", e)
-            return false
-        }
-    }
-
-    private fun getProgressUrl(name: String, author: String): String {
-        return bookProgressUrl + getProgressFileName(name, author)
-    }
-
-    private fun getProgressFileName(name: String, author: String): String {
+    internal fun getProgressFileName(name: String, author: String): String {
         return UrlUtil.replaceReservedChar("${name}_${author}".normalizeFileName()) + ".json"
-    }
-
-    /**
-     * 获取书籍进度
-     */
-    suspend fun getBookProgress(book: Book): BookProgress? {
-        return getBookProgress(book.name, book.author)
-    }
-
-    /**
-     * 获取书籍进度
-     */
-    suspend fun getBookProgress(name: String, author: String): BookProgress? {
-        val url = getProgressUrl(name, author)
-        kotlin.runCatching {
-            val authorization = authorization ?: return null
-            WebDav(url, authorization).download().let { byteArray ->
-                val json = String(byteArray)
-                if (json.isJson()) {
-                    return GSON.fromJsonObject<BookProgress>(json).getOrNull()
-
-                }
-
-
-
-            }
-        }.onFailure {
-            currentCoroutineContext().ensureActive()
-            AppLog.put("获取书籍进度失败\n${it.localizedMessage}", it)
-        }
-        return null
     }
 
     suspend fun downloadAllBookProgress() {
@@ -462,18 +372,23 @@ object AppWebDav {
                 //本地同步时间大于上传时间不用同步
                 return@forEach
             }
-            getBookProgress(book)?.let { bookProgress ->
-                if (bookProgress.durChapterIndex > book.durChapterIndex
-                    || (bookProgress.durChapterIndex == book.durChapterIndex
-                            && bookProgress.durChapterPos > book.durChapterPos)
-                ) {
-                    book.durChapterIndex = bookProgress.durChapterIndex
-                    book.durChapterPos = bookProgress.durChapterPos
-                    book.durChapterTitle = bookProgress.durChapterTitle
-                    book.durChapterTime = bookProgress.durChapterTime
-                    book.syncTime = System.currentTimeMillis()
-                    appDb.bookDao.update(book)
-                }
+            if (ReadBook.book?.bookUrl == book.bookUrl) return@forEach
+            val local = BookProgress(book)
+            try {
+                val resume = ReadingProgressSync.resume(book, local) ?: return@forEach
+                if (ReadBook.book?.bookUrl == book.bookUrl || !ReadingProgressSync.isCurrentResume(resume)) return@forEach
+                val head = resume.checkpoint
+                val progress = head.progress
+                val updated = appDb.bookDao.applyCloudShelfProgress(
+                    book.bookUrl, local.durChapterIndex, local.durChapterPos, local.durChapterTime,
+                    progress.durChapterIndex, progress.durChapterPos, progress.durChapterTitle,
+                    progress.durChapterTime, System.currentTimeMillis(),
+                )
+                if (updated > 0) ReadingProgressSync.acceptResume(local, head)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AppLog.put("拉取书架阅读进度失败", error)
             }
         }
     }

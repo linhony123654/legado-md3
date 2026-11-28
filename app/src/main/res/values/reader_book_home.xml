@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_book_home">Book home</string>
+    <string name="reader_book_home_swipe">Swipe left to start reading</string>
+    <string name="reader_book_home_resume_chapter">Current chapter · %1$s</string>
+    <string name="reader_book_home_expand">Read full description</string>
+    <string name="reader_book_home_collapse">Collapse description</string>
+    <plurals name="reader_book_home_chapters">
+        <item quantity="one">%1$d chapter</item>
+        <item quantity="other">%1$d chapters</item>
+    </plurals>
+</resources>

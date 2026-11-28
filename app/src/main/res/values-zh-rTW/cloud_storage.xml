@@ -53,7 +53,6 @@
     <string name="cloud_restore_fallback">無法讀取雲端備份\n%1$s\n要從本機備份還原嗎？</string>
     <string name="cloud_cache_configure">設定 S3 或 WebDAV 後即可同步章節快取</string>
     <string name="cloud_cache_only">僅雲端</string>
-    <string name="cloud_cache_search">搜尋僅雲端書籍</string>
     <string name="cloud_cache_search_empty">沒有符合條件的雲端書籍</string>
     <string name="cloud_cache_loading">正在讀取雲端快取…</string>
     <string name="cloud_cache_error">章節快取同步失敗：%1$s</string>

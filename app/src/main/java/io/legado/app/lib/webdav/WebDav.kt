@@ -3,9 +3,6 @@ package io.legado.app.lib.webdav
 import android.annotation.SuppressLint
 import android.net.Uri
 import io.legado.app.constant.AppLog
-import io.legado.app.exception.NoStackTraceException
-import io.legado.app.help.http.newCallResponse
-import io.legado.app.help.http.okHttpClient
 import io.legado.app.help.http.text
 import io.legado.app.model.analyzeRule.AnalyzeUrl
 import io.legado.app.model.analyzeRule.CustomUrl
@@ -18,9 +15,9 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.Interceptor
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
@@ -33,10 +30,8 @@ import java.io.InputStream
 import java.io.ByteArrayOutputStream
 import java.net.MalformedURLException
 import java.net.URL
-import java.net.URLEncoder
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
 @Suppress("unused", "MemberVisibilityCanBePrivate")
@@ -83,45 +78,23 @@ open class WebDav(
     }
 
 
-    private val url: URL = URL(CustomUrl(path).getUrl())
-    private val httpUrl: String? by lazy {
-        val raw = url.toString()
-            .replace("davs://", "https://")
-            .replace("dav://", "http://")
-        return@lazy kotlin.runCatching {
-            URLEncoder.encode(raw, "UTF-8")
-                .replace("+", "%20")
-                .replace("%3A", ":")
-                .replace("%2F", "/")
-            raw.toHttpUrl().toString()
-        }.getOrNull()
+    private val url = URL(CustomUrl(path).getUrl().let { raw ->
+        when {
+            raw.startsWith("davs://", ignoreCase = true) -> "https://" + raw.substringAfter("://")
+            raw.startsWith("dav://", ignoreCase = true) -> "http://" + raw.substringAfter("://")
+            else -> raw
+        }
+    })
+    private val httpUrl = url.toString().toHttpUrlOrNull()
+
+    private suspend fun authenticatedCall(configure: Request.Builder.() -> Unit = {}): Response {
+        val request = Request.Builder()
+            .url(httpUrl ?: throw WebDavException("无效的 WebDAV 地址"))
+            .header(authorization.name, authorization.data)
+            .apply(configure)
+            .build()
+        return executeWebDavRequest(request, authorization.name)
     }
-    private val webDavClient by lazy {
-        val authInterceptor = Interceptor { chain ->
-            var request = chain.request()
-            if (request.url.host.equals(host, true)) {
-                request = request
-                    .newBuilder()
-                    .header(authorization.name, authorization.data)
-                    .build()
-            }
-            chain.proceed(request)
-        }
-        okHttpClient.newBuilder().run {
-            callTimeout(0, TimeUnit.SECONDS)
-            interceptors().add(0, authInterceptor)
-            addNetworkInterceptor(authInterceptor)
-            build()
-        }
-    }
-    private val host: String?
-        get() = url.host?.let {
-            if (it.startsWith("[")) {
-                it.substring(1, it.lastIndex)
-            } else {
-                it
-            }
-        }
 
     private fun decodeForPath(str: String): String {
         if (str.isEmpty()) return ""
@@ -213,9 +186,8 @@ open class WebDav(
         } else {
             String.format(DIR, requestProps.toString() + "\n")
         }
-        val url = httpUrl ?: return null
-        return webDavClient.newCallResponse {
-            url(url)
+        if (httpUrl == null) return null
+        return authenticatedCall {
             addHeader("Depth", depth.toString())
             // 添加RequestBody对象，可以只返回的属性。如果设为null，则会返回全部属性
             // 注意：尽量手动指定需要返回的属性。若返回全部属性，可能后由于Prop.java里没有该属性名，而崩溃。
@@ -238,8 +210,8 @@ open class WebDav(
         }
         val ns = document.findNSPrefix("DAV:")
         val elements = document.findNS("response", ns)
-        val urlStr = httpUrl ?: return list
-        val baseUrl = NetworkUtils.getBaseUrl(urlStr)
+        val origin = httpUrl ?: return list
+        val baseUrl = NetworkUtils.getBaseUrl(origin.toString())
         for (element in elements) {
             //依然是优化支持 caddy 自建的 WebDav ，其目录后缀都为“/”, 所以删除“/”的判定，不然无法获取该目录项
             val href = element.findNS("href", ns)[0].text()
@@ -275,6 +247,8 @@ open class WebDav(
                 if (WebDavFile.isDir(contentType, resourceType) && !fullURL.endsWith("/")) {
                     fullURL += "/"
                 }
+                val target = fullURL.toHttpUrlOrNull() ?: continue
+                if (!origin.sameWebDavOrigin(target)) continue
                 webDavFile = WebDavFile(
                     fullURL,
                     authorization,
@@ -297,10 +271,9 @@ open class WebDav(
      * 文件是否存在
      */
     suspend fun exists(): Boolean {
-        val url = httpUrl ?: return false
+        if (httpUrl == null) return false
         return kotlin.runCatching {
-            return webDavClient.newCallResponse {
-                url(url)
+            return authenticatedCall {
                 addHeader("Depth", "0")
                 val requestBody = EXISTS.toRequestBody("application/xml".toMediaType())
                 method("PROPFIND", requestBody)
@@ -314,16 +287,19 @@ open class WebDav(
      * 检查用户名密码是否有效
      */
     suspend fun check(): Boolean {
-        return kotlin.runCatching {
-            webDavClient.newCallResponse {
-                url(url)
-                addHeader("Depth", "0")
-                val requestBody = EXISTS.toRequestBody("application/xml".toMediaType())
-                method("PROPFIND", requestBody)
-            }.use { it.code != 401 }
-        }.onFailure {
-            currentCoroutineContext().ensureActive()
-        }.getOrDefault(true)
+        return authenticatedCall {
+            addHeader("Depth", "0")
+            method("PROPFIND", EXISTS.toRequestBody("application/xml".toMediaType()))
+        }.use { response ->
+            when (response.code) {
+                401, 403 -> false
+                404 -> true // The configured collection can be created after authentication.
+                else -> {
+                    checkResult(response)
+                    true
+                }
+            }
+        }
     }
 
     /**
@@ -331,12 +307,11 @@ open class WebDav(
      * @return 是否创建成功
      */
     suspend fun makeAsDir(): Boolean {
-        val url = httpUrl ?: return false
+        if (httpUrl == null) return false
         //防止报错
         return kotlin.runCatching {
             if (!exists()) {
-                webDavClient.newCallResponse {
-                    url(url)
+                authenticatedCall {
                     method("MKCOL", null)
                 }.use {
                     checkResult(it)
@@ -391,9 +366,7 @@ open class WebDav(
                 if (!file.exists()) throw WebDavException("文件不存在")
                 // 务必注意RequestBody不要嵌套，不然上传时内容可能会被追加多余的文件信息
                 val fileBody = file.asRequestBody(contentType.toMediaType())
-                val url = httpUrl ?: throw WebDavException("url不能为空")
-                webDavClient.newCallResponse {
-                    url(url)
+                authenticatedCall {
                     put(fileBody)
                 }.use {
                     checkResult(it)
@@ -412,9 +385,7 @@ open class WebDav(
         kotlin.runCatching {
             withContext(IO) {
                 val fileBody = byteArray.toRequestBody(contentType.toMediaType())
-                val url = httpUrl ?: throw NoStackTraceException("url不能为空")
-                webDavClient.newCallResponse {
-                    url(url)
+                authenticatedCall {
                     put(fileBody)
                 }.use {
                     checkResult(it)
@@ -433,9 +404,7 @@ open class WebDav(
         kotlin.runCatching {
             withContext(IO) {
                 val fileBody = uri.toRequestBody(contentType.toMediaType())
-                val url = httpUrl ?: throw NoStackTraceException("url不能为空")
-                webDavClient.newCallResponse {
-                    url(url)
+                authenticatedCall {
                     put(fileBody)
                 }.use {
                     checkResult(it)
@@ -450,24 +419,19 @@ open class WebDav(
 
     @Throws(WebDavException::class)
     suspend fun downloadInputStream(): InputStream {
-        val url = httpUrl ?: throw WebDavException("WebDav下载出错\nurl为空")
-        val byteStream = webDavClient.newCallResponse {
-            url(url)
-        }.apply {
+        return authenticatedCall().apply {
             checkResult(this)
         }.body.byteStream()
-        return byteStream
     }
 
     /**
      * 移除文件/文件夹
      */
     suspend fun delete(): Boolean {
-        val url = httpUrl ?: return false
+        if (httpUrl == null) return false
         //防止报错
         return kotlin.runCatching {
-            webDavClient.newCallResponse {
-                url(url)
+            authenticatedCall {
                 method("DELETE", null)
             }.use {
                 checkResult(it)

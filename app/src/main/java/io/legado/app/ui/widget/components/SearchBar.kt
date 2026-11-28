@@ -16,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -63,6 +64,8 @@ fun SearchBar(
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val latestQuery by rememberUpdatedState(query)
+    val latestOnQueryChange by rememberUpdatedState(onQueryChange)
     var hasFocused by rememberSaveable { mutableStateOf(false) }
 
     val submitSearch: (String) -> Unit = { value ->
@@ -91,11 +94,11 @@ fun SearchBar(
         }
     }
 
-    LaunchedEffect(textFieldState.text) {
+    LaunchedEffect(textFieldState) {
         snapshotFlow { textFieldState.text.toString() }
             .collect { newText ->
-                if (newText != query) {
-                    onQueryChange(newText)
+                if (newText != latestQuery) {
+                    latestOnQueryChange(newText)
                 }
             }
     }

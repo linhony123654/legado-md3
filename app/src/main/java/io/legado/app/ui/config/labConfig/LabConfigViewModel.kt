@@ -3,6 +3,7 @@ package io.legado.app.ui.config.labConfig
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.legado.app.domain.gateway.LabSettingsGateway
+import io.legado.app.domain.model.ReadingExperiment
 import io.legado.app.help.eink.SmartOsPageTurnEffect
 import io.legado.app.ui.book.read.pageestimate.LocalPageEstimateMetrics
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -45,6 +46,12 @@ class LabConfigViewModel(
         viewModelScope.launch {
             settingsGateway.update { settings ->
                 when (intent) {
+                    is LabConfigIntent.SetReadingExperiment -> when (intent.experiment) {
+                        ReadingExperiment.Recap -> settings.copy(readingRecap = intent.value)
+                        ReadingExperiment.Character -> settings.copy(characterLookup = intent.value)
+                        ReadingExperiment.Stage -> settings.copy(novelStage = intent.value)
+                        ReadingExperiment.Companion -> settings.copy(selectionCompanion = intent.value)
+                    }
                     is LabConfigIntent.SetEnabled -> settings.copy(enabled = intent.value)
                     is LabConfigIntent.SetEInkDisplay -> settings.copy(eInkDisplay = intent.value)
                     is LabConfigIntent.SetEInkWaterRipple ->

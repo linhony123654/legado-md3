@@ -5,10 +5,14 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import io.legado.app.constant.AppLog
+import io.legado.app.domain.model.ReadingAssetKind
+import io.legado.app.help.storage.installReadingAsset
 import io.legado.app.utils.FileDoc
+import io.legado.app.utils.externalFiles
 import io.legado.app.utils.isContentScheme
 import io.legado.app.utils.listFileDocs
 import io.legado.app.utils.treeChildren
+import kotlinx.coroutines.CancellationException
 import java.io.File
 
 private val fontFileRegex = Regex("(?i).*\\.[ot]tf")
@@ -35,7 +39,7 @@ internal fun listFontFilesInDir(dir: File): List<File>? =
  * 「导入字体」与排版/主题包导入的字体都放在这里，读取不需要任何存储授权，
  * 因此在任何 ROM 上都可用。
  */
-fun fontDir(context: Context): File? = context.getExternalFilesDir(null)?.let { File(it, "font") }
+fun fontDir(context: Context): File = File(context.externalFiles, "font")
 
 /**
  * 已配置的字体文件夹的读取结果。UI 依赖它区分“空目录”和“读不了”，
@@ -80,7 +84,8 @@ data class FontScanResult(
  * 否则用户配置了字体文件夹之后就再也看不到导入的字体。
  */
 fun scanFontFiles(context: Context, folderUri: Uri?): FontScanResult {
-    val privateFonts = fontDir(context)?.listFileDocs { isFontFileName(it.name) }.orEmpty()
+    val privateFonts = listOf(fontDir(context), File(context.filesDir, "fonts"))
+        .flatMap { it.listFileDocs { doc -> isFontFileName(doc.name) } }
     if (folderUri == null) {
         return FontScanResult(privateFonts, FontFolderRead.NotConfigured)
     }
@@ -105,8 +110,8 @@ fun scanFontFiles(context: Context, folderUri: Uri?): FontScanResult {
  *
  * @return 实际导入的字体数量
  */
-fun importFontFiles(context: Context, uris: List<Uri>): Int {
-    val dir = fontDir(context) ?: return 0
+suspend fun importFontFiles(context: Context, uris: List<Uri>): Int {
+    val dir = fontDir(context)
     if (!dir.isDirectory && !dir.mkdirs()) {
         AppLog.put("创建字体目录失败: $dir")
         return 0
@@ -120,15 +125,15 @@ fun importFontFiles(context: Context, uris: List<Uri>): Int {
             AppLog.put("忽略非字体文件: $uri")
             return@forEach
         }
-        runCatching {
+        try {
             context.contentResolver.openInputStream(uri)?.use { input ->
-                // 只取文件名，避免 uri 里带出目录分隔符
-                File(dir, File(name).name).outputStream().use(input::copyTo)
+                installReadingAsset(input, dir, ReadingAssetKind.Font, name)
             } ?: error("打开输入流失败")
-        }.onSuccess {
             imported++
-        }.onFailure {
-            AppLog.put("导入字体失败: $uri", it)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            AppLog.put("导入字体失败: $uri", error)
         }
     }
     return imported

@@ -8,6 +8,7 @@ import io.legado.app.domain.gateway.ThemeSettingsGateway
 import io.legado.app.domain.model.settings.ReadSettings
 import io.legado.app.help.config.AppConfigStore
 import io.legado.app.help.config.ReadBookConfig
+import io.legado.app.help.fontDir
 import io.legado.app.support.InMemoryAppDatabaseFixture
 import io.legado.app.ui.book.read.sheet.buildThemeKeys
 import io.legado.app.utils.GSON
@@ -140,6 +141,68 @@ class ReadStyleThemeTransferTest {
                 background.readBytes(), files.getValue(requireNotNull(config.highlightRules.single().bgImage)),
             )
         }
+    }
+
+    @Test
+    fun styleArchivesRestoreAndExportSeparateHeaderAndFooterFonts() {
+        val existingFooter = File(fontDir(RuntimeEnvironment.getApplication()), "footer.ttf").apply {
+            parentFile!!.mkdirs()
+            writeBytes(byteArrayOf(8, 9))
+        }
+        val header = byteArrayOf(1, 3, 5)
+        val footer = byteArrayOf(2, 4, 6)
+        val configuration = ReadBookConfig.Config(
+            name = "Margin fonts", headerFont = "header.ttf", footerFont = "footer.ttf",
+            applyHeaderStyle = false,
+        )
+        val index = gateway.importStylesAsNew(zip(mapOf(
+            ReadBookConfig.configFileName to GSON.toJson(configuration).encodeToByteArray(),
+            "header.ttf" to header,
+            "footer.ttf" to footer,
+        )))!!
+        val imported = store.configAt(index)
+        assertTrue(File(imported.headerFont).isAbsolute)
+        assertTrue(File(imported.footerFont).isAbsolute)
+        assertArrayEquals(header, File(imported.headerFont).readBytes())
+        assertArrayEquals(footer, File(imported.footerFont).readBytes())
+        assertArrayEquals(byteArrayOf(8, 9), existingFooter.readBytes())
+        assertNotEquals(existingFooter.absolutePath, imported.footerFont)
+        assertFalse(imported.applyHeaderStyle)
+
+        val single = gateway.exportStyleAt(index)!!
+        val batch = unzip(gateway.exportStyles(listOf(index))).values.single()
+        for (archive in listOf(single, batch)) {
+            val files = unzip(archive)
+            val exported = GSON.fromJsonObject<ReadBookConfig.Config>(
+                files.getValue(ReadBookConfig.configFileName).decodeToString()
+            ).getOrThrow()
+            assertArrayEquals(header, files.getValue(exported.headerFont))
+            assertArrayEquals(footer, files.getValue(exported.footerFont))
+        }
+    }
+
+    @Test
+    fun exportKeepsDifferentFontsThatHaveTheSameFileName() {
+        val cache = RuntimeEnvironment.getApplication().cacheDir
+        val header = File(cache, "header/shared.ttf").apply {
+            parentFile!!.mkdirs()
+            writeBytes(byteArrayOf(1, 3, 5))
+        }
+        val footer = File(cache, "footer/shared.ttf").apply {
+            parentFile!!.mkdirs()
+            writeBytes(byteArrayOf(2, 4, 6))
+        }
+        val archive = unzip(ReadStyleRepository(rules).export(ReadBookConfig.Config(
+            name = "Same names", textFont = header.absolutePath, headerFont = header.absolutePath,
+            footerFont = footer.absolutePath,
+        )))
+        val exported = GSON.fromJsonObject<ReadBookConfig.Config>(
+            archive.getValue(ReadBookConfig.configFileName).decodeToString()
+        ).getOrThrow()
+        assertEquals(exported.textFont, exported.headerFont)
+        assertNotEquals(exported.headerFont, exported.footerFont)
+        assertArrayEquals(header.readBytes(), archive.getValue(exported.headerFont))
+        assertArrayEquals(footer.readBytes(), archive.getValue(exported.footerFont))
     }
 
     @Test

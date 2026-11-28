@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -80,6 +82,10 @@ fun MarkingSheet(
 ) {
     val selection = state.selection
     val editing = state.editing
+    val draft = state.noteDraft
+    val revisingNote = draft?.originalNote != null
+    val preparingNote = draft != null && state.loading
+    val noteError = state.noteLoadFailed || state.noteConflict
 
     // 编辑模式无选中文本时，预览取标记锚点里的原文。
     val editingAnchorText = remember(editing) {
@@ -95,11 +101,12 @@ fun MarkingSheet(
         editing?.styleJson?.let { GSON.fromJsonObject<TextProcessStyle>(it).getOrNull() }
     }
     // 新建默认走「复用规则」，编辑已有标记时默认走自定义以展示实际存储的样式
-    var useRule by remember(show, editing) { mutableStateOf(editing == null) }
+    var useRule by remember(show, editing, draft) { mutableStateOf(editing == null && draft == null) }
     var selectedRuleId by remember(show, editing) { mutableStateOf<String?>(null) }
     // 5x1 效果格 + 选中颜色：编辑模式从已有标记反推
-    var effect by remember(show, editing) {
-        mutableStateOf(MarkingEffect.fromStyle(editingStyle))
+    var effect by remember(show, editing, draft) {
+        val defaultHighlight = editing == null && draft?.highlight == true
+        mutableStateOf(if (defaultHighlight) MarkingEffect.BG else MarkingEffect.fromStyle(editingStyle))
     }
     var markColor by remember(show, editing) {
         mutableIntStateOf(MarkingEffect.colorOf(editingStyle))
@@ -117,8 +124,10 @@ fun MarkingSheet(
     var showColorPicker by remember(show, editing) { mutableStateOf(false) }
     // 打开取色器的起始色：点尾部按钮用当前色，长按预设色则用被长按的色做基准微调
     var colorPickerSeed by remember(show, editing) { mutableIntStateOf(markColor) }
-    val noteState = key(show, editing) {
-        rememberTextFieldState(initialText = editing?.note ?: "")
+    val noteState = key(show, editing, draft) {
+        val initial = if (draft?.originalNote != null) draft.text else listOfNotNull(editing?.note, draft?.text)
+            .filter { it.isNotBlank() }.joinToString("\n\n")
+        rememberTextFieldState(initialText = initial)
     }
 
     AppModalBottomSheet(
@@ -126,7 +135,7 @@ fun MarkingSheet(
         onDismissRequest = onDismissRequest,
         title = selection?.bookText?.takeIf { it.isNotBlank() } ?: editingAnchorText,
         startAction = {
-            if (editing != null) {
+            if (editing != null && draft == null) {
                 MediumTonalButton(
                     onClick = onDelete,
                     icon = Icons.Default.Delete,
@@ -148,12 +157,14 @@ fun MarkingSheet(
                     )
                     onSave(style, noteState.text.toString())
                 },
+                enabled = !preparingNote && !noteError && !state.savingNote &&
+                        (draft == null || noteState.text.isNotBlank()),
                 icon = Icons.Default.Save,
-                contentDescription = stringResource(android.R.string.ok)
+                contentDescription = stringResource(if (draft == null) android.R.string.ok else R.string.save)
             )
         }
     ) {
-        if (selection == null && editing == null) {
+        if (preparingNote || selection == null && editing == null) {
             // 编辑模式异步加载标记期间的占位，避免先空再弹内容
             if (state.loading) {
                 Row(
@@ -174,6 +185,18 @@ fun MarkingSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            if (draft != null) {
+                if (noteError) {
+                    val message = if (state.noteLoadFailed) R.string.load_failed else R.string.experiment_note_conflict
+                    AppText(stringResource(message), Modifier.padding(12.dp))
+                }
+                MarkingNoteField(
+                    noteState,
+                    enabled = !state.savingNote,
+                    lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
+                )
+                if (revisingNote || noteError) return@Column
+            }
             TinyDropdownSettingItem(
                 title = stringResource(R.string.bookmark_mark_style_source),
                 selectedValue = if (useRule) STYLE_SOURCE_RULE else STYLE_SOURCE_CUSTOM,
@@ -251,18 +274,10 @@ fun MarkingSheet(
                 )
             }
 
-            Spacer(Modifier.padding(top = 16.dp))
-            // 备注（笔记）
-            AppTextField(
-                state = noteState,
-                modifier = Modifier
-                    .fillMaxWidth(),
-                label = stringResource(R.string.bookmark_mark_note),
-                placeholder = {
-                    AppText(stringResource(R.string.bookmark_mark_note_hint))
-                },
-                placeholderText = stringResource(R.string.bookmark_mark_note_hint),
-            )
+            if (draft == null) {
+                Spacer(Modifier.padding(top = 16.dp))
+                MarkingNoteField(noteState)
+            }
         }
     }
 
@@ -274,6 +289,23 @@ fun MarkingSheet(
             markColor = color
             showColorPicker = false
         },
+    )
+}
+
+@Composable
+private fun MarkingNoteField(
+    state: TextFieldState,
+    enabled: Boolean = true,
+    lineLimits: TextFieldLineLimits = TextFieldLineLimits.Default,
+) {
+    AppTextField(
+        state = state,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
+        lineLimits = lineLimits,
+        label = stringResource(R.string.bookmark_mark_note),
+        placeholder = { AppText(stringResource(R.string.bookmark_mark_note_hint)) },
+        placeholderText = stringResource(R.string.bookmark_mark_note_hint),
     )
 }
 

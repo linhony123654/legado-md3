@@ -46,6 +46,8 @@ class WebService : BaseService() {
     companion object {
         var isRun = false
         var hostAddress = ""
+        var loginPassword = ""
+            private set
 
         fun start(context: Context) {
             context.startService<WebService>()
@@ -168,6 +170,7 @@ class WebService : BaseService() {
         }
         networkChangedListener.unRegister()
         isRun = false
+        loginPassword = ""
         ktorServer?.stop()
         postEvent(EventBus.WEB_SERVICE, "")
         FlowEventBus.post(EventBus.WEB_SERVICE, "")
@@ -183,6 +186,7 @@ class WebService : BaseService() {
             try {
                 ktorServer?.start()
                 ktorServer?.startWebSocket(port + 1)
+                loginPassword = requireNotNull(ktorServer).password
                 notificationList.clear()
                 notificationList.addAll(addressList.map { address ->
                     getString(
@@ -197,6 +201,7 @@ class WebService : BaseService() {
                 FlowEventBus.post(EventBus.WEB_SERVICE, hostAddress)
                 startForegroundNotification()
             } catch (e: Exception) {
+                loginPassword = ""
                 ktorServer?.stop()
                 ktorServer = null
                 toastOnUi(e.localizedMessage ?: "")

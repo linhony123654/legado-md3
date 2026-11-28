@@ -1191,17 +1191,6 @@
 
     <issue
         id="NewerVersionAvailable"
-        message="A newer version of io.ktor:ktor-server-cors than 3.6.0 is available: 3.6.1"
-        errorLine1="ktor = &quot;3.6.0&quot;"
-        errorLine2="       ~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="44"
-            column="8"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
         message="A newer version of io.ktor:ktor-server-websockets than 3.6.0 is available: 3.6.1"
         errorLine1="ktor = &quot;3.6.0&quot;"
         errorLine2="       ~~~~~~~">

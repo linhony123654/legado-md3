@@ -1,6 +1,7 @@
 package io.legado.app.ui.config.labConfig
 
 import androidx.compose.runtime.Stable
+import io.legado.app.domain.model.ReadingExperiment
 import io.legado.app.domain.model.settings.EInkWaterRippleSpeed
 import io.legado.app.domain.model.settings.LabSettings
 
@@ -12,6 +13,7 @@ data class LabConfigUiState(
 )
 
 sealed interface LabConfigIntent {
+    data class SetReadingExperiment(val experiment: ReadingExperiment, val value: Boolean) : LabConfigIntent
     data class SetEnabled(val value: Boolean) : LabConfigIntent
     data class SetEInkDisplay(val value: Boolean) : LabConfigIntent
     data class SetEInkWaterRipple(val value: Boolean) : LabConfigIntent

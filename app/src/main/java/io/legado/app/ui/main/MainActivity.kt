@@ -6,7 +6,6 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.os.Bundle
-import android.text.format.DateUtils
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -1211,8 +1210,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
             } catch (_: Exception) {
                 return@launch
             } ?: return@launch
-            if (lastBackupFile.lastModify - LocalConfig.lastBackup > DateUtils.MINUTE_IN_MILLIS) {
-                LocalConfig.lastBackup = lastBackupFile.lastModify
+            if (LocalConfig.markNewCloudBackupPrompt(lastBackupFile.lastModify)) {
                 alert(R.string.restore, R.string.cloud_newer_backup) {
                     cancelButton()
                     okButton {

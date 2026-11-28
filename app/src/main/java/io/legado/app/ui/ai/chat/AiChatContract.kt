@@ -14,6 +14,7 @@ data class AiChatUiState(
     val reasoningLevel: AiReasoningLevel = AiReasoningLevel.AUTO,
     val isSending: Boolean = false,
     val streamingMessage: AiChatMessageUi? = null,
+    val tools: ImmutableList<AiChatToolUi> = persistentListOf(),
     val pendingToolConfirmation: AiToolConfirmationUi? = null,
     val readingContext: AiReadingContext? = null
 )
@@ -66,6 +67,13 @@ data class AiChatBookResultUi(
 )
 
 @Stable
+data class AiChatToolUi(
+    val name: String,
+    val enabled: Boolean,
+    val requiresConfirmation: Boolean,
+)
+
+@Stable
 data class AiToolConfirmationUi(
     val title: String,
     val description: String
@@ -78,6 +86,7 @@ sealed interface AiChatIntent {
     data object StopGenerating : AiChatIntent
     data object ConfirmPendingTool : AiChatIntent
     data object RejectPendingTool : AiChatIntent
+    data class SetToolEnabled(val name: String, val enabled: Boolean) : AiChatIntent
     data class UpdateReasoningLevel(val level: AiReasoningLevel) : AiChatIntent
     data class RegenerateMessage(val messageId: String) : AiChatIntent
     data class SwitchBranch(val messageId: String) : AiChatIntent

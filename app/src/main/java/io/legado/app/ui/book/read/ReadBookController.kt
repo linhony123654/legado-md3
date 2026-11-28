@@ -1,5 +1,14 @@
 package io.legado.app.ui.book.read
 
+import io.legado.app.domain.model.ReadingExperiment
+import io.legado.app.domain.model.CompanionNoteDraft
+import io.legado.app.domain.model.ReadingExperimentRequest
+import io.legado.app.feature.reader.core.semantic.ReaderSemanticLocation
+import io.legado.app.feature.reader.core.semantic.SemanticRange
+import io.legado.app.feature.reader.core.selection.selectionPages
+import io.legado.app.model.ReadAloudSessionStore
+import io.legado.app.model.reader.currentInput
+import io.legado.app.model.reader.supportsReadingExperiments
 import android.annotation.SuppressLint
 import android.app.SearchManager
 import android.content.Intent
@@ -153,6 +162,17 @@ class ReadBookController(
     // 本类未处理的 Effect 交给这个宿主注册的兜底回调
     var onUnhandledEffect: (ReadBookEffect) -> Unit = {}
     var onClose: (() -> Unit)? = null
+    internal var onOpenReadingExperiment: (ReadingExperimentRequest) -> Unit = {}
+    private val _stageScrollAnchor = MutableStateFlow<ReaderVisibleTextPosition?>(null)
+    internal val stageScrollAnchor = _stageScrollAnchor.asStateFlow()
+    private var stageLanding: StageLanding? = null
+
+    private data class StageLanding(
+        val bookUrl: String,
+        val sourceHash: Int,
+        val position: ReaderVisibleTextPosition,
+        val visibleStart: ReaderVisibleTextPosition?,
+    )
 
     // 页面状态
     var pageChanged: Boolean = false
@@ -640,7 +660,7 @@ class ReadBookController(
         composeSelectedText = resolvedText
         val requestVersion = ++textMenuRequestVersion
         activity.lifecycleScope.launch {
-            val items = getActionMenuItems().forSelection(selection.includesTitle)
+            val items = getActionMenuItems().forSelection(selection)
             if (textMenuRequestVersion != requestVersion) return@launch
             _textMenuState.value = TextMenuState(
                 selectedText = resolvedText,
@@ -730,19 +750,7 @@ class ReadBookController(
             ReaderTapAction.TOGGLE_REPLACE -> viewModel.onIntent(ReadBookIntent.MenuEnableReplace)
             ReaderTapAction.OPEN_CHAPTER_LIST -> viewModel.onIntent(ReadBookIntent.OpenChapterList)
             ReaderTapAction.OPEN_SEARCH -> viewModel.onIntent(ReadBookIntent.OpenSearch(null))
-            ReaderTapAction.SYNC_PROGRESS -> ReadBook.syncProgress(
-                newProgressAction = { progress ->
-                    activity.runOnUiThread {
-                        viewModel.onIntent(ReadBookIntent.SureNewProgress(progress))
-                    }
-                },
-                uploadSuccessAction = {
-                    activity.longToastOnUi(activity.getString(R.string.upload_book_success))
-                },
-                syncSuccessAction = {
-                    activity.longToastOnUi(activity.getString(R.string.sync_book_progress_success))
-                },
-            )
+            ReaderTapAction.SYNC_PROGRESS -> viewModel.onIntent(ReadBookIntent.MenuCloudProgress)
             ReaderTapAction.TOGGLE_READ_ALOUD_PAUSE -> if (BaseReadAloudService.isPlay()) {
                 ReadAloud.pause(activity)
             } else {
@@ -2126,6 +2134,110 @@ class ReadBookController(
     }
 
 
+    internal fun captureReadingExperiment(experiment: ReadingExperiment): ReadingExperimentRequest? {
+        val book = ReadBook.book?.takeIf { it.supportsReadingExperiments } ?: return null
+        if (!viewModel.labSettings.value.allows(experiment) || isReaderSessionStale()) return null
+        val chapter = ReadBook.readerChapterInputWindow.current?.takeIf {
+            it.book.bookUrl == book.bookUrl && it.chapter.index == ReadBook.durChapterIndex
+        } ?: return null
+        val text = chapter.source.semanticContent
+        if (text.isBlank() || chapter.chapter.isVolume) return null
+        val pos = composeVisibleBodyTextPositionProvider?.invoke()?.takeIf { it.chapterIndex == chapter.chapter.index }
+        val restoredStageOffset = if (experiment == ReadingExperiment.Stage) {
+            stageLanding?.takeIf {
+                it.bookUrl == book.bookUrl && it.sourceHash == chapter.sourceHash &&
+                    it.position.chapterIndex == chapter.chapter.index &&
+                    it.position.chapterPosition == ReadBook.durChapterPos && it.visibleStart == pos
+            }?.position?.chapterPosition
+        } else null
+        val visibleStart = ReaderSemanticLocation.clampOffset(
+            text, restoredStageOffset ?: pos?.chapterPosition ?: ReadBook.durChapterPos,
+        )
+        val selection = if (experiment == ReadingExperiment.Character || experiment == ReadingExperiment.Companion) {
+            composeSelection?.takeIf {
+                !it.includesTitle && it.startChapterIndex == chapter.chapter.index &&
+                    it.endChapterIndex == chapter.chapter.index
+            } ?: return null
+        } else null
+        val (start, end) = if (selection != null) {
+            val startOffset = selection.bodyStart ?: return null
+            val lastOffset = selection.endInclusive
+            if (startOffset !in text.indices || lastOffset !in startOffset until text.length) return null
+            val lastElement = _readerPageWindow.value.selectionPages().asSequence()
+                .filter { it.id.chapterIndex == chapter.chapter.index }
+                .flatMap { it.elements.asSequence().filterIsInstance<ReaderElement.Text>() }
+                .firstOrNull { !it.emphasized && it.chapterPosition == lastOffset }
+            val length = lastElement?.value?.length ?: Character.charCount(text.codePointAt(lastOffset))
+            startOffset to ReaderSemanticLocation.clampOffset(text, lastOffset + length)
+        } else null to null
+        return ReadingExperimentRequest(
+            experiment, book.bookUrl, chapter.chapter.index, chapter.chapter.url, chapter.sourceHash,
+            visibleStart, ReadBook.durChapterPos, start, end,
+        )
+    }
+
+    internal fun launchReadingExperiment(experiment: ReadingExperiment) {
+        val request = captureReadingExperiment(experiment)
+        if (request == null) {
+            activity.toastOnUi(
+                if (experiment == ReadingExperiment.Character || experiment == ReadingExperiment.Companion)
+                    R.string.experiment_text_selection else R.string.experiment_unavailable,
+            )
+            return
+        }
+        if (experiment == ReadingExperiment.Stage) {
+            viewModel.onIntent(ReadBookIntent.StopAutoPage)
+            if (ReadBook.isCurrentBookReadAloud) {
+                org.koin.core.context.GlobalContext.get().get<ReadAloudSessionStore>().detachReadAloudFollow()
+                ReadAloud.pause(activity)
+            }
+        }
+        viewModel.onIntent(ReadBookIntent.HideMenu)
+        onOpenReadingExperiment(request)
+    }
+
+    internal fun applyStagePosition(request: ReadingExperimentRequest, position: Int?) {
+        val input = request.currentInput() ?: return
+        val target = position ?: request.visibleStart
+        if (ReadBook.durChapterPos != request.progressAtEntry ||
+            !ReaderSemanticLocation.isValidOffset(input.source.semanticContent, target)
+        ) return
+        if (position != null) {
+            ReadBook.updateReadingPosition(target)
+            ReadBook.saveRead(pageChanged = true)
+        }
+        val anchor = ReaderVisibleTextPosition(request.chapterIndex, target)
+        stageLanding = StageLanding(
+            input.book.bookUrl, input.sourceHash, anchor, composeVisibleBodyTextPositionProvider?.invoke(),
+        )
+        _stageScrollAnchor.value = anchor
+        publishReaderPageWindow()
+    }
+
+    internal fun acknowledgeStageScroll(position: ReaderVisibleTextPosition) {
+        if (_stageScrollAnchor.compareAndSet(position, null)) {
+            stageLanding = stageLanding?.copy(visibleStart = composeVisibleBodyTextPositionProvider?.invoke())
+        }
+    }
+
+    internal fun openExperimentNote(request: ReadingExperimentRequest, draft: CompanionNoteDraft) {
+        val input = request.currentInput() ?: run {
+            activity.toastOnUi(R.string.experiment_unavailable)
+            return
+        }
+        val start = request.selectionStart ?: return
+        val end = request.selectionEnd ?: return
+        val text = input.source.semanticContent
+        if (!ReaderSemanticLocation.validateRange(text, SemanticRange(start, end)) || draft.text.isBlank()) return
+        val marking = input.book.createBookMark().apply {
+            chapterIndex = input.chapter.index
+            chapterPos = start
+            chapterName = input.displayTitle
+            bookText = text.substring(start, end)
+        }
+        viewModel.onIntent(ReadBookIntent.OpenMarking(marking, noteDraft = draft))
+    }
+
     val selectedText: String get() = composeSelectedText.orEmpty()
 
     private fun composeSelectionBookmark(bodyOnly: Boolean = false) = composeSelection
@@ -2150,6 +2262,14 @@ class ReadBookController(
 
     fun onMenuItemSelected(itemId: Int): Boolean {
         when (itemId) {
+            R.id.menu_experiment_character, R.id.menu_experiment_companion -> {
+                launchReadingExperiment(
+                    if (itemId == R.id.menu_experiment_character) ReadingExperiment.Character
+                    else ReadingExperiment.Companion,
+                )
+                return true
+            }
+
             R.id.menu_aloud -> {
                 viewModel.onIntent(
                     ReadBookIntent.TextActionAloud(
@@ -2355,12 +2475,26 @@ class ReadBookController(
         }
     }
 
-    private fun List<ActionMenuItem>.forSelection(includesTitle: Boolean): List<ActionMenuItem> =
-        if (includesTitle) {
-            filterNot { it.id in setOf(R.id.menu_mark, R.id.menu_ai_clean, R.id.menu_ai_rewrite) }
-        } else {
-            this
+    private fun List<ActionMenuItem>.forSelection(selection: ReaderSelection?): List<ActionMenuItem> {
+        if (selection?.includesTitle == true) {
+            return filterNot { it.id in setOf(R.id.menu_mark, R.id.menu_ai_clean, R.id.menu_ai_rewrite) }
         }
+        if (selection == null || selection.startChapterIndex != selection.endChapterIndex ||
+            ReadBook.book?.supportsReadingExperiments != true
+        ) return this
+
+        val labs = viewModel.labSettings.value
+        if (!labs.characterLookup && !labs.selectionCompanion || !labs.enabled) return this
+        return buildList {
+            if (labs.allows(ReadingExperiment.Character)) add(
+                ActionMenuItem(R.id.menu_experiment_character, activity.getString(R.string.experiment_lookup_action)),
+            )
+            if (labs.allows(ReadingExperiment.Companion)) add(
+                ActionMenuItem(R.id.menu_experiment_companion, activity.getString(R.string.experiment_ask_action)),
+            )
+            addAll(this@forSelection)
+        }
+    }
 
     fun refreshActionMenuItems() {
         activity.lifecycleScope.launch {
@@ -2370,7 +2504,7 @@ class ReadBookController(
             val menuItems = getActionMenuItems()
             _textMenuState.value?.let { currentState ->
                 _textMenuState.value = currentState.copy(
-                    items = menuItems.forSelection(composeSelection?.includesTitle == true)
+                    items = menuItems.forSelection(composeSelection)
                 )
             }
         }
@@ -2728,6 +2862,7 @@ class ReadBookController(
             is ReadBookEffect.OpenSourceEdit,
             is ReadBookEffect.OpenChapterList,
             is ReadBookEffect.OpenBookInfo,
+            is ReadBookEffect.OpenBookHome,
             is ReadBookEffect.OpenSearch,
             is ReadBookEffect.ShowLogin,
             is ReadBookEffect.OpenWebView,
@@ -2738,8 +2873,6 @@ class ReadBookController(
             is ReadBookEffect.MenuTocRegex,
             is ReadBookEffect.OpenFontFolderPicker,
             is ReadBookEffect.OpenBooksDirPicker,
-            is ReadBookEffect.OpenReadStyleImagePicker,
-            is ReadBookEffect.OpenReadStyleImagePickerForMode,
             is ReadBookEffect.OpenReadStyleImport,
             is ReadBookEffect.OpenReadStyleImportAsNew,
             is ReadBookEffect.OpenReadStyleExport,

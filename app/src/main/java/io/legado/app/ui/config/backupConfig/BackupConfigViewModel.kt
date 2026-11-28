@@ -1,11 +1,15 @@
 package io.legado.app.ui.config.backupConfig
 
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.legado.app.R
 import io.legado.app.domain.gateway.BackupSettingsGateway
 import io.legado.app.domain.model.settings.BackupSettings
+import io.legado.app.domain.model.settings.CLOUD_SETUP_MAX_PASSWORD_LENGTH
+import io.legado.app.domain.model.settings.CLOUD_SETUP_MIN_PASSWORD_LENGTH
+import io.legado.app.domain.model.settings.CloudSetupImportResult
 import io.legado.app.domain.usecase.BackupRestoreUseCase
 import io.legado.app.domain.usecase.WebDavBackupUseCase
 import io.legado.app.domain.model.CloudBackup
@@ -41,6 +45,8 @@ class BackupConfigViewModel(
 
     private val _effects = MutableSharedFlow<BackupConfigEffect>(extraBufferCapacity = 16)
     val effects = _effects.asSharedFlow()
+    private var pendingCloudSetupImport: String? = null
+    private var pendingCloudSetupArchive: ByteArray? = null
 
     init {
         viewModelScope.launch {
@@ -99,7 +105,7 @@ class BackupConfigViewModel(
             )
 
             BackupConfigIntent.SaveBackupDbIgnoreItems -> saveBackupDbIgnoreItems()
-            BackupConfigIntent.DismissDialog -> _uiState.update { it.copy(activeDialog = null) }
+            BackupConfigIntent.DismissDialog -> dismissDialog()
             BackupConfigIntent.SelectBackupDirectory -> launchDirectoryPicker(runBackup = false)
             BackupConfigIntent.SelectBackupAndRunDirectory -> launchDirectoryPicker(runBackup = true)
             is BackupConfigIntent.BackupDirectorySelected -> saveBackupPath(intent.path, intent.runBackup)
@@ -112,6 +118,92 @@ class BackupConfigViewModel(
             BackupConfigIntent.ConfirmLocalRestoreFallback -> requestLocalRestore()
             BackupConfigIntent.RequestImportOldData ->
                 _effects.tryEmit(BackupConfigEffect.LaunchImportOldDataPicker)
+            BackupConfigIntent.RequestCloudSetupExport -> _uiState.update {
+                it.copy(activeDialog = BackupConfigDialog.CloudSetupPassword(exporting = true))
+            }
+            BackupConfigIntent.RequestCloudSetupImport ->
+                _effects.tryEmit(BackupConfigEffect.LaunchCloudSetupImportPicker)
+            is BackupConfigIntent.CloudSetupImportSelected -> {
+                pendingCloudSetupImport = intent.uri
+                _uiState.update {
+                    it.copy(activeDialog = BackupConfigDialog.CloudSetupPassword(exporting = false))
+                }
+            }
+            is BackupConfigIntent.SubmitCloudSetupPassword -> submitCloudSetupPassword(intent.password)
+            BackupConfigIntent.CloudSetupExportPickerLaunched ->
+                _uiState.update { it.copy(chooseCloudSetupDestination = false) }
+            is BackupConfigIntent.CloudSetupExportSelected -> saveCloudSetupArchive(intent.uri)
+        }
+    }
+
+    private fun dismissDialog() {
+        if ((_uiState.value.activeDialog as? BackupConfigDialog.Loading)?.dismissible == false) return
+        pendingCloudSetupImport = null
+        _uiState.update { it.copy(activeDialog = null) }
+    }
+
+    private fun submitCloudSetupPassword(password: String) {
+        val dialog = _uiState.value.activeDialog as? BackupConfigDialog.CloudSetupPassword ?: return
+        if (password.length !in CLOUD_SETUP_MIN_PASSWORD_LENGTH..CLOUD_SETUP_MAX_PASSWORD_LENGTH ||
+            password.isBlank()
+        ) return
+        if (dialog.exporting) {
+            runCloudSetupOperation(R.string.cloud_setup_export, R.string.cloud_setup_export_failed) {
+                pendingCloudSetupArchive = backupRestoreUseCase.createCloudSetupArchive(password)
+                _uiState.update { it.copy(activeDialog = null, chooseCloudSetupDestination = true) }
+            }
+        } else {
+            val uri = pendingCloudSetupImport ?: return
+            runCloudSetupOperation(R.string.cloud_setup_import, R.string.cloud_setup_read_failed) {
+                val result = backupRestoreUseCase.importCloudSetup(uri, password)
+                val next = when (result) {
+                    CloudSetupImportResult.Imported -> {
+                        pendingCloudSetupImport = null
+                        BackupConfigDialog.CloudSetupApplied
+                    }
+                    CloudSetupImportResult.InvalidFile -> BackupConfigDialog.CloudSetupPassword(
+                        exporting = false, errorRes = R.string.cloud_setup_invalid_file,
+                    )
+                    CloudSetupImportResult.PasswordOrDamage -> BackupConfigDialog.CloudSetupPassword(
+                        exporting = false, errorRes = R.string.cloud_setup_invalid_password,
+                    )
+                }
+                _uiState.update { it.copy(activeDialog = next) }
+            }
+        }
+    }
+
+    private fun saveCloudSetupArchive(uri: String?) {
+        val archive = pendingCloudSetupArchive
+        pendingCloudSetupArchive = null
+        if (uri == null) return
+        if (archive == null) {
+            _effects.tryEmit(BackupConfigEffect.ShowMessage(R.string.cloud_setup_export_failed))
+            return
+        }
+        runCloudSetupOperation(R.string.cloud_setup_export, R.string.cloud_setup_export_failed) {
+            backupRestoreUseCase.saveCloudSetupArchive(uri, archive)
+            _uiState.update { it.copy(activeDialog = null) }
+            _effects.tryEmit(BackupConfigEffect.ShowMessage(R.string.cloud_setup_exported))
+        }
+    }
+
+    private fun runCloudSetupOperation(
+        @StringRes title: Int,
+        @StringRes errorMessage: Int,
+        operation: suspend () -> Unit,
+    ) {
+        _uiState.update { it.copy(activeDialog = BackupConfigDialog.Loading(title, dismissible = false)) }
+        viewModelScope.launch {
+            try {
+                operation()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                pendingCloudSetupImport = null
+                _uiState.update { it.copy(activeDialog = null) }
+                _effects.tryEmit(BackupConfigEffect.ShowMessage(errorMessage))
+            }
         }
     }
 

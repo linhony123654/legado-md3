@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.google.gson.JsonObject
 import io.legado.app.domain.gateway.AiChatGateway
 import io.legado.app.domain.gateway.AiProfileGateway
+import io.legado.app.domain.gateway.AiToolGateway
 import io.legado.app.domain.model.AiMessagePart
 import io.legado.app.domain.model.AiMessagePartJson
 import io.legado.app.domain.model.AiMessageRole
@@ -37,7 +38,8 @@ import kotlinx.coroutines.launch
 class AiChatViewModel(
     private val aiChatGateway: AiChatGateway,
     private val aiProfileGateway: AiProfileGateway,
-    private val generationUseCase: AiChatGenerationUseCase
+    private val generationUseCase: AiChatGenerationUseCase,
+    private val aiToolGateway: AiToolGateway,
 ) : ViewModel() {
 
     private val currentConversationId = MutableStateFlow<String?>(null)
@@ -55,6 +57,7 @@ class AiChatViewModel(
     init {
         observeConversations()
         observeCurrentMessages()
+        observeTools()
     }
 
     fun onIntent(intent: AiChatIntent) {
@@ -65,12 +68,39 @@ class AiChatViewModel(
             AiChatIntent.StopGenerating -> stopGenerating()
             AiChatIntent.ConfirmPendingTool -> confirmPendingTool()
             AiChatIntent.RejectPendingTool -> rejectPendingTool()
+            is AiChatIntent.SetToolEnabled -> setToolEnabled(intent.name, intent.enabled)
             is AiChatIntent.UpdateReasoningLevel -> updateReasoningLevel(intent.level)
             is AiChatIntent.RegenerateMessage -> regenerateMessage(intent.messageId)
             is AiChatIntent.SwitchBranch -> switchBranch(intent.messageId)
             is AiChatIntent.DeleteConversation -> deleteConversation(intent.id)
             is AiChatIntent.RenameConversation -> renameConversation(intent.id, intent.title)
             is AiChatIntent.SetReadingContext -> _uiState.update { it.copy(readingContext = intent.context) }
+        }
+    }
+
+    private fun observeTools() {
+        viewModelScope.launch {
+            aiToolGateway.settings.collect { settings ->
+                val tools = aiToolGateway.toolCatalog().map { tool ->
+                    AiChatToolUi(
+                        name = tool.name,
+                        enabled = tool.name !in settings.disabledTools,
+                        requiresConfirmation = aiToolGateway.requiresConfirmation(tool.name),
+                    )
+                }.toImmutableList()
+                _uiState.update { it.copy(tools = tools) }
+            }
+        }
+    }
+
+    private fun setToolEnabled(name: String, enabled: Boolean) {
+        viewModelScope.launch {
+            aiToolGateway.updateSettings { current ->
+                current.copy(
+                    disabledTools = if (enabled) current.disabledTools - name
+                    else current.disabledTools + name,
+                )
+            }
         }
     }
 
@@ -573,7 +603,7 @@ class AiChatViewModel(
         while (true) {
             val toolCalls = toolTrace.pendingToolCalls()
             if (toolCalls.isEmpty()) return false
-            if (toolCalls.any { generationUseCase.requiresConfirmation(it.name) }) {
+            if (toolCalls.any { generationUseCase.requiresConfirmation(currentRequest, it.name) }) {
                 pendingToolRun = PendingToolRun(
                     conversationId = conversationId,
                     request = currentRequest,

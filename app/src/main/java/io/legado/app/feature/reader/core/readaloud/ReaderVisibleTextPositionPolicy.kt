@@ -2,6 +2,7 @@ package io.legado.app.feature.reader.core.readaloud
 
 import io.legado.app.feature.reader.core.gesture.ReaderPageViewportLayout
 import io.legado.app.feature.reader.core.model.ReaderElement
+import io.legado.app.feature.reader.core.model.ReaderPage
 import io.legado.app.feature.reader.core.model.ReaderPageWindow
 
 /** A body-text anchor in the chapter coordinate space used by the read-aloud service. */
@@ -18,6 +19,16 @@ data class ReaderVisibleTextPosition(
  * read-aloud behavior.
  */
 object ReaderVisibleTextPositionPolicy {
+    fun scrollOffsetForBodyPosition(page: ReaderPage, position: Int): Float? {
+        if (page.isPlaceholder) return null
+        val body = page.elements.filterIsInstance<ReaderElement.Text>().filterNot { it.emphasized }
+        val target = body.minByOrNull { kotlin.math.abs(it.chapterPosition - position) } ?: return null
+        val precedingLineBottom = body.asSequence().filter { it.baselinePx < target.baselinePx }
+            .maxOfOrNull { it.bounds.bottom } ?: target.bounds.top
+        val top = maxOf(target.bounds.top, precedingLineBottom).coerceAtMost(target.bounds.bottom - 1f)
+        return (page.contentTopPx - top).coerceAtMost(0f)
+    }
+
     fun firstVisibleBodyText(
         window: ReaderPageWindow,
         scrollOffsetPx: Float,

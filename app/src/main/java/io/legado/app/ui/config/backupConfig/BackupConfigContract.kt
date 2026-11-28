@@ -13,6 +13,7 @@ data class BackupConfigUiState(
     val settings: BackupSettings = BackupSettings(),
     val activeSheet: BackupConfigSheet? = null,
     val activeDialog: BackupConfigDialog? = null,
+    val chooseCloudSetupDestination: Boolean = false,
     val cloudBackups: ImmutableList<CloudBackup> = persistentListOf(),
     val ignoreItems: ImmutableList<BackupIgnoreItem> = persistentListOf(),
     val backupIgnoreItems: ImmutableList<BackupIgnoreItem> = persistentListOf(),
@@ -45,7 +46,12 @@ sealed interface BackupConfigDialog {
     ) : BackupConfigDialog
 
     data class ConfirmLocalRestoreFallback(val error: String?) : BackupConfigDialog
-    data class Loading(@StringRes val titleRes: Int) : BackupConfigDialog
+    data class Loading(@StringRes val titleRes: Int, val dismissible: Boolean = true) : BackupConfigDialog
+    data class CloudSetupPassword(
+        val exporting: Boolean,
+        @StringRes val errorRes: Int? = null,
+    ) : BackupConfigDialog
+    data object CloudSetupApplied : BackupConfigDialog
 }
 
 sealed interface BackupConfigIntent {
@@ -89,6 +95,12 @@ sealed interface BackupConfigIntent {
     data class RestoreNetwork(val backup: CloudBackup) : BackupConfigIntent
     data object ConfirmLocalRestoreFallback : BackupConfigIntent
     data object RequestImportOldData : BackupConfigIntent
+    data object RequestCloudSetupExport : BackupConfigIntent
+    data object RequestCloudSetupImport : BackupConfigIntent
+    data class CloudSetupImportSelected(val uri: String) : BackupConfigIntent
+    class SubmitCloudSetupPassword(val password: String) : BackupConfigIntent
+    data object CloudSetupExportPickerLaunched : BackupConfigIntent
+    data class CloudSetupExportSelected(val uri: String?) : BackupConfigIntent
 }
 
 sealed interface BackupConfigEffect {
@@ -96,6 +108,7 @@ sealed interface BackupConfigEffect {
     data object LaunchBackupAndRunDirectoryPicker : BackupConfigEffect
     data object LaunchRestoreFilePicker : BackupConfigEffect
     data object LaunchImportOldDataPicker : BackupConfigEffect
+    data object LaunchCloudSetupImportPicker : BackupConfigEffect
     data class RequestStoragePermission(val path: String, val mode: String) : BackupConfigEffect
     data class ShowMessage(@StringRes val messageRes: Int, val argument: String? = null) : BackupConfigEffect
 }

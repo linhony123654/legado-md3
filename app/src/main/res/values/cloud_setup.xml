@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_setup_group">Device migration</string>
+    <string name="cloud_setup_import">Import setup package</string>
+    <string name="cloud_setup_import_summary">Load cloud storage and sync settings from another device.</string>
+    <string name="cloud_setup_export">Export setup package</string>
+    <string name="cloud_setup_export_summary">Save cloud storage and sync settings to an encrypted file.</string>
+    <string name="cloud_setup_password">Package password</string>
+    <string name="cloud_setup_confirm_password">Confirm package password</string>
+    <string name="cloud_setup_export_password_summary">This package contains cloud credentials. Set a password of %1$d to %2$d characters to open it on another device.</string>
+    <string name="cloud_setup_import_password_summary">Enter the package password to import cloud connections and sync settings. A container with the same ID will be updated.</string>
+    <string name="cloud_setup_password_mismatch">The passwords do not match.</string>
+    <string name="cloud_setup_choose_destination">Choose where to save</string>
+    <string name="cloud_setup_invalid_file">Choose a setup package exported from the other device.</string>
+    <string name="cloud_setup_invalid_password">The password is incorrect or the package is damaged.</string>
+    <string name="cloud_setup_read_failed">Could not import the setup package.</string>
+    <string name="cloud_setup_export_failed">Could not export the setup package.</string>
+    <string name="cloud_setup_exported">Setup package saved.</string>
+    <string name="cloud_setup_applied">Cloud settings imported</string>
+    <string name="cloud_setup_applied_summary">You can now choose a cloud backup to restore your bookshelf, notes and reading settings.</string>
+    <string name="cloud_setup_open_backups">View cloud backups</string>
+</resources>

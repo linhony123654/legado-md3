@@ -60,7 +60,6 @@ fun BgTextConfigSheet(
     show: Boolean,
     onDismissRequest: () -> Unit,
     onIntent: (ReadBookIntent) -> Unit,
-    onSelectImage: () -> Unit,
     onSelectImageForMode: (isNight: Boolean) -> Unit,
     onImportConfig: () -> Unit,
     onExportConfig: () -> Unit,
@@ -185,7 +184,6 @@ fun BgTextConfigSheet(
                 },
             )
 
-            // TODO: Add background image grid from assets
         }
     }
 

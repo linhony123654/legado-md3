@@ -1,5 +1,7 @@
 package io.legado.app.data.entities
 
+import io.legado.app.domain.model.ReadingProgress
+
 data class BookProgress(
     val name: String,
     val author: String,
@@ -18,4 +20,11 @@ data class BookProgress(
         durChapterTitle = book.durChapterTitle
     )
 
+    fun toReadingProgress() = ReadingProgress(
+        name, author, durChapterIndex, durChapterPos, durChapterTime, durChapterTitle,
+    )
 }
+
+internal fun ReadingProgress.toBookProgress() = BookProgress(
+    name, author, durChapterIndex, durChapterPos, durChapterTime, durChapterTitle,
+)

@@ -1,0 +1,16 @@
+{
+  "progress": {
+    "endpoint": "https://s3.example.com",
+    "region": "us-east-1",
+    "bucket": "reading",
+    "prefix": "legado",
+    "pathStyle": true
+  },
+  "cache": {
+    "endpoint": "https://s3.example.com",
+    "region": "us-east-1",
+    "bucket": "reading",
+    "prefix": "legado",
+    "pathStyle": true
+  }
+}

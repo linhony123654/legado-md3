@@ -12,4 +12,13 @@ class BackupRestoreUseCase(
     suspend fun restoreLocal(uri: String) {
         gateway.restoreLocal(uri)
     }
+
+    suspend fun createCloudSetupArchive(password: String): ByteArray =
+        gateway.createCloudSetupArchive(password)
+
+    suspend fun saveCloudSetupArchive(uri: String, archive: ByteArray) =
+        gateway.saveCloudSetupArchive(uri, archive)
+
+    suspend fun importCloudSetup(uri: String, password: String) =
+        gateway.importCloudSetup(uri, password)
 }

@@ -33,6 +33,7 @@ val versionProps = Properties().apply {
 val versionMajor = versionProps["VERSION_MAJOR"]?.toString()?.toInt() ?: 0
 val versionMinor = versionProps["VERSION_MINOR"]?.toString()?.toInt() ?: 0
 val versionPatch = versionProps["VERSION_PATCH"]?.toString()?.toInt() ?: 0
+val projectVersionCode = versionProps.getProperty("VERSION_CODE", "32640").toInt()
 val appName = "legado"
 val projectVersionName = "$versionMajor.$versionMinor.$versionPatch"
 val enableAbiSplits = providers.gradleProperty("enableAbiSplits")
@@ -65,7 +66,8 @@ android {
         applicationId = "io.legato.kazusa"
         minSdk = 26
         targetSdk = 37
-        versionCode = System.getenv("COMMIT_NUMBER")?.toInt()?.let { 10000 + it } ?: 32640
+        val ciVersionCode = System.getenv("COMMIT_NUMBER")?.toInt()?.let { 10000 + it }
+        versionCode = maxOf(projectVersionCode, ciVersionCode ?: projectVersionCode)
         versionName = System.getenv("APP_VERSION_NAME") ?: projectVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -220,6 +222,7 @@ dependencies {
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     androidTestImplementation(libs.bundles.androidTest)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     implementation(libs.kotlin.stdlib)
     implementation(libs.kotlinx.collections.immutable)
     implementation(libs.kotlinx.serialization.json)
@@ -272,7 +275,6 @@ dependencies {
     implementation(libs.ktor.server.cio)
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.serialization.gson)
-    implementation(libs.ktor.server.cors)
     implementation(libs.ktor.server.websockets)
     implementation(libs.zxing.lite)
     implementation(libs.colorpicker)

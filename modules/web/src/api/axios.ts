@@ -1,13 +1,12 @@
 import axios from 'axios'
 
-/** @type {string} localStorage保存自定义阅读http服务接口的键值 */
-export const baseURL_localStorage_key = 'remoteUrl'
 const SECOND = 1000
 
 const ajax = axios.create({
   baseURL:
-    import.meta.env.VITE_API ||
-    localStorage.getItem(baseURL_localStorage_key) ||
+    import.meta.env.MODE === 'standalone' ? '/api/v1/' :
+    import.meta.env.DEV && import.meta.env.VITE_API ? new URL('/__device__/', location.origin).href :
+    /\/vue\/(?:index\.html)?$/.test(location.pathname) ? new URL('../', location.href).href :
     location.origin,
   timeout: 120 * SECOND,
 })

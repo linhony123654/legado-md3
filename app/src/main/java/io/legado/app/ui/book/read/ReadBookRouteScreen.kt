@@ -1,5 +1,10 @@
 package io.legado.app.ui.book.read
 
+import io.legado.app.domain.model.ReadingExperiment
+import io.legado.app.domain.model.ReadingExperimentRequest
+import io.legado.app.model.reader.supportsReadingExperiments
+import io.legado.app.domain.model.ReadingAssetTarget
+
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
@@ -181,11 +186,17 @@ fun ReadBookRouteScreen(
     onNavigateBack: () -> Boolean = { true },
     /** 打开气泡管理页：由导航宿主 push，返回时回到阅读界面。 */
     onOpenBubbleManage: () -> Unit = {},
+    onOpenReadingAssetPicker: (ReadingAssetTarget) -> Unit = {},
+    onOpenReadingExperiment: (ReadingExperimentRequest) -> Unit = {},
+    onOpenBookHome: (String) -> Unit = {},
 ) {
     // 归因定界：与末尾 compose.screen.end 成对。若首帧 `Compose:recompose` 里出现
     // begin 之前的空档，说明那部分耗时在本屏之外（导航宿主 / 共享转场层）。
     ReaderPerfTrace.marker("compose.screen.begin")
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val labSettings by viewModel.labSettings.collectAsStateWithLifecycle()
+    val stageScrollAnchor by controller.stageScrollAnchor.collectAsStateWithLifecycle()
+    val supportsExperiments = state.book?.supportsReadingExperiments == true
     val readPreferences by viewModel.readPreferences.collectAsStateWithLifecycle()
     val markingState by viewModel.markingState.collectAsStateWithLifecycle()
     val readerRenderState by readerSessionViewModel.uiState.collectAsStateWithLifecycle()
@@ -265,9 +276,12 @@ fun ReadBookRouteScreen(
         }
     }
 
+    val openExperiment by rememberUpdatedState(onOpenReadingExperiment)
     DisposableEffect(controller) {
+        controller.onOpenReadingExperiment = { openExperiment(it) }
         controller.onComposeRendererAttached()
         onDispose {
+            controller.onOpenReadingExperiment = {}
             controller.onComposeRendererDetached()
             controller.clearAppThemeOverride()
         }
@@ -298,21 +312,6 @@ fun ReadBookRouteScreen(
         uri?.let {
             it.takePersistablePermissionSafely(context)
             viewModel.onIntent(ReadBookIntent.BooksDirSelected(it))
-        }
-    }
-
-    val readStyleImagePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri?.let { viewModel.onIntent(ReadBookIntent.ReadStyleImageSelected(it)) }
-    }
-
-    var pendingReadStyleImageIsNight by remember { mutableStateOf(false) }
-    val readStyleImagePickerForMode = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri ->
-        uri?.let {
-            viewModel.onIntent(ReadBookIntent.ReadStyleImageSelectedForMode(it, pendingReadStyleImageIsNight))
         }
     }
 
@@ -359,6 +358,7 @@ fun ReadBookRouteScreen(
     }
 
     val currentOpenBookInfo by rememberUpdatedState(onOpenBookInfo)
+    val currentOpenBookHome by rememberUpdatedState(onOpenBookHome)
     val currentOpenSourceEdit by rememberUpdatedState(onOpenSourceEdit)
 
     AutoSuggestDayNightObserver(
@@ -390,6 +390,7 @@ fun ReadBookRouteScreen(
                             is ReadBookEffect.OpenBookInfo -> {
                                 currentOpenBookInfo(effect.name, effect.author, effect.bookUrl)
                             }
+                            is ReadBookEffect.OpenBookHome -> currentOpenBookHome(effect.bookUrl)
                             is ReadBookEffect.ShowLogin -> {
                                 context.startActivity(
                                     MainActivity.createSourceLoginIntent(
@@ -465,13 +466,6 @@ fun ReadBookRouteScreen(
                             }
                             is ReadBookEffect.OpenBooksDirPicker -> {
                                 booksDirPicker.launch(null)
-                            }
-                            is ReadBookEffect.OpenReadStyleImagePicker -> {
-                                readStyleImagePicker.launch("image/*")
-                            }
-                            is ReadBookEffect.OpenReadStyleImagePickerForMode -> {
-                                pendingReadStyleImageIsNight = effect.isNight
-                                readStyleImagePickerForMode.launch("image/*")
                             }
                             is ReadBookEffect.OpenReadStyleImport,
                             is ReadBookEffect.OpenReadStyleImportAsNew,
@@ -704,7 +698,6 @@ fun ReadBookRouteScreen(
             // 水波纹是 EPD 驱动级效果：应用侧动画会让驱动在动画期间反复刷新，
             // 启用时一律压成无动画，只留一次整页换屏交给驱动做波纹过渡。
             val waterRippleSpeed = if (SmartOsPageTurnEffect.isSupported) {
-                val labSettings by viewModel.labSettings.collectAsStateWithLifecycle()
                 labSettings.eInkWaterRippleSpeed.takeIf {
                     labSettings.eInkWaterRipple && baseTransitionMode != ReaderTransitionMode.SCROLL
                 }
@@ -818,6 +811,8 @@ fun ReadBookRouteScreen(
                 externalSelectionExtensions = controller.composeSelectionExtensions,
                     externalSelections = controller.composeSelections,
                     onVisibleBodyTextPositionProvider = controller::setComposeVisibleBodyTextPositionProvider,
+                    stageScrollAnchor = stageScrollAnchor,
+                    onStageScrollApplied = controller::acknowledgeStageScroll,
                 )
                 ReaderPerfTrace.marker("compose.canvas.end")
             }
@@ -913,6 +908,10 @@ fun ReadBookRouteScreen(
                         preferences = readPreferences,
                         sheetsVisible = isTopRoute,
                         onOpenBubbleManage = onOpenBubbleManage,
+                        onOpenReadingAssetPicker = onOpenReadingAssetPicker,
+                    onOpenNovelStage = if (supportsExperiments && labSettings.allows(ReadingExperiment.Stage)) {
+                        { controller.launchReadingExperiment(ReadingExperiment.Stage) }
+                    } else null,
                         additionalSheetContent = { sheet, visible, dismissSheet ->
                             when (sheet) {
                                 is ReadBookSheet.BookNavigation -> {
@@ -967,6 +966,14 @@ fun ReadBookRouteScreen(
                                                 onOpenBookInfo(book.name, book.author, book.bookUrl)
                                             }
                                         },
+                                        onOpenReadingRecap = if (supportsExperiments &&
+                                            labSettings.allows(ReadingExperiment.Recap)
+                                        ) {
+                                            {
+                                                dismissSheet()
+                                                controller.launchReadingExperiment(ReadingExperiment.Recap)
+                                            }
+                                        } else null,
                                         onOpenFullToc = { page ->
                                             dismissSheet()
                                             state.book?.bookUrl?.let { onOpenToc(it, page) }

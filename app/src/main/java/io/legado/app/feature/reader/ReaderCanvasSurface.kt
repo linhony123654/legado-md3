@@ -263,6 +263,8 @@ fun ReaderCanvasSurface(
     /** 宿主要求建立选区（全文搜索命中）：旧 View 的命中就是一次真选区，带手柄与菜单。 */
     externalSelections: Flow<ReaderSelection>,
     onVisibleBodyTextPositionProvider: ((() -> ReaderVisibleTextPosition?)?) -> Unit,
+    stageScrollAnchor: ReaderVisibleTextPosition? = null,
+    onStageScrollApplied: (ReaderVisibleTextPosition) -> Unit = {},
 ) {
     // 所有翻页同步换窗：宿主回调直接返回新窗口，先写入 pending 供绘制与
     // 手势立即使用；宿主 StateFlow 回声（同一实例）或外部窗口变化会将其清除。
@@ -918,6 +920,20 @@ fun ReaderCanvasSurface(
             displayOffset = 0f
             applyTransition(ReaderPageTransition())
         }
+    }
+    LaunchedEffect(stageScrollAnchor, current.id, current.layoutRevision, transitionMode) {
+        val anchor = stageScrollAnchor ?: return@LaunchedEffect
+        if (transitionMode != ReaderTransitionMode.SCROLL) {
+            onStageScrollApplied(anchor)
+            return@LaunchedEffect
+        }
+        if (current.isPlaceholder || current.id.chapterIndex != anchor.chapterIndex ||
+            !ReaderPageNavigator.containsChapterPosition(current, anchor.chapterPosition)
+        ) return@LaunchedEffect
+        ReaderVisibleTextPositionPolicy.scrollOffsetForBodyPosition(current, anchor.chapterPosition)?.let {
+            scrollOffset = it
+        }
+        onStageScrollApplied(anchor)
     }
     LaunchedEffect(current.layoutRevision) {
         val previousRevision = selectionLayoutRevision

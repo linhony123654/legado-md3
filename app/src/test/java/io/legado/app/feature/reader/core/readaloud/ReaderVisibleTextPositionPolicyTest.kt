@@ -62,6 +62,21 @@ class ReaderVisibleTextPositionPolicyTest {
     }
 
     @Test
+    fun scrollReturnClipsThePreviousLineEvenWhenGlyphBoundsOverlap() {
+        val current = page(
+            chapter = 2,
+            index = 3,
+            elements = listOf(text("甲", 2, 20f), text("乙", 3, 35f)),
+        )
+        val offset = ReaderVisibleTextPositionPolicy.scrollOffsetForBodyPosition(current, 3)
+        assertEquals(-40f, offset ?: 0f, 0f)
+        assertEquals(
+            ReaderVisibleTextPosition(chapterIndex = 2, chapterPosition = 3),
+            ReaderVisibleTextPositionPolicy.firstVisibleBodyText(ReaderPageWindow(current = current), offset ?: 0f),
+        )
+    }
+
+    @Test
     fun pageModeAnchorsAtTheFirstBodyLineOfTheCurrentPage() {
         val previous = page(1, 5, listOf(text("上一页", 40, 10f)))
         val current = page(

@@ -56,10 +56,18 @@ data class BookCacheManageUiState(
     val groups: List<BookGroup> = emptyList(),
     val expandedBookUrls: Set<String> = emptySet(),
     val chaptersByBookUrl: Map<String, List<BookCacheChapterItem>> = emptyMap(),
-    val downloadSummary: String = "",
-    val hasPausedDownloads: Boolean = false,
+    val downloadSummary: BookCacheDownloadSummary? = null,
     val version: Long = 0,
     val cloud: CloudCacheUiState = CloudCacheUiState(),
+)
+
+@Stable
+data class BookCacheDownloadSummary(
+    val downloading: Int,
+    val waiting: Int,
+    val paused: Int,
+    val failed: Int,
+    val cached: Int,
 )
 
 @Stable
@@ -97,7 +105,6 @@ data class BookCacheBookItem(
     val hasActiveDownload: Boolean get() = waitingCount > 0 || downloadingCount > 0
     val isPaused: Boolean get() = pausedCount > 0
     val hasDownloadTask: Boolean get() = hasActiveDownload || isPaused
-    val isDownloading: Boolean get() = hasActiveDownload
 }
 
 @Stable
@@ -324,7 +331,6 @@ class BookCacheManageViewModel(
                         state.expandedBookUrls.filter { it in state.cloud.books },
                     chaptersByBookUrl = result.chaptersByBookUrl,
                     downloadSummary = buildDownloadSummary(result.items),
-                    hasPausedDownloads = CacheBook.hasPausedDownloads,
                     version = state.version + 1,
                 )
             }
@@ -352,7 +358,6 @@ class BookCacheManageViewModel(
             _uiState.update {
                 it.copy(
                     downloadSummary = buildDownloadSummary(it.shelfBooks + it.notShelfBooks),
-                    hasPausedDownloads = CacheBook.hasPausedDownloads,
                     version = it.version + 1,
                 )
             }
@@ -431,7 +436,6 @@ class BookCacheManageViewModel(
                     state.chaptersByBookUrl
                 },
                 downloadSummary = buildDownloadSummary(sortedBooks),
-                hasPausedDownloads = CacheBook.hasPausedDownloads,
                 version = state.version + 1,
             )
         }
@@ -489,7 +493,6 @@ class BookCacheManageViewModel(
                 expandedBookUrls = expandedBookUrls,
                 chaptersByBookUrl = chaptersByBookUrl,
                 downloadSummary = buildDownloadSummary(sortedBooks),
-                hasPausedDownloads = CacheBook.hasPausedDownloads,
                 version = state.version + 1,
             )
         }
@@ -920,7 +923,6 @@ class BookCacheManageViewModel(
                 notShelfBooks = finalBooks.filter { item -> item.isNotShelf },
                 chaptersByBookUrl = chaptersByBookUrl,
                 downloadSummary = buildDownloadSummary(finalBooks),
-                hasPausedDownloads = CacheBook.hasPausedDownloads,
                 version = state.version + 1,
             )
         }
@@ -1019,14 +1021,15 @@ class BookCacheManageViewModel(
         return sortBookCacheItems(items, CacheBook.explicitDownloadOrder())
     }
 
-    private fun buildDownloadSummary(items: List<BookCacheBookItem>): String {
-        if (items.isEmpty()) return ""
-        val downloadingCount = items.sumOf { it.downloadingCount }
-        val waitingCount = items.sumOf { it.waitingCount }
-        val pausedCount = items.sumOf { it.pausedCount }
-        val errorCount = items.sumOf { it.errorCount }
-        val cachedCount = items.sumOf { it.cachedCount }
-        return "下载中:$downloadingCount | 等待:$waitingCount | 暂停:$pausedCount | 失败:$errorCount | 已缓存:$cachedCount"
+    private fun buildDownloadSummary(items: List<BookCacheBookItem>): BookCacheDownloadSummary? {
+        if (items.isEmpty()) return null
+        return BookCacheDownloadSummary(
+            downloading = items.sumOf { it.downloadingCount },
+            waiting = items.sumOf { it.waitingCount },
+            paused = items.sumOf { it.pausedCount },
+            failed = items.sumOf { it.errorCount },
+            cached = items.sumOf { it.cachedCount },
+        )
     }
 
     private data class LoadedCacheState(

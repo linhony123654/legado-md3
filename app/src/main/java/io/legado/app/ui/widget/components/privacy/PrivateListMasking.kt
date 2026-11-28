@@ -2,16 +2,16 @@ package io.legado.app.ui.widget.components.privacy
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.domain.gateway.PrivateAccessGateway
 import io.legado.app.domain.gateway.PrivateContentGateway
+import io.legado.app.domain.model.LockedReadingRecords
 import io.legado.app.domain.model.PrivateAccessState
-import io.legado.app.domain.model.PrivateBookFacts
-import io.legado.app.domain.model.settings.PrivateAccessSettings
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 
 /**
@@ -26,29 +26,37 @@ import org.koin.compose.koinInject
  */
 @Composable
 fun rememberPrivateLockedBookUrls(bookUrls: List<String>): Set<String> {
-    val privateContentGateway: PrivateContentGateway = koinInject()
-    val privateAccessGateway: PrivateAccessGateway = koinInject()
-    val access by privateAccessGateway.state.collectAsStateWithLifecycle(PrivateAccessState())
-    val settings by privateAccessGateway.settings.collectAsStateWithLifecycle(PrivateAccessSettings())
-
-    val facts by produceState<Map<String, PrivateBookFacts>>(
-        initialValue = emptyMap(),
-        key1 = bookUrls,
-    ) {
-        // 一次查回整批：列表页按条查会变成 N 次 IO
-        value = withContext(Dispatchers.IO) {
-            bookUrls.distinct().associateWith { privateContentGateway.factsOf(it) }
-        }
+    val urls = remember(bookUrls) { bookUrls.toSet() }
+    if (urls.isEmpty()) return emptySet()
+    return rememberPrivateVisibility(urls, emptySet()) { access ->
+        val content: PrivateContentGateway = koinInject()
+        val groups by remember(content, urls) { content.flowPrivateGroupMasks(urls) }
+            .collectAsStateWithLifecycle(initialValue = null)
+        groups?.filterNot { (url, group) -> access.isTargetGranted(url, group) }?.keys ?: urls
     }
+}
 
-    return remember(bookUrls, facts, access, settings) {
-        if (!settings.verifyOnOpenBook) {
-            emptySet()
-        } else {
-            bookUrls.filterTo(mutableSetOf()) { url ->
-                val itemFacts = facts[url] ?: return@filterTo false
-                itemFacts.isPrivate && !access.isTargetGranted(url, itemFacts.groupMask)
-            }
+/** Keep old authorizations out of the first composition after a target change or foreground return. */
+@Composable
+private fun <T> rememberPrivateVisibility(
+    pending: T,
+    granted: T,
+    resolve: @Composable (PrivateAccessState) -> T,
+): T {
+    val gateway: PrivateAccessGateway = koinInject()
+    var generation by remember { mutableIntStateOf(0) }
+    LifecycleStartEffect(gateway) { onStopOrDispose { generation++ } }
+    return key(gateway, generation) {
+        val access by gateway.state.collectAsStateWithLifecycle(initialValue = null)
+        val settings by gateway.settings.collectAsStateWithLifecycle(initialValue = null)
+        val current = access
+        val config = settings
+        when {
+            current == null || config == null -> pending
+            !config.verifyOnOpenBook || current.isUnlocked -> granted
+            !config.enabled && !current.isEnabled -> granted
+            !config.enabled || !current.isEnabled -> pending
+            else -> key(pending) { resolve(current) }
         }
     }
 }
@@ -66,30 +74,33 @@ data class PrivateRecordKey(val name: String, val author: String)
  * 阅读记录、书签这类表里没有 bookUrl，只能反查 books；反查不到按"与私密无关"处理。
  */
 @Composable
-fun rememberPrivateLockedRecords(records: List<PrivateRecordKey>): Set<PrivateRecordKey> {
-    val privateContentGateway: PrivateContentGateway = koinInject()
-    val privateAccessGateway: PrivateAccessGateway = koinInject()
-    val access by privateAccessGateway.state.collectAsStateWithLifecycle(PrivateAccessState())
-    val settings by privateAccessGateway.settings.collectAsStateWithLifecycle(PrivateAccessSettings())
+fun rememberPrivateLockedRecords(records: List<PrivateRecordKey>): Set<PrivateRecordKey> =
+    rememberPrivateRecordVisibility(records, hasUnlistedContributors = false).locked
 
-    val facts by produceState<Map<PrivateRecordKey, PrivateBookFacts>>(
-        initialValue = emptyMap(),
-        key1 = records,
-    ) {
-        value = withContext(Dispatchers.IO) {
-            records.distinct().mapNotNull { key ->
-                privateContentGateway.factsOfByName(key.name, key.author)?.let { key to it }
-            }.toMap()
-        }
-    }
+internal data class PrivateRecordVisibility(val locked: Set<PrivateRecordKey>, val showTotals: Boolean)
 
-    return remember(records, facts, access, settings) {
-        if (!settings.verifyOnOpenBook) {
-            emptySet()
-        } else {
-            records.filterTo(mutableSetOf()) { key ->
-                val itemFacts = facts[key] ?: return@filterTo false
-                itemFacts.isPrivate && !access.isTargetGranted(null, itemFacts.groupMask)
+@Composable
+internal fun rememberPrivateRecordVisibility(
+    records: List<PrivateRecordKey>,
+    hasUnlistedContributors: Boolean,
+): PrivateRecordVisibility {
+    val keys = remember(records) { records.toSet() }
+    val granted = PrivateRecordVisibility(emptySet(), showTotals = true)
+    if (keys.isEmpty() && !hasUnlistedContributors) return granted
+    val pending = PrivateRecordVisibility(keys, showTotals = false)
+    return rememberPrivateVisibility(pending, granted) { access ->
+        key(hasUnlistedContributors) {
+            val content: PrivateContentGateway = koinInject()
+            val names = remember(keys, hasUnlistedContributors) {
+                if (hasUnlistedContributors) null else keys.mapTo(mutableSetOf()) { it.name }
+            }
+            val sources by remember(content, names) { content.flowPrivateRecordSources(names) }
+                .collectAsStateWithLifecycle(initialValue = null)
+            val current = sources
+            if (current == null) pending else remember(keys, current, access) {
+                val inaccessible = LockedReadingRecords(current, access::isTargetGranted)
+                val locked = keys.filterTo(mutableSetOf()) { inaccessible.contains(it.name, it.author) }
+                PrivateRecordVisibility(locked, locked.isEmpty() && (!hasUnlistedContributors || inaccessible.isEmpty))
             }
         }
     }

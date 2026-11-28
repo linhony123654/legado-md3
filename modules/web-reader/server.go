@@ -1,0 +1,482 @@
+package main
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const apiPrefix = "/api/v1"
+
+type ReaderServer struct {
+	db       *Store
+	engine   *Engine
+	token    [32]byte
+	cache    *chapterCache
+	progress objectStore
+	toc      tocCache
+}
+
+func newReaderServer(db *Store, engine *Engine, token string) *ReaderServer {
+	return &ReaderServer{db: db, engine: engine, token: sha256.Sum256([]byte(token))}
+}
+
+const loginPage = `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阅读 · 登录</title><style>
+:root{color-scheme:light dark;font:16px system-ui;background:#eeefef;color:#182427}
+body{margin:0;min-height:100dvh;display:grid;place-items:center}
+form{width:min(320px,calc(100vw - 80px));border-radius:24px;padding:28px;background:white;box-shadow:0 10px 40px #26323712}
+h1{font:600 26px system-ui;margin:0 0 24px}label,input,button{display:block;width:100%;box-sizing:border-box}
+input,button{font:inherit;padding:12px 14px;border-radius:10px;margin-top:10px}
+input{border:1px solid #869696;background:transparent;color:inherit}
+button{border:0;background:#205e5c;color:white;cursor:pointer;margin-top:16px}
+[role=alert]{color:#a73131;margin-bottom:10px}
+@media(prefers-color-scheme:dark){:root{background:#151e20;color:#e5eceb}form{background:#1d292b}}
+</style><form method="post" action="/session"><h1>阅读</h1>
+<label for="token">服务令牌</label><input id="token" name="token" type="password" autocomplete="current-password" required maxlength="128">
+<button>打开书架</button></form></html>`
+
+func (s *ReaderServer) matchesToken(value string) bool {
+	hash := sha256.Sum256([]byte(value))
+	return hmac.Equal(hash[:], s.token[:])
+}
+
+func (s *ReaderServer) signSession(expiry string) string {
+	mac := hmac.New(sha256.New, s.token[:])
+	mac.Write([]byte("legado-web-reader:" + expiry))
+	return hex.EncodeToString(mac.Sum(nil))
+}
+
+func (s *ReaderServer) authorized(r *http.Request) bool {
+	if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		return s.matchesToken(bearer)
+	}
+	cookie, err := r.Cookie("legado_reader")
+	if err != nil {
+		return false
+	}
+	expiry, signature, ok := strings.Cut(cookie.Value, ".")
+	expiresAt, err := strconv.ParseInt(expiry, 10, 64)
+	return ok && err == nil && expiresAt > time.Now().Unix() &&
+		hmac.Equal([]byte(signature), []byte(s.signSession(expiry)))
+}
+
+func sameSiteRequest(r *http.Request) bool {
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true
+	}
+	parsed, err := url.Parse(origin)
+	return err == nil && (parsed.Scheme == "https" || parsed.Scheme == "http") && strings.EqualFold(parsed.Host, r.Host)
+}
+
+func (s *ReaderServer) session(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 2048)
+	if !sameSiteRequest(r) {
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return
+	}
+	if err := r.ParseForm(); err != nil || !s.matchesToken(strings.TrimSpace(r.PostForm.Get("token"))) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, strings.Replace(loginPage, "<label", "<div role=alert>令牌错误，请重试</div><label", 1))
+		return
+	}
+	const maxAge = 86400 * 7
+	expiry := strconv.FormatInt(time.Now().Unix()+maxAge, 10)
+	http.SetCookie(w, &http.Cookie{Name: "legado_reader", Value: expiry + "." + s.signSession(expiry),
+		Path: "/", MaxAge: maxAge, HttpOnly: true, SameSite: http.SameSiteStrictMode,
+		Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"})
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+func (s *ReaderServer) handler(assets fs.FS) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /session", s.session)
+	handle := func(pattern string, fn http.HandlerFunc) { mux.HandleFunc(pattern, fn) }
+	handle("GET "+apiPrefix+"/shelf", s.shelf)
+	handle("POST "+apiPrefix+"/shelf/sync", s.shelf)
+	handle("GET "+apiPrefix+"/getBookshelf", s.bookshelf)
+	handle("GET "+apiPrefix+"/book", s.book)
+	handle("GET "+apiPrefix+"/getChapterList", s.chapterList)
+	handle("GET "+apiPrefix+"/refreshToc", s.chapterList)
+	handle("GET "+apiPrefix+"/getBookContent", s.chapterContent)
+	handle("GET "+apiPrefix+"/progress", s.readProgress)
+	handle("POST "+apiPrefix+"/saveBookProgress", s.saveProgress)
+	handle("GET "+apiPrefix+"/searchBook", s.search)
+	handle("GET "+apiPrefix+"/getBookSources", s.sources)
+	handle("POST "+apiPrefix+"/saveBookSources", s.sources)
+	handle("GET "+apiPrefix+"/cover", s.cover)
+	if assets != nil {
+		mux.Handle("GET /", http.FileServerFS(assets))
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+		if strings.HasPrefix(r.URL.Path, apiPrefix+"/") {
+			if !sameSiteRequest(r) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "forbidden"})
+				return
+			}
+			if !s.authorized(r) {
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+				return
+			}
+		}
+		if r.URL.Path == "/" && !s.authorized(r) {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			io.WriteString(w, loginPage)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(value)
+}
+
+func respond(w http.ResponseWriter, data any, err error) {
+	message := ""
+	switch {
+	case err == nil:
+	case errors.Is(err, errInvalid):
+		message = "请求或书源格式有误"
+	case errors.Is(err, errMissing):
+		message = "未找到这本书或章节"
+	case errors.Is(err, errUnsupported):
+		message = "这个书源需要网页暂未支持的规则，可在安卓阅读或上传章节缓存"
+	case errors.Is(err, errCatalogue):
+		message = "电子书目录与云端记录不同"
+	case errors.Is(err, errDeferredLimit):
+		message = "这本书的待同步目录过多，请在已有目录的进度同步后重试"
+	default:
+		message = "无法读取数据，请检查书源或存储连接后重试"
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"isSuccess": err == nil, "data": data, "errorMsg": message})
+}
+
+func parseBody(w http.ResponseWriter, r *http.Request, target any, limit int64) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	if err := decoder.Decode(target); err != nil {
+		return errInvalid
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return errInvalid
+	}
+	return nil
+}
+
+func (s *ReaderServer) shelf(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Changes []ShelfRecord `json:"changes"`
+	}
+	if r.Method == http.MethodPost {
+		if parseBody(w, r, &body, 16<<20) != nil || len(body.Changes) > 4096 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_change"})
+			return
+		}
+	}
+	result, err := s.db.syncShelf(r.Context(), body.Changes)
+	if err != nil {
+		status := http.StatusInternalServerError
+		if errors.Is(err, errInvalid) {
+			status = http.StatusBadRequest
+		}
+		writeJSON(w, status, map[string]string{"error": "shelf_sync_failed"})
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
+}
+
+type WebBook struct {
+	Book
+	ID          string `json:"bookUrl"` // The Vue routing key is the shelf record ID in standalone mode.
+	OriginalURL string `json:"originalUrl"`
+	Index       int    `json:"durChapterIndex"`
+	Offset      int    `json:"durChapterPos"`
+	LastRead    int64  `json:"durChapterTime"`
+	RespondTime *int   `json:"respondTime,omitempty"`
+	Shelved     bool   `json:"shelved"`
+	Revision    int64  `json:"revision"`
+}
+
+func toWebBook(book Book, progress Progress) WebBook {
+	book.Intro = strings.TrimSpace(plainHTML(book.Intro))
+	return WebBook{Book: book, ID: book.id(), OriginalURL: book.BookURL,
+		Index: progress.Index, Offset: progress.Offset, LastRead: progress.Time}
+}
+
+func (s *ReaderServer) bookshelf(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	shelf, err := s.db.syncShelf(ctx, nil)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	data := []WebBook{}
+	for _, record := range shelf.Records {
+		if record.Deleted || record.Book == nil {
+			continue
+		}
+		progress, err := s.db.localProgress(ctx, record.ID)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		book := toWebBook(*record.Book, progress.Progress)
+		book.Shelved, book.Revision = true, record.Revision
+		data = append(data, book)
+	}
+	respond(w, data, nil)
+}
+
+func (s *ReaderServer) book(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	id := r.URL.Query().Get("url")
+	book, record, err := s.db.bookRecord(ctx, id)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	if source, err := s.db.source(ctx, book.Origin); err == nil && source.Type == 0 {
+		ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+		if detailed, err := s.engine.details(ctx, source, book); err == nil {
+			detailed.Name, detailed.Author = book.Name, book.Author
+			book = detailed
+			s.db.rememberBook(ctx, book)
+		}
+		cancel()
+	}
+	progress, err := s.db.localProgress(r.Context(), id)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	result := toWebBook(book, progress.Progress)
+	result.Shelved, result.Revision = record.Book != nil, record.Revision
+	respond(w, result, nil)
+}
+
+func (s *ReaderServer) readTOC(ctx context.Context, book Book, refresh bool) ([]Chapter, error) {
+	id := book.id()
+	started := time.Now()
+	if !refresh {
+		if cached, ok := s.toc.load(id, started); ok {
+			return cached.chapters, nil
+		}
+	}
+	source, err := s.db.source(ctx, book.Origin)
+	var toc []Chapter
+	if err == nil && source.Type == 0 {
+		toc, err = s.engine.chapters(ctx, source, book)
+	}
+	if len(toc) == 0 && s.cache != nil {
+		if entry, cacheErr := s.cache.find(ctx, book); cacheErr == nil {
+			manifest, cacheErr := s.cache.manifest(ctx, entry)
+			if cacheErr == nil {
+				toc, err = manifest.Chapters, nil
+			} else {
+				err = cacheErr
+			}
+		}
+	}
+	if len(toc) == 0 {
+		if err == nil || errors.Is(err, errMissing) {
+			err = errUnsupported
+		}
+		return nil, err
+	}
+	s.toc.store(id, recentTOC{toc, started}, time.Now())
+	return toc, nil
+}
+
+func (s *ReaderServer) chapterList(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
+	defer cancel()
+	book, err := s.db.book(ctx, r.URL.Query().Get("url"))
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	toc, err := s.readTOC(ctx, book, strings.HasSuffix(r.URL.Path, "/refreshToc"))
+	respond(w, toc, err)
+}
+
+func (s *ReaderServer) chapterContent(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	book, err := s.db.book(ctx, r.URL.Query().Get("url"))
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	index, err := strconv.Atoi(r.URL.Query().Get("index"))
+	if err != nil || index < 0 {
+		respond(w, nil, errInvalid)
+		return
+	}
+	toc, err := s.readTOC(ctx, book, false)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	if index >= len(toc) {
+		respond(w, nil, errMissing)
+		return
+	}
+	chapter := toc[index]
+	if s.cache != nil {
+		if item, err := s.cache.find(ctx, book); err == nil {
+			if body, err := s.cache.body(ctx, item, chapter); err == nil {
+				respond(w, semanticChapter(chapter.Title, body), nil)
+				return
+			}
+		}
+	}
+	source, err := s.db.source(ctx, book.Origin)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	next := ""
+	if index+1 < len(toc) {
+		next = toc[index+1].URL
+	}
+	body, err := s.engine.content(ctx, source, chapter, next)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	respond(w, semanticChapter(chapter.Title, body), nil)
+}
+
+func (s *ReaderServer) sources(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		var raw json.RawMessage
+		if err := parseBody(w, r, &raw, 8<<20); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		count, err := parseSources(r.Context(), s.db, raw)
+		respond(w, count, err)
+		return
+	}
+	sources, err := s.db.sources(r.Context())
+	type description struct {
+		ID      string `json:"id"`
+		Name    string `json:"name"`
+		Enabled bool   `json:"enabled"`
+	}
+	result := []description{}
+	for _, source := range sources {
+		result = append(result, description{source.URL, source.Name, source.Type == 0 && (source.Enabled == nil || *source.Enabled)})
+	}
+	respond(w, result, err)
+}
+
+func (s *ReaderServer) search(w http.ResponseWriter, r *http.Request) {
+	key := strings.TrimSpace(r.URL.Query().Get("key"))
+	if key == "" || len(key) > 512 {
+		respond(w, nil, errInvalid)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	bookSources, err := s.db.sources(ctx)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	found := map[string]bool{}
+	results := []WebBook{}
+	add := func(book Book) {
+		if found[book.id()] || s.db.rememberBook(ctx, book) != nil {
+			return
+		}
+		found[book.id()] = true
+		entry := toWebBook(book, Progress{})
+		respondTime := 0
+		entry.RespondTime = &respondTime
+		results = append(results, entry)
+	}
+	if s.cache != nil {
+		if entries, err := s.cache.entries(ctx); err == nil {
+			for _, entry := range entries {
+				if strings.Contains(strings.ToLower(entry.Name+" "+entry.Author), strings.ToLower(key)) {
+					add(entry.Book)
+				}
+			}
+		}
+	}
+	for _, source := range bookSources {
+		if ctx.Err() != nil || len(results) >= 250 {
+			break
+		}
+		if source.Enabled != nil && !*source.Enabled {
+			continue
+		}
+		child, stop := context.WithTimeout(ctx, 4*time.Second)
+		books, err := s.engine.search(child, source, key)
+		stop()
+		if err != nil {
+			continue
+		}
+		for _, book := range books {
+			add(book)
+		}
+	}
+	respond(w, results, nil)
+}
+
+func (s *ReaderServer) cover(w http.ResponseWriter, r *http.Request) {
+	address := absoluteURL("", r.URL.Query().Get("path"))
+	if address == "" {
+		http.NotFound(w, r)
+		return
+	}
+	address, _ = splitAddress(address)
+	request, err := http.NewRequestWithContext(r.Context(), http.MethodGet, address, nil)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	client := &http.Client{Transport: s.engine.transport, Timeout: 8 * time.Second}
+	response, err := client.Do(request)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer response.Body.Close()
+	data, err := readLimit(response.Body, 4<<20)
+	if err != nil || response.StatusCode != 200 {
+		http.NotFound(w, r)
+		return
+	}
+	kind := http.DetectContentType(data)
+	switch kind {
+	case "image/jpeg", "image/png", "image/webp", "image/gif":
+		w.Header().Set("Content-Type", kind)
+		w.Write(data)
+	default:
+		http.NotFound(w, r)
+	}
+}

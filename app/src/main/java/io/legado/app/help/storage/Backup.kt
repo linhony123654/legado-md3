@@ -75,41 +75,6 @@ object Backup {
     /** 旧版备份把全部气泡包打成一个 zip；仅用于恢复旧备份。 */
     const val legacyBubblePackagesFileName = "bubblePackages.zip"
 
-    private val backupFileNames by lazy {
-        arrayOf(
-            "bookshelf.json",
-            "bookmark.json",
-            "bookMarking.json",
-            "bookGroup.json",
-            "bookSource.json",
-            "rssSources.json",
-            "rssStar.json",
-            "replaceRule.json",
-            "readRecord.json",
-            "readRecordDetail.json",
-            "readRecordSession.json",
-            "searchHistory.json",
-            "sourceSub.json",
-            "txtTocRule.json",
-            "httpTTS.json",
-            "httpTtsVoices.json",
-            "keyboardAssists.json",
-            "dictRule.json",
-            "homepageModules.json",
-            "homepageCustomSets.json",
-            "highlightRule.json",
-            "highlightTagRule.json",
-            "tagGroupRule.json",
-            "servers.json",
-            DirectLinkUpload.ruleFileName,
-            ReadBookConfig.configFileName,
-            ReadBookConfig.shareConfigFileName,
-            ThemeConfigStore.configFileName,
-            BookCover.configFileName,
-            "config.xml"
-        )
-    }
-
     private fun getNowZipFileName(): String {
         val backupDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
             .format(Date(System.currentTimeMillis()))
@@ -225,9 +190,6 @@ object Backup {
                 backupPath
             )
         }
-        if (BackupConfig.dbIsNotIgnored("highlightRule", true)) {
-            writeListToJson(appDb.highlightRuleDao.getAll(), "highlightRule.json", backupPath)
-        }
         if (BackupConfig.dbIsNotIgnored("highlightTagRule", true)) {
             writeListToJson(appDb.highlightTagRuleDao.getAll(), "highlightTagRule.json", backupPath)
         }
@@ -245,14 +207,23 @@ object Backup {
             }
         }
         currentCoroutineContext().ensureActive()
+        val assets = ReadingAssetBackup(context, File(backupPath))
+        assets.stageLibrary(
+            includeReading = !BackupConfig.backupIgnoreReadConfig,
+            includeTheme = !BackupConfig.backupIgnoreThemeConfig,
+        )
+        if (BackupConfig.dbIsNotIgnored("highlightRule", true)) {
+            val rules = appDb.highlightRuleDao.getAll().mapHighlightFonts(assets::stageReference)
+            writeListToJson(rules, "highlightRule.json", backupPath)
+        }
         if (!BackupConfig.backupIgnoreReadConfig) {
             readStyleGateway.exportConfigsJson().let {
                 FileUtils.createFileIfNotExist(backupPath + File.separator + ReadBookConfig.configFileName)
-                    .writeText(it)
+                    .writeText(mapReadingConfigAssets(it, assets::stageReference))
             }
             readStyleGateway.exportShareConfigJson().let {
                 FileUtils.createFileIfNotExist(backupPath + File.separator + ReadBookConfig.shareConfigFileName)
-                    .writeText(it)
+                    .writeText(mapReadingConfigAssets(it, assets::stageReference))
             }
         }
         if (!BackupConfig.backupIgnoreThemeConfig) {
@@ -307,6 +278,8 @@ object Backup {
             ) {
                 val finalValue = if (key == PreferKey.webDavPassword) {
                     aes.runCatching { encryptBase64(value.toString()) }.getOrDefault(value.toString())
+                } else if (key == PreferKey.appFontPath && value is String) {
+                    assets.stageReference(ReadingAssetDirectory.AppFonts, value)
                 } else value
 
                 when (finalValue) {
@@ -326,8 +299,9 @@ object Backup {
         backupBubblePackages(backupPath)
         val zipFileName = getNowZipFileName()
         val paths = (
-            backupFileNames.map { File(backupPath, it) } +
-                listOfNotNull(File(backupPath, bubblePackagesDirName).takeIf { it.isDirectory })
+            BackupArchiveContents.files.map { File(backupPath, it) } +
+                listOfNotNull(File(backupPath, bubblePackagesDirName).takeIf { it.isDirectory }) +
+                assets.archiveFolders()
             )
             .filter { it.isFile || it.isDirectory }
             .map(File::getAbsolutePath)
@@ -379,7 +353,7 @@ object Backup {
     }
 
     /**
-     * 段评气泡包不在 [backupFileNames] 那批 json/xml 里，备份里保留整棵 `bubblePackages/` 目录
+     * 段评气泡包不在 [BackupArchiveContents.files] 那批 json/xml 里，备份里保留整棵 `bubblePackages/` 目录
      * （与 Legado-Arc 的备份布局一致；旧版 `bubblePackages.zip` 仍可恢复）。
      * 只装本地包：内置的、temp、remote_cache 一律不进。
      */

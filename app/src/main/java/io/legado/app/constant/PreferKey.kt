@@ -90,6 +90,7 @@ object PreferKey {
     const val cloudStorageType = "cloudStorageType"
     const val s3Containers = "s3Containers"
     const val s3ContainerSelections = "s3ContainerSelections"
+    const val cloudManagerConnection = "cloudManagerConnection"
     const val autoSwitchS3Container = "autoSwitchS3Container"
     const val webDavDir = "webDavDir"
     const val webServiceAutoStart = "webServiceAutoStart"
@@ -514,6 +515,10 @@ object PreferKey {
 
     // Lab
     const val labEnabled = "labEnabled"
+    const val labReadingRecap = "labReadingRecap"
+    const val labCharacterLookup = "labCharacterLookup"
+    const val labNovelStage = "labNovelStage"
+    const val labSelectionCompanion = "labSelectionCompanion"
     const val labEInkDisplay = "labEInkDisplay"
     const val labEyeProtection = "labEyeProtection"
     const val labEInkWaterRipple = "labEInkWaterRipple"

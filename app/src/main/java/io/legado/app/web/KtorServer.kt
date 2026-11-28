@@ -1,6 +1,7 @@
 package io.legado.app.web
 
 import android.graphics.Bitmap
+import android.net.Uri
 import io.ktor.http.*
 import io.ktor.http.content.*
 import io.ktor.serialization.gson.*
@@ -8,12 +9,12 @@ import io.ktor.server.application.*
 import io.ktor.server.cio.*
 import io.ktor.server.engine.*
 import io.ktor.server.plugins.contentnegotiation.*
-import io.ktor.server.plugins.cors.routing.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
 import io.ktor.server.websocket.*
 import io.ktor.utils.io.readAvailable
+import io.legado.app.data.appDb
 import io.legado.app.api.ReturnData
 import io.legado.app.api.controller.BookController
 import io.legado.app.api.controller.BookSourceController
@@ -21,6 +22,7 @@ import io.legado.app.api.controller.ReplaceRuleController
 import io.legado.app.api.controller.RssSourceController
 import io.legado.app.model.localBook.LocalBook
 import io.legado.app.service.WebService
+import io.legado.app.utils.isContentScheme
 import io.legado.app.utils.LogUtils
 import io.legado.app.utils.stackTraceStr
 import io.legado.app.web.socket.BookSearchWebSocket
@@ -35,6 +37,10 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 class KtorServer(private val port: Int) {
+    private val access = WebAccessSession()
+    private val progressSessions = WebProgressSessions()
+    val password: String get() = access.password
+
     private var server: EmbeddedServer<*, *>? = null
     private var wsServer: EmbeddedServer<*, *>? = null
     private val assetsWeb = AssetsWeb("web")
@@ -47,21 +53,19 @@ class KtorServer(private val port: Int) {
                     setLenient()
                 }
             }
-            install(CORS) {
-                anyHost()
-                allowHeader(HttpHeaders.ContentType)
-                allowMethod(HttpMethod.Options)
-                allowMethod(HttpMethod.Post)
-                allowMethod(HttpMethod.Get)
-            }
+            requireWebAccess(access)
 
             routing {
+                get("/webSocketTicket") {
+                    call.response.header(HttpHeaders.CacheControl, "no-store")
+                    respondReturnData(ReturnData().setData(access.issueSocketTicket()))
+                }
                 post("/saveBookSource") { handlePost { BookSourceController.saveSource(it) } }
                 post("/saveBookSources") { handlePost { BookSourceController.saveSources(it) } }
                 post("/deleteBookSources") { handlePost { BookSourceController.deleteSources(it) } }
                 post("/saveBook") { handlePost { BookController.saveBook(it) } }
                 post("/deleteBook") { handlePost { BookController.deleteBook(it) } }
-                post("/saveBookProgress") { handlePost { BookController.saveBookProgress(it) } }
+                post("/saveBookProgress") { handlePost { BookController.saveBookProgress(it, progressSessions) } }
                 post("/addLocalBook") { addLocalBook() }
                 post("/saveReadConfig") { handlePost { BookController.saveWebReadConfig(it) } }
                 post("/saveRssSource") { handlePost { RssSourceController.saveSource(it) } }
@@ -74,7 +78,18 @@ class KtorServer(private val port: Int) {
                 get("/getBookSource") { handleGet { BookSourceController.getSource(it) } }
                 get("/getBookSources") { handleGet { BookSourceController.sources } }
                 get("/getBookshelf") { handleGet { BookController.getBookshelf(it) } }
-                get("/getChapterList") { handleGet { BookController.getChapterList(it) } }
+                get("/getChapterList") {
+                    handleGet { parameters ->
+                        val result = BookController.getChapterList(parameters)
+                        val client = parameters["progressClient"]?.singleOrNull()
+                        val url = parameters["url"]?.singleOrNull()
+                        if (result.isSuccess && client != null && url != null) {
+                            call.response.header(HttpHeaders.CacheControl, "no-store")
+                            call.response.header("X-Legado-Progress-Session", progressSessions.open(client, url))
+                        }
+                        result
+                    }
+                }
                 get("/refreshToc") { handleGet { BookController.refreshToc(it) } }
                 get("/getBookContent") { handleGet { BookController.getBookContent(it) } }
                 get("/cover") { handleGet { BookController.getCover(it) } }
@@ -105,6 +120,7 @@ class KtorServer(private val port: Int) {
 
     fun startWebSocket(wsPort: Int) {
         wsServer = embeddedServer(CIO, port = wsPort) {
+            requireWebAccess(access, socket = true)
             install(WebSockets)
             routing {
                 webSocket("/bookSourceDebug") {
@@ -162,9 +178,12 @@ class KtorServer(private val port: Int) {
                 if (name == null || !hasFileData) return@withContext null
 
                 try {
+                    require(name.isNotBlank() && name != "." && name != ".." && '/' !in name && '\\' !in name) {
+                        "无法保存此文件"
+                    }
                     tempFile.inputStream().use {
-                        val uri = LocalBook.saveBookFile(it, name)
-                        LocalBook.importFile(uri)
+                        val uri = LocalBook.saveBookFile(it, name, ::requireWebUploadAccess)
+                        LocalBook.importFiles(uri, ::requireWebUploadAccess)
                     }
                     ReturnData().setData(true)
                 } catch (error: CancellationException) {
@@ -184,6 +203,13 @@ class KtorServer(private val port: Int) {
         }
     }
 
+    private fun requireWebUploadAccess(name: String, destination: Uri) {
+        val bookUrl = if (destination.isContentScheme()) destination.toString() else requireNotNull(destination.path)
+        require(!appDb.bookDao.hasPrivateFileName(name) && !appDb.bookDao.privateFacts(bookUrl).isPrivate) {
+            "无法保存此文件"
+        }
+    }
+
     private suspend fun RoutingContext.handlePost(
         block: suspend (String?) -> ReturnData
     ) {
@@ -199,7 +225,7 @@ class KtorServer(private val port: Int) {
     }
 
     private suspend fun RoutingContext.handleGet(
-        block: (Map<String, List<String>>) -> ReturnData?
+        block: suspend (Map<String, List<String>>) -> ReturnData?
     ) {
         WebService.serve()
         try {

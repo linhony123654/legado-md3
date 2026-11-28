@@ -2,7 +2,6 @@ package io.legado.app.domain.gateway
 
 import io.legado.app.domain.model.settings.ReadStyleState
 import kotlinx.coroutines.flow.StateFlow
-import java.io.InputStream
 
 interface ReadStyleGateway {
     val currentState: ReadStyleState
@@ -59,15 +58,14 @@ interface ReadStyleGateway {
      * 下标无效返回 null。用于"只选中 1 个时直接分享单份"。
      */
     fun exportStyleAt(index: Int): ByteArray?
-    fun saveBackgroundImage(inputStream: InputStream, displayName: String?): String
-    fun setCurrentBackgroundImage(path: String)
     fun setCurrentBackgroundImageForMode(path: String, isNight: Boolean)
     fun exportConfigsJson(): String
     fun exportShareConfigJson(): String
 
     /** 备份要把所有排版引用到的背景图一起带走。 */
     fun allBackgroundImagePaths(): List<String>
+    fun allFontPaths(): List<String>
 
-    /** 清掉没有任何排版引用的背景图，以及导入导出留下的缓存。 */
-    fun clearUnusedBackgrounds()
+    /** 清理阅读样式导入导出的临时文件。图库文件由用户管理。 */
+    fun clearStyleCache()
 }

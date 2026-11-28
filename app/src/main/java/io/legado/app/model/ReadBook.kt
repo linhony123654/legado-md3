@@ -24,7 +24,7 @@ import io.legado.app.feature.reader.legacy.LegacyReaderPageDecorationFactory
 import io.legado.app.feature.reader.platform.AndroidReaderHtmlSemanticTextResolver
 import io.legado.app.feature.reader.platform.ReaderAndroidPaginationStyle
 import io.legado.app.feature.reader.platform.ReaderPerfTrace
-import io.legado.app.help.AppWebDav
+import io.legado.app.help.ReadingProgressSync
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
 import io.legado.app.help.book.isEpub
@@ -323,6 +323,7 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
      * 下一次结构性发布（切章/换书，重建时读字段）自然刷新。
      */
     fun updateReadingPosition(position: Int, publish: Boolean = true) {
+        if (durChapterPos != position) progressMovement.incrementAndGet()
         durChapterPos = position
         if (publish) publishSnapshot()
     }
@@ -330,6 +331,7 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
     // endregion
 
     fun resetData(book: Book) {
+        progressMovement.incrementAndGet()
         wholeBookPageCoordinator.clear()
         ReadBook.book = book
         readRecord.bookName = book.name
@@ -765,6 +767,7 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
             (durChapterIndex != progress.durChapterIndex
                     || durChapterPos != progress.durChapterPos)
         ) {
+            progressMovement.incrementAndGet()
             durChapterIndex = progress.durChapterIndex
             durChapterPos = progress.durChapterPos
             publishSnapshot()
@@ -860,16 +863,13 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
             }
     }
 
-    fun uploadProgress(toast: Boolean = false, successAction: (() -> Unit)? = null) {
-        book?.let { uploadingBook ->
-            launch(IO) {
-                AppWebDav.uploadBookProgress(uploadingBook, toast) {
-                    ensureActive()
-                    onProgressUploaded(uploadingBook)
-                    successAction?.invoke()
-                }
-            }
-        }
+    internal val progressMovement = java.util.concurrent.atomic.AtomicLong()
+
+    internal fun positionSnapshot(book: Book): BookProgress {
+        val title = readerChapterInputWindow.current?.chapter
+            ?.takeIf { it.index == durChapterIndex }?.title
+            ?: book.durChapterTitle.takeIf { book.durChapterIndex == durChapterIndex }
+        return BookProgress(book.name, book.author, durChapterIndex, durChapterPos, System.currentTimeMillis(), title)
     }
 
     /** 上传期间可能重入阅读器并替换 Book 实例，完成时只能保存上传实际修改的同步时间。 */
@@ -883,41 +883,13 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
         }
     }
 
-    /**
-     * 同步阅读进度
-     * 如果当前进度快于服务器进度或者没有进度进行上传，如果慢与服务器进度则执行传入动作
-     */
-    fun syncProgress(
-        newProgressAction: ((progress: BookProgress) -> Unit)? = null,
-        uploadSuccessAction: (() -> Unit)? = null,
-        syncSuccessAction: (() -> Unit)? = null
-    ) {
-        if (!backupSettingsGateway.currentSettings.syncBookProgress) return
-        val book = book ?: return
+    fun refreshCloudProgress() {
+        val current = book?.takeIf { inBookshelf } ?: return
+        val snapshot = positionSnapshot(current)
         Coroutine.async {
-            AppWebDav.getBookProgress(book)
+            ReadingProgressSync.resume(current, snapshot)
         }.onError {
             AppLog.put("拉取阅读进度失败", it)
-        }.onSuccess { progress ->
-            if (progress == null || progress.durChapterIndex < book.durChapterIndex ||
-                (progress.durChapterIndex == book.durChapterIndex
-                        && progress.durChapterPos < book.durChapterPos)
-            ) {
-                // 服务器没有进度或者进度比服务器快，上传现有进度
-                Coroutine.async {
-                    AppWebDav.uploadBookProgress(book) {
-                        onProgressUploaded(book)
-                        uploadSuccessAction?.invoke()
-                    }
-                }
-            } else if (progress.durChapterIndex > book.durChapterIndex ||
-                progress.durChapterPos > book.durChapterPos
-            ) {
-                // 进度比服务器慢，执行传入动作
-                newProgressAction?.invoke(progress)
-            } else {
-                syncSuccessAction?.invoke()
-            }
         }
     }
 
@@ -1165,7 +1137,7 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
                 renderCallBack?.upContent()
             }
             prefetchAfterMovingChapter(upContent)
-            saveRead()
+            saveRead(recordCloudProgress = true)
             callBack?.upMenuView()
             AppLog.putDebug("moveToNextChapter-curPageChanged()")
             curPageChanged()
@@ -1193,7 +1165,7 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
                 renderCallBack?.upContentAwait()
             }
             prefetchAfterMovingChapter(upContent)
-            saveRead()
+            saveRead(recordCloudProgress = true)
             callBack?.upMenuView()
             AppLog.putDebug("moveToNextChapter-curPageChanged()")
             curPageChanged()
@@ -1227,7 +1199,7 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
             }
             if (prefetchPrevChapterEnabled) loadContent(durChapterIndex.minus(1), upContent, false)
             prefetchEpubScrollLookahead()
-            saveRead()
+            saveRead(recordCloudProgress = true)
             callBack?.upMenuView()
             curPageChanged()
             publishSnapshot()
@@ -1287,7 +1259,7 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
             durChapterIndex = index
             ReadBook.durChapterPos = durChapterPos
             publishSnapshot()
-            saveRead()
+            saveRead(recordCloudProgress = true)
             loadContent(resetPageOffset = true, preserveReadAloudPosition = preserveReadAloudPosition) {
                 success?.invoke()
             }
@@ -1937,12 +1909,16 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
         lastProgressSaveBookUrl = progress.bookUrl
     }
 
-    fun saveRead(pageChanged: Boolean = false) {
+    fun saveRead(pageChanged: Boolean = false, recordCloudProgress: Boolean = pageChanged) {
         // 与本次请求的书一起捕获位置，避免队列里旧书的任务读到新书的会话状态。
         val book = book ?: return
         val chapterIndex = durChapterIndex
         val chapterPos = durChapterPos
         val source = bookSource?.takeIf { it.bookSourceUrl == book.origin }
+        if (recordCloudProgress) {
+            progressMovement.incrementAndGet()
+            if (inBookshelf) ReadingProgressSync.record(ReadingProgressSync.capture(book, positionSnapshot(book)))
+        }
         executor.execute {
             kotlin.runCatching {
                 pendingProgressSave?.progress?.takeIf { it.bookUrl != book.bookUrl }?.let {
@@ -1957,11 +1933,7 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
                 if (!pageChanged || chapterChanged) {
                     clearPendingProgressSave()
                     appDb.bookChapterDao.getChapter(book.bookUrl, chapterIndex)?.let {
-                        book.durChapterTitle = it.getDisplayTitle(
-                            ContentProcessor.get(book.name, book.origin).getTitleReplaceRules(),
-                            book.getUseReplaceRule(otherSettingsGateway.currentSettings.replaceEnableDefault),
-                            chineseConverterType = readSettingsGateway.currentSettings.chineseConverterType,
-                        )
+                        book.durChapterTitle = chapterTitleFormatter(book)(it)
                         SourceCallBack.callBackBook(SourceCallBack.SAVE_READ, source, book, it)
                     }
                     book.update()
@@ -1989,6 +1961,13 @@ object ReadBook : CoroutineScope by MainScope(), KoinComponent {
                 AppLog.put("保存书籍阅读进度信息出错\n$it", it)
             }
         }
+    }
+
+    internal fun chapterTitleFormatter(book: Book): (BookChapter) -> String {
+        val rules = ContentProcessor.get(book.name, book.origin).getTitleReplaceRules()
+        val shouldReplace = book.getUseReplaceRule(otherSettingsGateway.currentSettings.replaceEnableDefault)
+        val converter = readSettingsGateway.currentSettings.chineseConverterType
+        return { it.getDisplayTitle(rules, shouldReplace, chineseConverterType = converter) }
     }
 
     /** 相邻章预取跟随「向后 / 向前预下载」设置：该方向为 0 就不预取相邻章。 */

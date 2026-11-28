@@ -43,6 +43,7 @@ data class S3Container(
     }
 }
 
+@Serializable
 data class CloudStorageSettings(
     val type: CloudStorageType = CloudStorageType.WEBDAV,
     val containers: List<S3Container> = emptyList(),

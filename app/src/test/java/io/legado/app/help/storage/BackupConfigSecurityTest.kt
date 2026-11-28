@@ -7,9 +7,10 @@ import org.junit.Test
 
 class BackupConfigSecurityTest {
     @Test
-    fun s3CredentialsAreNotIncludedInPortableBackups() {
+    fun cloudCredentialsAreNotIncludedInPortableBackups() {
         assertTrue(PreferKey.s3Containers in alwaysIgnoredPreferenceKeys)
         assertTrue(PreferKey.s3ContainerSelections in alwaysIgnoredPreferenceKeys)
+        assertTrue(PreferKey.cloudManagerConnection in alwaysIgnoredPreferenceKeys)
         assertTrue("s3SecretKey" in alwaysIgnoredPreferenceKeys)
         assertTrue("s3SessionToken" in alwaysIgnoredPreferenceKeys)
     }

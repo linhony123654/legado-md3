@@ -2,6 +2,7 @@ package io.legado.app.ui.widget.components.menu
 
 import android.app.Application
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
@@ -9,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.dp
@@ -21,6 +23,7 @@ import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
 import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -89,6 +92,36 @@ class AppChoiceCompactContractTest {
     private fun openMenu() {
         compose.onNode(hasClickAction(), useUnmergedTree = true).performClick()
         compose.waitForIdle()
+    }
+
+    @Test
+    fun materialLongChoiceScrollsAndKeepsSelection() {
+        val options = (1..11).map { AppChoiceOption(it.toString(), "Animation $it") }.toImmutableList()
+        var selectedId by mutableStateOf("4")
+        RuntimeEnvironment.getApplication().injectAsAppCtx()
+        compose.setContent {
+            AppTheme(AppUiConfiguration(appShell = AppShellSettings(composeEngine = "material"))) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomStart) {
+                    AppChoiceDropdown(
+                        options = options,
+                        selectedId = selectedId,
+                        onSelect = { selectedId = it },
+                        title = "Page turn animation",
+                        compact = true,
+                    ) {
+                        Text("Choose animation", modifier = this.modifier)
+                    }
+                }
+            }
+        }
+
+        openMenu()
+        val lastOption = compose.onNodeWithText("Animation 11")
+        lastOption.assertIsNotDisplayed()
+        compose.onNodeWithText("Animation 4").assertIsSelected()
+        lastOption.performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals("11", selectedId) }
+        lastOption.assertDoesNotExist()
     }
 
     /** 复刻 `SourceEditOptionCard` / `GlassCard` 这类带文字的纯展示 trigger。 */

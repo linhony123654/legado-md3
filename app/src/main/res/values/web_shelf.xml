@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_shelf_title">Web bookshelf sync</string>
+    <string name="web_shelf_summary">Connect to your Go reader to share online novels and groups. Changes sync while the app is open.</string>
+    <string name="web_shelf_address">Reader HTTPS address</string>
+    <string name="web_shelf_token">Service token</string>
+    <string name="web_shelf_connect">Connect and sync</string>
+    <string name="web_shelf_last_sync">Last synced %1$s</string>
+    <string name="web_shelf_sync_now">Sync now</string>
+    <string name="web_shelf_disconnect">Disconnect</string>
+    <string name="web_shelf_syncing">Syncing bookshelf…</string>
+    <string name="web_shelf_invalid">Enter a valid HTTPS address and token.</string>
+    <string name="web_shelf_unauthorized">The reader rejected this token.</string>
+    <string name="web_shelf_unreachable">The reader service is unavailable. Try again when online.</string>
+    <string name="web_shelf_server_reset">The server bookshelf was reset. Disconnect and reconnect to merge books again.</string>
+    <string name="web_shelf_conflict">Some changes conflicted with the server or there was no space for another group. Check the bookshelf before making further changes.</string>
+    <string name="web_shelf_marks_synced">Reading marks are up to date.</string>
+    <string name="web_shelf_marks_failed">Reading marks could not sync. Use Sync now to retry.</string>
+    <string name="web_shelf_history_uploading">Uploading saved reading sessions…</string>
+    <string name="web_shelf_history_current">Reading session upload is up to date.</string>
+    <string name="web_shelf_history_failed">Some reading sessions could not upload. Use Sync now to retry.</string>
+    <string name="web_shelf_marks_conflicts">Reading mark conflicts (%1$d). Both versions were kept. Review them and edit the local note to sync that version.</string>
+    <string name="web_shelf_progress_summary">For reading progress, select the same S3 bucket and prefix in your cloud settings and Go reader.</string>
+    <string name="web_reading_statistics">Cross-device reading</string>
+    <string name="web_reading_statistics_scope">Web and Android reading times for public novels on your synced shelf.</string>
+    <string name="web_reading_this_device">This device</string>
+    <string name="web_reading_pair_required">Connect to a reader in Web bookshelf sync.</string>
+    <string name="web_reading_unsupported">This Web reader does not support cross-device reading statistics.</string>
+    <string name="web_reading_view_permission">Allow this device to view cross-device reading statistics in Devices and sign-in on the Web reader. Update the Web reader if the option is missing.</string>
+    <string name="web_reading_sessions">Reading sessions</string>
+    <string name="web_reading_sessions_empty">No shared reading sessions in this period.</string>
+    <string name="web_reading_source_android">Android</string>
+    <string name="web_reading_source_web">Web</string>
+    <string name="web_reading_session_detail">%1$s · Chapter %2$d · %3$s</string>
+    <string name="web_reading_session_range">%1$s – %2$s</string>
+    <string name="web_reading_load_more">Load more sessions</string>
+</resources>

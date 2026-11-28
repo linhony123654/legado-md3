@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FileOpen
 import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,6 +68,7 @@ fun FontSelectSheet(
     onSelectSystemTypeface: ((Int) -> Unit)? = null,
     systemTypefaces: Array<String>? = null,
     emptyText: String? = null,
+    onOpenManagement: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val selectedFontName = remember(selectedFontPath) {
@@ -149,11 +151,22 @@ fun FontSelectSheet(
             ) {
                 // 系统文件选择器返回的 tree URI 在部分国产 ROM 上查不到内容，
                 // 直接导入字体文件不依赖目录遍历，是唯一在所有设备上都可靠的入口。
-                MediumTonalButton(
-                    onClick = { importFontLauncher.launch(fontPickMimeTypes) },
-                    icon = Icons.Default.FileOpen,
-                    contentDescription = stringResource(R.string.font_import),
-                )
+                if (onOpenManagement != null) {
+                    MediumTonalButton(
+                        onClick = {
+                            onDismissRequest()
+                            onOpenManagement()
+                        },
+                        icon = Icons.Default.Settings,
+                        contentDescription = stringResource(R.string.font_management),
+                    )
+                } else {
+                    MediumTonalButton(
+                        onClick = { importFontLauncher.launch(fontPickMimeTypes) },
+                        icon = Icons.Default.FileOpen,
+                        contentDescription = stringResource(R.string.font_import),
+                    )
+                }
                 MediumTonalButton(
                     onClick = onOpenFolderPicker,
                     icon = folderIcon,

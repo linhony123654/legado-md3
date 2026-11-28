@@ -1,5 +1,9 @@
 package io.legado.app.ui.main.my
 
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.TextFields
+import io.legado.app.domain.model.ReadingAssetKind
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.widget.Toast
@@ -234,9 +238,24 @@ fun MyScreen(
                     onClick = { onNavigate(PrefClickEvent.OpenCloudLibrary) },
                 )
                 ClickableSettingItem(
+                    title = stringResource(R.string.cloud_manager_title),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.Cloud),
+                    onClick = { onNavigate(PrefClickEvent.OpenCloudManager) },
+                )
+                ClickableSettingItem(
                     title = stringResource(R.string.storage_management),
                     imageVector = AppIcons.leadingOrNull(Icons.Default.Storage),
                     onClick = { onNavigate(PrefClickEvent.OpenStorageManagement) },
+                )
+                ClickableSettingItem(
+                    title = stringResource(R.string.my_gallery),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.Image),
+                    onClick = { onNavigate(PrefClickEvent.OpenReadingAssets(ReadingAssetKind.Image)) },
+                )
+                ClickableSettingItem(
+                    title = stringResource(R.string.font_management),
+                    imageVector = AppIcons.leadingOrNull(Icons.Default.TextFields),
+                    onClick = { onNavigate(PrefClickEvent.OpenReadingAssets(ReadingAssetKind.Font)) },
                 )
                 ClickableSettingItem(
                     title = stringResource(R.string.file_manage),
@@ -275,7 +294,7 @@ fun WebServiceSettingBlock(
         SwitchSettingItem(
             title = stringResource(R.string.web_service),
             description = if (uiState.isWebServiceRun) {
-                uiState.webServiceAddress
+                stringResource(R.string.web_service_login, uiState.webServiceAddress, uiState.webServicePassword)
             } else {
                 stringResource(R.string.web_service_desc)
             },

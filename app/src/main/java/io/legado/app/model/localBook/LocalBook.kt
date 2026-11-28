@@ -419,6 +419,13 @@ object LocalBook {
         archiveFileUri: Uri,
         saveFileName: String? = null,
         filter: ((String) -> Boolean)? = null
+    ): List<Book> = importArchiveFile(archiveFileUri, saveFileName, null, filter)
+
+    private fun importArchiveFile(
+        archiveFileUri: Uri,
+        saveFileName: String?,
+        authorizeOutput: ((String, Uri) -> Unit)?,
+        filter: ((String) -> Boolean)?,
     ): List<Book> {
         val archiveFileDoc = FileDoc.fromUri(archiveFileUri, false)
         val files = ArchiveUtils.deCompress(archiveFileDoc, filter = filter)
@@ -426,7 +433,7 @@ object LocalBook {
             throw NoStackTraceException(appCtx.getString(R.string.unsupport_archivefile_entry))
         }
         return files.map {
-            saveBookFile(FileInputStream(it), saveFileName ?: it.name).let { uri ->
+            saveBookFile(FileInputStream(it), saveFileName ?: it.name, authorizeOutput).let { uri ->
                 importSingleFile(FileDoc.fromUri(uri, false)).apply {
                     //附加压缩包名称 以便解压文件被删后再解压
                     origin = "${BookType.localTag}::${archiveFileDoc.name}"
@@ -439,13 +446,14 @@ object LocalBook {
     }
 
     /* 批量导入 支持自动导入压缩包的支持书籍 */
-    fun importFiles(uri: Uri): List<Book> {
+    @JvmOverloads
+    fun importFiles(uri: Uri, authorizeOutput: ((String, Uri) -> Unit)? = null): List<Book> {
         val fileDoc = FileDoc.fromUri(uri, false)
         if (!ArchiveUtils.isArchive(fileDoc.name)) return listOf(importSingleFile(fileDoc))
         return if (LocalMangaFiles.isMangaArchive(fileDoc)) {
             listOf(importSingleFile(fileDoc, comicArchive = true))
         } else {
-            importArchiveFile(uri) { it.matches(AppPattern.bookFileRegex) }
+            importArchiveFile(uri, null, authorizeOutput) { it.matches(AppPattern.bookFileRegex) }
         }
     }
 
@@ -565,10 +573,12 @@ object LocalBook {
         return saveBookFile(inputStream, fileName)
     }
 
+    @JvmOverloads
     @Throws(SecurityException::class)
     fun saveBookFile(
         inputStream: InputStream,
-        fileName: String
+        fileName: String,
+        authorizeOutput: ((String, Uri) -> Unit)? = null,
     ): Uri {
         inputStream.use {
             val defaultBookTreeUri = otherSettingsGateway.currentSettings.defaultBookTreeUri
@@ -581,6 +591,7 @@ object LocalBook {
                     doc = treeDoc.createFile(FileUtils.getMimeType(fileName), fileName)
                         ?: throw SecurityException("请重新设置书籍保存位置\nPermission Denial")
                 }
+                authorizeOutput?.invoke(fileName, doc.uri)
                 appCtx.contentResolver.openOutputStream(doc.uri)!!.use { oStream ->
                     it.copyTo(oStream)
                 }
@@ -589,10 +600,12 @@ object LocalBook {
                 try {
                     val treeFile = File(treeUri.path!!)
                     val file = treeFile.getFile(fileName)
+                    val target = Uri.fromFile(file)
+                    authorizeOutput?.invoke(fileName, target)
                     FileOutputStream(file).use { oStream ->
                         it.copyTo(oStream)
                     }
-                    Uri.fromFile(file)
+                    target
                 } catch (e: FileNotFoundException) {
                     throw SecurityException("请重新设置书籍保存位置\nPermission Denial\n$e").apply {
                         addSuppressed(e)

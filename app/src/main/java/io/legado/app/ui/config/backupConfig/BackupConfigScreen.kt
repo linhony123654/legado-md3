@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.dropUnlessResumed
 import io.legado.app.R
+import io.legado.app.domain.model.settings.CLOUD_SETUP_MAX_PASSWORD_LENGTH
+import io.legado.app.domain.model.settings.CLOUD_SETUP_MIN_PASSWORD_LENGTH
 import io.legado.app.domain.model.settings.CloudStorageType
 import io.legado.app.help.storage.ImportOldData
 import io.legado.app.lib.permission.Permissions
@@ -63,6 +66,7 @@ import io.legado.app.ui.widget.components.settingItem.DropdownListSettingItem
 import io.legado.app.ui.widget.components.settingItem.InputSettingItem
 import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
 import io.legado.app.ui.widget.components.tabRow.CardTabRow
+import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
@@ -76,6 +80,7 @@ import org.koin.androidx.compose.koinViewModel
 fun BackupConfigRouteScreen(
     onBackClick: () -> Unit,
     onManageS3: () -> Unit,
+    onWebShelf: () -> Unit,
     viewModel: BackupConfigViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
@@ -103,6 +108,19 @@ fun BackupConfigRouteScreen(
     val importOldLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { ImportOldData.importUri(context, it) } }
+    val importCloudSetupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { viewModel.onIntent(BackupConfigIntent.CloudSetupImportSelected(it.toString())) } }
+    val exportCloudSetupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri -> viewModel.onIntent(BackupConfigIntent.CloudSetupExportSelected(uri?.toString())) }
+
+    LaunchedEffect(state.chooseCloudSetupDestination) {
+        if (state.chooseCloudSetupDestination) {
+            exportCloudSetupLauncher.launch("legado-cloud.legadosetup")
+            viewModel.onIntent(BackupConfigIntent.CloudSetupExportPickerLaunched)
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.effects.collectLatest { effect ->
@@ -113,6 +131,8 @@ fun BackupConfigRouteScreen(
                 BackupConfigEffect.LaunchRestoreFilePicker ->
                     restoreFileLauncher.launch(arrayOf("application/zip"))
                 BackupConfigEffect.LaunchImportOldDataPicker -> importOldLauncher.launch(arrayOf("*/*"))
+                BackupConfigEffect.LaunchCloudSetupImportPicker ->
+                    importCloudSetupLauncher.launch(arrayOf("*/*"))
                 is BackupConfigEffect.RequestStoragePermission -> {
                     PermissionsCompat.Builder()
                         .addPermissions(*Permissions.Group.STORAGE)
@@ -140,6 +160,7 @@ fun BackupConfigRouteScreen(
         onBackClick = onBackClick,
         snackbarHostState = snackbarHostState,
         onManageS3 = dropUnlessResumed(block = onManageS3),
+        onWebShelf = dropUnlessResumed(block = onWebShelf),
     )
 }
 
@@ -151,6 +172,7 @@ fun BackupConfigScreen(
     onBackClick: () -> Unit,
     snackbarHostState: SnackbarHostState,
     onManageS3: () -> Unit,
+    onWebShelf: () -> Unit,
 ) {
     val settings = state.settings
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
@@ -173,7 +195,28 @@ fun BackupConfigScreen(
             ),
         ) {
             item {
+                SplicedColumnGroup(title = stringResource(R.string.cloud_setup_group)) {
+                    SearchableSetting("backup.cloud_setup_import") {
+                        ClickableSettingItem(
+                            title = stringResource(R.string.cloud_setup_import),
+                            description = stringResource(R.string.cloud_setup_import_summary),
+                            onClick = dropUnlessResumed { onIntent(BackupConfigIntent.RequestCloudSetupImport) },
+                        )
+                    }
+                    SearchableSetting("backup.cloud_setup_export") {
+                        ClickableSettingItem(
+                            title = stringResource(R.string.cloud_setup_export),
+                            description = stringResource(R.string.cloud_setup_export_summary),
+                            onClick = { onIntent(BackupConfigIntent.RequestCloudSetupExport) },
+                        )
+                    }
+                }
                 SplicedColumnGroup(title = stringResource(R.string.cloud_storage)) {
+                    ClickableSettingItem(
+                        title = stringResource(R.string.web_shelf_title),
+                        description = stringResource(R.string.web_shelf_summary),
+                        onClick = onWebShelf,
+                    )
                     SearchableSetting("backup.cloud_storage_type") {
                         DropdownListSettingItem(
                             title = stringResource(R.string.cloud_storage_type),
@@ -217,26 +260,6 @@ fun BackupConfigScreen(
                                 onClick = { onIntent(BackupConfigIntent.TestWebDav) },
                             )
                         }
-                        SearchableSetting("backup.sync_book_progress_t") {
-                            SwitchSettingItem(
-                                title = stringResource(R.string.sync_book_progress_t),
-                                description = stringResource(R.string.sync_book_progress_s),
-                                checked = settings.syncBookProgress,
-                                onCheckedChange = { onIntent(BackupConfigIntent.SetSyncBookProgress(it)) },
-                            )
-                        }
-                        if (settings.syncBookProgress) {
-                            SearchableSetting("backup.sync_book_progress_plus_t") {
-                                SwitchSettingItem(
-                                    title = stringResource(R.string.sync_book_progress_plus_t),
-                                    description = stringResource(R.string.sync_book_progress_plus_s),
-                                    checked = settings.syncBookProgressPlus,
-                                    onCheckedChange = {
-                                        onIntent(BackupConfigIntent.SetSyncBookProgressPlus(it))
-                                    },
-                                )
-                            }
-                        }
                     } else {
                         ClickableSettingItem(
                             title = stringResource(R.string.s3_container_manage),
@@ -255,6 +278,26 @@ fun BackupConfigScreen(
                             checked = settings.cloud.autoSwitch,
                             onCheckedChange = { onIntent(BackupConfigIntent.SetS3AutoSwitch(it)) },
                         )
+                    }
+                    SearchableSetting("backup.sync_book_progress_t") {
+                        SwitchSettingItem(
+                            title = stringResource(R.string.sync_book_progress_t),
+                            description = stringResource(R.string.sync_book_progress_s),
+                            checked = settings.syncBookProgress,
+                            onCheckedChange = { onIntent(BackupConfigIntent.SetSyncBookProgress(it)) },
+                        )
+                    }
+                    if (settings.syncBookProgress) {
+                        SearchableSetting("backup.sync_book_progress_plus_t") {
+                            SwitchSettingItem(
+                                title = stringResource(R.string.sync_book_progress_plus_t),
+                                description = stringResource(R.string.sync_book_progress_plus_s),
+                                checked = settings.syncBookProgressPlus,
+                                onCheckedChange = {
+                                    onIntent(BackupConfigIntent.SetSyncBookProgressPlus(it))
+                                },
+                            )
+                        }
                     }
                     SearchableSetting("backup.webdav_device_name") {
                         InputSettingItem(
@@ -591,6 +634,80 @@ private fun BackupConfigDialogs(
         show = loading != null,
         onDismissRequest = { onIntent(BackupConfigIntent.DismissDialog) },
         title = loading?.let { stringResource(it.titleRes) }.orEmpty(),
+    )
+    val password = dialog as? BackupConfigDialog.CloudSetupPassword
+    if (password != null) CloudSetupPasswordDialog(password, onIntent)
+    AppAlertDialog(
+        show = dialog == BackupConfigDialog.CloudSetupApplied,
+        title = stringResource(R.string.cloud_setup_applied),
+        text = stringResource(R.string.cloud_setup_applied_summary),
+        confirmText = stringResource(R.string.cloud_setup_open_backups),
+        onConfirm = { onIntent(BackupConfigIntent.RequestNetworkRestore) },
+        dismissText = stringResource(R.string.close),
+        onDismissRequest = { onIntent(BackupConfigIntent.DismissDialog) },
+        onDismiss = { onIntent(BackupConfigIntent.DismissDialog) },
+    )
+}
+
+@Composable
+private fun CloudSetupPasswordDialog(
+    dialog: BackupConfigDialog.CloudSetupPassword,
+    onIntent: (BackupConfigIntent) -> Unit,
+) {
+    var password by remember(dialog) { mutableStateOf("") }
+    var confirmation by remember(dialog) { mutableStateOf("") }
+    val validPassword = password.length in CLOUD_SETUP_MIN_PASSWORD_LENGTH..CLOUD_SETUP_MAX_PASSWORD_LENGTH &&
+            password.isNotBlank()
+    val mismatch = dialog.exporting && confirmation.isNotEmpty() && confirmation != password
+    val dismiss = { onIntent(BackupConfigIntent.DismissDialog) }
+    AppAlertDialog(
+        show = true,
+        onDismissRequest = dismiss,
+        title = stringResource(if (dialog.exporting) R.string.cloud_setup_export else R.string.cloud_setup_import),
+        content = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val instructions = if (dialog.exporting) {
+                    stringResource(
+                        R.string.cloud_setup_export_password_summary,
+                        CLOUD_SETUP_MIN_PASSWORD_LENGTH,
+                        CLOUD_SETUP_MAX_PASSWORD_LENGTH,
+                    )
+                } else {
+                    stringResource(R.string.cloud_setup_import_password_summary)
+                }
+                AppText(instructions)
+                AppTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = stringResource(R.string.cloud_setup_password),
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    singleLine = true,
+                )
+                if (dialog.exporting) {
+                    AppTextField(
+                        value = confirmation,
+                        onValueChange = { confirmation = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = stringResource(R.string.cloud_setup_confirm_password),
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        singleLine = true,
+                    )
+                }
+                val error = dialog.errorRes ?: R.string.cloud_setup_password_mismatch.takeIf { mismatch }
+                if (error != null) AppText(stringResource(error), color = LegadoTheme.colorScheme.error)
+            }
+        },
+        confirmText = stringResource(if (dialog.exporting) R.string.cloud_setup_choose_destination else R.string.cloud_setup_import),
+        confirmEnabled = validPassword && (!dialog.exporting || confirmation == password),
+        onConfirm = { onIntent(BackupConfigIntent.SubmitCloudSetupPassword(password)) },
+        dismissText = stringResource(R.string.cancel),
+        onDismiss = dismiss,
     )
 }
 

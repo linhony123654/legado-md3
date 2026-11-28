@@ -64,7 +64,7 @@ class ReaderActionMenuContractTest {
         assertTrue("图片样式未回传", source.contains("ReadBookIntent.MenuImageStyle(style)"))
         assertTrue(
             "图片样式丢失选中态",
-            source.contains("currentStyle == style"),
+            source.contains("selectedId = \"\$ReaderMoreImageStyleIdPrefix\$currentStyle\""),
         )
     }
 
@@ -90,7 +90,10 @@ class ReaderActionMenuContractTest {
         }
         assertTrue("动画未写回书籍", source.contains("ReadBook.book?.setPageAnim(value)"))
         assertTrue("动画未通知页面", source.contains("ReadBookIntent.PageAnimChanged"))
-        assertTrue("动画丢失选中态", source.contains("currentPageAnim == value"))
+        assertTrue(
+            "动画丢失选中态",
+            source.contains("selectedId = \"\$ReaderMorePageAnimIdPrefix\$currentPageAnim\""),
+        )
     }
 
     /** 动作格的「更多」通道与菜单挂载点保持。 */
@@ -123,11 +126,13 @@ class ReaderActionMenuContractTest {
         assertTrue("漫画长按未派发 intent", source.contains("dispatch(longClickIntent)"))
     }
 
-    /** 迁完后 5 处动作格菜单都应是受控 [AppActionMenu]，且锚点是动作格矩形。 */
+    /** 动作和单选菜单均由动作格控制开合，锚点为动作格矩形。 */
     @Test
-    fun actionSquareMenusUseControlledAppActionMenu() {
+    fun actionSquareMenusUseControlledMenuAnchors() {
         val more = codeOf(MORE_ACTIONS)
         assertEquals("仍手画菜单", 0, Regex("RoundDropdownMenu").findAll(more).count())
+        assertEquals("命令菜单数量", 3, Regex("AppActionMenu\\(").findAll(more).count())
+        assertEquals("单选菜单数量", 2, Regex("AppChoiceDropdown\\(").findAll(more).count())
         assertEquals(
             "五处菜单都应由动作格 expanded 驱动",
             5,

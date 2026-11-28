@@ -90,56 +90,60 @@ fun AppAlertDialog(
                     LocalMiuixBarBackdrop provides backdrop.takeIf { useGlassContainer },
                 ) {
                     ProvideAppDensity {
-                        if (content != null) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 12.dp)
-                                    .verticalScroll(rememberScrollState())
-                            ) {
-                                content()
-                            }
-                        }
-
-                        if (onDismiss != null || onConfirm != null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 24.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (onDismiss != null) {
-                                    if (useGlassContainer) {
-                                        GlassDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
-                                            MiuixText(dismissText, style = MiuixTheme.textStyles.button)
-                                        }
-                                    } else {
-                                        SecondaryButton(
-                                            text = dismissText,
-                                            modifier = Modifier.weight(1f),
-                                            onClick = onDismiss,
-                                        )
-                                    }
+                        Column(Modifier.fillMaxWidth()) {
+                            if (content != null) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        // Reserve the actions before measuring the scrollable content.
+                                        .weight(1f, fill = false)
+                                        .padding(top = 12.dp)
+                                        .verticalScroll(rememberScrollState())
+                                ) {
+                                    content()
                                 }
+                            }
 
-                                if (onConfirm != null) {
-                                    if (useGlassContainer) {
-                                        GlassDialogButton(
-                                            onClick = onConfirm,
-                                            modifier = Modifier.weight(1f),
-                                            enabled = confirmEnabled,
-                                            role = GlassDialogButtonRole.Primary,
-                                        ) {
-                                            MiuixText(confirmText, style = MiuixTheme.textStyles.button)
+                            if (onDismiss != null || onConfirm != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 24.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (onDismiss != null) {
+                                        if (useGlassContainer) {
+                                            GlassDialogButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                                                MiuixText(dismissText, style = MiuixTheme.textStyles.button)
+                                            }
+                                        } else {
+                                            SecondaryButton(
+                                                text = dismissText,
+                                                modifier = Modifier.weight(1f),
+                                                onClick = onDismiss,
+                                            )
                                         }
-                                    } else {
-                                        PrimaryButton(
-                                            text = confirmText,
-                                            modifier = Modifier.weight(1f),
-                                            enabled = confirmEnabled,
-                                            onClick = onConfirm,
-                                        )
+                                    }
+
+                                    if (onConfirm != null) {
+                                        if (useGlassContainer) {
+                                            GlassDialogButton(
+                                                onClick = onConfirm,
+                                                modifier = Modifier.weight(1f),
+                                                enabled = confirmEnabled,
+                                                role = GlassDialogButtonRole.Primary,
+                                            ) {
+                                                MiuixText(confirmText, style = MiuixTheme.textStyles.button)
+                                            }
+                                        } else {
+                                            PrimaryButton(
+                                                text = confirmText,
+                                                modifier = Modifier.weight(1f),
+                                                enabled = confirmEnabled,
+                                                onClick = onConfirm,
+                                            )
+                                        }
                                     }
                                 }
                             }

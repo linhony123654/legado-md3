@@ -2,6 +2,8 @@ package io.legado.app.domain.usecase
 
 import io.legado.app.domain.gateway.ReadingProgressGateway
 import io.legado.app.domain.model.ReadingProgress
+import io.legado.app.domain.model.ReadingProgressCheckpoint
+import io.legado.app.domain.model.ReadingProgressResume
 import kotlinx.coroutines.flow.Flow
 
 class GetReadingProgressUseCase(
@@ -23,4 +25,16 @@ class GetReadingProgressUseCase(
     suspend fun execute(name: String, author: String): ReadingProgress? {
         return readingProgressGateway.getProgress(name, author)
     }
+
+    suspend fun history(name: String, author: String): List<ReadingProgressCheckpoint> =
+        readingProgressGateway.history(name, author)
+
+    suspend fun resume(bookUrl: String, local: ReadingProgress) = readingProgressGateway.resume(bookUrl, local)
+
+    fun isCurrentResume(resume: ReadingProgressResume) = readingProgressGateway.isCurrentResume(resume)
+
+    suspend fun acceptResume(local: ReadingProgress, head: ReadingProgressCheckpoint) =
+        readingProgressGateway.acceptResume(local, head)
+
+    fun observe(name: String, author: String) = readingProgressGateway.observe(name, author)
 }

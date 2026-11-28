@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read
 
+import io.legado.app.domain.model.ReadingAssetTarget
+
 import android.net.Uri
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -10,8 +12,10 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
 import io.legado.app.data.entities.BookMarking
 import io.legado.app.data.entities.BookProgress
+import io.legado.app.domain.model.ReadingProgressCheckpoint
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.Bookmark
+import io.legado.app.domain.model.CompanionNoteDraft
 import io.legado.app.data.entities.HighlightRule
 import io.legado.app.data.entities.ReplaceRule
 import io.legado.app.data.repository.ReadAloudSettingsRepository
@@ -570,13 +574,16 @@ internal val ReadBookButtonIds = listOf(
     "bubble_style",
 )
 
+internal const val CLOUD_PROGRESS_ACTION_ID = "cloud_progress"
+
 internal val MoreActionIds = listOf(
     "source_custom_button", "source_login", "source_pay", "edit_source", "disable_source",
     "change_source", "refresh", "download", "audio_download",
     "ai_chat", "edit_content", "add_bookmark",
     "text_processing", "reverse_content", "re_segment",
     "del_ruby", "del_h", "toc_rule", "charset", "image_style", "page_anim",
-    "simulated_reading", "get_progress", "cover_progress", "highlight_rule", "read_style",
+    "simulated_reading", "get_progress", "cover_progress", CLOUD_PROGRESS_ACTION_ID,
+    "highlight_rule", "read_style",
     "bubble_style", "bottom_button_config", "log",
 )
 
@@ -735,6 +742,7 @@ sealed interface ReadBookIntent {
     data class OpenSourceEditByUrl(val sourceUrl: String) : ReadBookIntent
     data object OpenBookInfo : ReadBookIntent
     data object OpenBookInfoDirect : ReadBookIntent
+    data object OpenBookHome : ReadBookIntent
     data object OpenChapterList : ReadBookIntent
     data object OpenChapterUrl : ReadBookIntent
     data class SourceCustomButton(val longClick: Boolean) : ReadBookIntent
@@ -767,6 +775,11 @@ sealed interface ReadBookIntent {
     data object MenuSameTitleRemoved : ReadBookIntent
     data class MenuImageStyle(val style: String) : ReadBookIntent
     data object MenuGetProgress : ReadBookIntent
+    data object MenuCloudProgress : ReadBookIntent
+    data object RefreshCloudProgress : ReadBookIntent
+    data object ClearCloudProgressHistory : ReadBookIntent
+    data class RestoreCloudProgress(val entry: ReadingProgressCheckpoint) : ReadBookIntent
+    data object RestoreLocalCloudProgress : ReadBookIntent
     data object MenuChangeSource : ReadBookIntent
     data object MenuBookChangeSource : ReadBookIntent
     data object MenuChapterChangeSource : ReadBookIntent
@@ -796,13 +809,10 @@ sealed interface ReadBookIntent {
     data object OpenFontFolderPicker : ReadBookIntent
 
     // Read style SAF actions
-    data object OpenReadStyleImagePicker : ReadBookIntent
-    data class OpenReadStyleImagePickerForMode(val isNight: Boolean) : ReadBookIntent
     data object OpenReadStyleImport : ReadBookIntent
     data object OpenReadStyleImportAsNew : ReadBookIntent
     data object OpenReadStyleExport : ReadBookIntent
-    data class ReadStyleImageSelected(val uri: Uri) : ReadBookIntent
-    data class ReadStyleImageSelectedForMode(val uri: Uri, val isNight: Boolean) : ReadBookIntent
+    data class ReadingAssetSelected(val path: String, val target: ReadingAssetTarget) : ReadBookIntent
     data class BookmarkBadgeImageSelected(val uri: Uri) : ReadBookIntent
     data object ClearBookmarkBadgeImage : ReadBookIntent
     data class ReadStyleConfigImportSelected(val uri: Uri) : ReadBookIntent
@@ -889,7 +899,7 @@ sealed interface ReadBookIntent {
         val chapterPosition: Int? = null,
     ) : ReadBookIntent
     data class TextActionBookmark(val bookmark: Bookmark) : ReadBookIntent
-    data class OpenMarking(val selection: Bookmark) : ReadBookIntent
+    data class OpenMarking(val selection: Bookmark, val noteDraft: CompanionNoteDraft? = null) : ReadBookIntent
 
     /** Prepare the inline selection-menu marking controls without opening the editor sheet. */
     data class OpenQuickMarking(val selection: Bookmark) : ReadBookIntent
@@ -1229,6 +1239,7 @@ sealed interface ReadBookEffect {
     data class ShowLogin(val sourceUrl: String) : ReadBookEffect
     data class OpenSourceEdit(val sourceUrl: String) : ReadBookEffect
     data class OpenBookInfo(val name: String, val author: String, val bookUrl: String) : ReadBookEffect
+    data class OpenBookHome(val bookUrl: String) : ReadBookEffect
     data class OpenChapterList(val bookUrl: String) : ReadBookEffect
     data class OpenWebView(
         val title: String,
@@ -1275,8 +1286,6 @@ sealed interface ReadBookEffect {
     data object OpenFontFolderPicker : ReadBookEffect
 
     // Read style SAF actions
-    data object OpenReadStyleImagePicker : ReadBookEffect
-    data class OpenReadStyleImagePickerForMode(val isNight: Boolean) : ReadBookEffect
     data object OpenReadStyleImport : ReadBookEffect
     data object OpenReadStyleImportAsNew : ReadBookEffect
     data class OpenReadStyleExport(val fileName: String) : ReadBookEffect
@@ -1321,6 +1330,7 @@ sealed interface ReadBookEffect {
 @Immutable
 sealed interface ReadBookSheet {
     data object MoreActions : ReadBookSheet
+    data object CloudProgress : ReadBookSheet
     data class BookNavigation(val initialTab: ReaderBookSheetTab) : ReadBookSheet
     data object PageAnim : ReadBookSheet
     data object Download : ReadBookSheet

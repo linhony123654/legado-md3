@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import splitties.init.appCtx
-import java.io.InputStream
 import java.util.concurrent.atomic.AtomicLong
 
 class ReadBookStyleConfigRepository(
@@ -283,14 +282,6 @@ class ReadBookStyleConfigRepository(
         highlightRules = ArrayList(highlightRuleRepository.load(name)),
     )
 
-    override fun saveBackgroundImage(inputStream: InputStream, displayName: String?): String =
-        readStyleRepository.saveBackgroundImage(inputStream, displayName)
-
-    override fun setCurrentBackgroundImage(path: String) {
-        mutateCurrentStyle { it.withCurBg(2, path) }
-        save()
-    }
-
     override fun setCurrentBackgroundImageForMode(path: String, isNight: Boolean) {
         mutateCurrentStyle {
             if (isNight) {
@@ -308,8 +299,14 @@ class ReadBookStyleConfigRepository(
 
     override fun allBackgroundImagePaths(): List<String> = configStore.allPicBgStr()
 
-    override fun clearUnusedBackgrounds() {
-        configStore.clearBgAndCache()
+    override fun allFontPaths(): List<String> =
+        (configStore.configsSnapshot() + configStore.shareConfigSnapshot()).flatMap {
+            listOf(it.textFont, it.titleFont, it.headerFont, it.footerFont) +
+                it.highlightRules.mapNotNull { rule -> rule.fontPath }
+        }
+
+    override fun clearStyleCache() {
+        readStyleRepository.clearStyleCache()
     }
 
     private fun publishState() {

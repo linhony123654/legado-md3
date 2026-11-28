@@ -34,9 +34,11 @@ to deliver a more modern, smooth, and consistent reading experience.
 
 This repository builds on [HapeLee/legado-with-MD3](https://github.com/HapeLee/legado-with-MD3) and keeps the [GPL-3.0 license](LICENSE).
 
-- S3-compatible backup, WebDAV and S3 chapter cache sync, a cloud library, and storage management. [Setup guide in Chinese](docs/tutorial/cloud-storage.md).
+Porting version 1.1.2 is based on upstream 3.26.29 and includes selected fixes and interaction improvements from 3.26.30. The app checks this repository for updates.
+
+- S3-compatible backup, WebDAV and S3 reading progress and chapter cache sync, a cloud library, and storage management. [Setup guide in Chinese](docs/tutorial/cloud-storage.md).
 - Radial and horizontal ripple page turns, with per-book and global settings. [Reading guide in Chinese](docs/guide/reading.md#翻页动画).
-- A shared, scrollable floating action menu for the Material theme.
+- Shared, scrollable floating menus for actions and single-choice controls in the Material theme.
 
 The [build instructions](README.md#从源码构建) cover the Core and Comic variants. The [changelog](CHANGELOG.md) lists the current branch changes.
 

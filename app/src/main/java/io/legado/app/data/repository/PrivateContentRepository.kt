@@ -3,8 +3,12 @@ package io.legado.app.data.repository
 import io.legado.app.data.dao.BookDao
 import io.legado.app.domain.gateway.PrivateContentGateway
 import io.legado.app.domain.model.PrivateBookFacts
+import io.legado.app.domain.model.PrivateRecordSource
+import io.legado.app.domain.model.readingPrivacyLabel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -28,11 +32,25 @@ class PrivateContentRepository(
     override suspend fun factsOf(bookUrl: String): PrivateBookFacts =
         withContext(Dispatchers.IO) { bookDao.privateFacts(bookUrl) }
 
-    override suspend fun factsOfByName(name: String, author: String): PrivateBookFacts? =
-        withContext(Dispatchers.IO) {
-            val book = bookDao.getBook(name, author) ?: return@withContext null
-            bookDao.privateFacts(book.bookUrl)
+    override fun flowPrivateGroupMasks(bookUrls: Set<String>): Flow<Map<String, Long>> {
+        // Pre-Android 11 SQLite builds may only accept 999 bound parameters per statement.
+        val batches = bookUrls.chunked(900).map(bookDao::flowPrivateGroupMasks)
+        return when (batches.size) {
+            0 -> flowOf(emptyMap())
+            1 -> batches.single()
+            else -> combine(batches) { results -> buildMap { results.forEach(::putAll) } }
         }
+    }
+
+    override fun flowPrivateRecordSources(names: Set<String>?): Flow<List<PrivateRecordSource>> {
+        if (names?.isEmpty() == true) return flowOf(emptyList())
+        val sources = bookDao.flowPrivateRecordSources()
+        if (names == null) return sources
+        // SQLite string equality cannot match titles normalized at recording time.
+        val canonical = names.mapTo(hashSetOf(), ::readingPrivacyLabel)
+        return sources.map { rows -> rows.filter { readingPrivacyLabel(it.name) in canonical } }
+            .distinctUntilChanged().flowOn(Dispatchers.Default)
+    }
 
     override suspend fun setBooksPrivate(bookUrls: Set<String>, isPrivate: Boolean) {
         if (bookUrls.isEmpty()) return

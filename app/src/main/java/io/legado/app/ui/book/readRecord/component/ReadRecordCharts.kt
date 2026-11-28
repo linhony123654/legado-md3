@@ -122,7 +122,7 @@ fun ReadingTimeBarChartCard(
                             ReadPeriod.WEEK -> true
                             ReadPeriod.MONTH -> date.dayOfMonth == 1 || date.dayOfMonth == 15 || index == data.lastIndex
                             ReadPeriod.YEAR -> true
-                            else -> false
+                            ReadPeriod.ALL -> index % ((data.size + 5) / 6) == 0
                         }
 
                         val labelText = when (period) {
@@ -130,6 +130,7 @@ fun ReadingTimeBarChartCard(
                             ReadPeriod.WEEK -> when (date.dayOfWeek.value) {
                                 1 -> "一"; 2 -> "二"; 3 -> "三"; 4 -> "四"; 5 -> "五"; 6 -> "六"; 7 -> "日"; else -> ""
                             }
+                            ReadPeriod.ALL -> date.year.toString()
                             else -> date.dayOfMonth.toString()
                         }
 

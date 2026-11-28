@@ -2,8 +2,8 @@
   <div
     class="chapter-wrapper"
     :style="bodyTheme"
-    :class="{ night: isNight, day: !isNight }"
-    @click="showToolBar = !showToolBar"
+    :class="{ night: isNight, day: !isNight, standalone: isStandaloneReader }"
+    @click="toggleToolbar"
   >
     <div class="tool-bar" :style="leftBarTheme">
       <div class="tools">
@@ -39,10 +39,10 @@
             </div>
           </template>
         </el-popover>
-        <div class="tool-icon" @click="toShelf">
+        <component :is="isStandaloneReader ? 'button' : 'div'" class="tool-icon" @click="toShelf">
           <div class="iconfont">&#58892;</div>
           <div class="icon-text">书架</div>
-        </div>
+        </component>
         <div class="tool-icon" :class="{ 'no-point': noPoint }" @click="toTop">
           <div class="iconfont">&#58914;</div>
           <div class="icon-text">顶部</div>
@@ -59,22 +59,26 @@
     </div>
     <div class="read-bar" :style="rightBarTheme">
       <div class="tools">
-        <div
+        <component
+          :is="isStandaloneReader ? 'button' : 'div'"
+          :aria-label="isStandaloneReader ? '上一章' : undefined"
           class="tool-icon"
           :class="{ 'no-point': noPoint }"
           @click="toPreChapter"
         >
           <div class="iconfont">&#58920;</div>
           <span v-if="miniInterface">上一章</span>
-        </div>
-        <div
+        </component>
+        <component
+          :is="isStandaloneReader ? 'button' : 'div'"
+          :aria-label="isStandaloneReader ? '下一章' : undefined"
           class="tool-icon"
           :class="{ 'no-point': noPoint }"
           @click="toNextChapter"
         >
           <span v-if="miniInterface">下一章</span>
           <div class="iconfont">&#58913;</div>
-        </div>
+        </component>
       </div>
     </div>
     <div class="chapter-bar"></div>
@@ -110,6 +114,7 @@
 import jump from '@/plugins/jump'
 import settings from '@/config/themeConfig'
 import API, { type ReaderWebParagraph } from '@api'
+import { isStandaloneReader } from '@/api/standalone'
 import { useLoading } from '@/hooks/loading'
 import { useThrottleFn } from '@vueuse/shared'
 import { isNullOrBlank } from '@/utils/utils'
@@ -123,6 +128,8 @@ const chapterRequests = new AbortController()
 const chapterSignal = chapterRequests.signal
 let stopGamepad: (() => void) | undefined
 let returnToShelfTimer: number | undefined
+let selectedBookUrl: string | undefined
+let contentVersion = 0
 
 const {
   catalog,
@@ -152,8 +159,7 @@ const isSeachBook = computed({
 watch(
   () => store.readingBook,
   book => {
-    // 保存localStorage
-    // localStorage.setItem(book.bookUrl, JSON.stringify(book));
+    if (chapterSignal.aborted || book.bookUrl !== selectedBookUrl) return
     // 最近阅读
     localStorage.setItem('readingRecent', JSON.stringify(book))
     //保存 sessionStorage
@@ -175,7 +181,9 @@ watchEffect(() => {
   }
 })
 const loadMore = () => {
-  const index = chapterData.value.slice(-1)[0].index
+  const last = chapterData.value[chapterData.value.length - 1]
+  if (!last) return
+  const index = last.index
   if (catalog.value.length - 1 > index) {
     getContent(index + 1, false)
     store.saveBookProgress() // 保存的是上一章的进度，不是预载的本章进度
@@ -327,7 +335,11 @@ const chapterTheme = computed(() => {
     width: readWidth.value,
   }
 })
-const showToolBar = ref(false)
+const showToolBar = ref(isStandaloneReader)
+const toggleToolbar = (event: MouseEvent) => {
+  if (isStandaloneReader && (event.target as Element).closest('.tool-bar,.read-bar')) return
+  showToolBar.value = !showToolBar.value
+}
 const leftBarTheme = computed(() => {
   return {
     background: popupColor.value,
@@ -390,22 +402,27 @@ const chapterData = ref<{ index: number; content: ReaderWebParagraph[]; title: s
 )
 const noPoint = ref(true)
 const getContent = (index: number, reloadChapter = true, chapterPos = 0) => {
+  const chapterChanged = reloadChapter && index !== store.readingBook.chapterIndex
   if (reloadChapter) {
+    contentVersion++
+    store.readingBook.positionReady = false
     //展示进度条
     store.setShowContent(false)
-    //强制滚回顶层
-    jump(top.value, { duration: 0 })
+    // Finish the reset before restoring the saved position after the chapter mounts.
+    if (isStandaloneReader) window.scrollTo(0, 0)
+    else jump(top.value, { duration: 0 })
     //从目录，按钮切换章节时保存进度 预加载时不保存
     saveReadingBookProgressToBrowser(index, chapterPos)
     chapterData.value = []
   }
+  const version = contentVersion
   const bookUrl = store.readingBook.bookUrl
   const { title, index: chapterIndex } = catalog.value[index]
 
   loadingWrapper(
     API.getBookContent(bookUrl, chapterIndex, chapterSignal).then(
       res => {
-        if (chapterSignal.aborted) return
+        if (chapterSignal.aborted || version !== contentVersion || bookUrl !== store.readingBook.bookUrl) return
         if (res.data.isSuccess) {
           const data = res.data.data
           const content = data.paragraphs.map(paragraph => ({ ...paragraph }))
@@ -421,7 +438,11 @@ const getContent = (index: number, reloadChapter = true, chapterPos = 0) => {
             }
           }
           chapterData.value.push({ index, content, title: data.title })
-          if (reloadChapter) toChapterPos(chapterPos)
+          if (reloadChapter) {
+            store.readingBook.positionReady = true
+            toChapterPos(chapterPos)
+            if (chapterChanged) void store.saveBookProgress()
+          }
         } else {
           ElMessage({ message: res.data.errorMsg, type: 'error' })
           const content = [{ html: res.data.errorMsg, start: 0, endExclusive: 0 }]
@@ -435,7 +456,7 @@ const getContent = (index: number, reloadChapter = true, chapterPos = 0) => {
         }
       },
       err => {
-        if (chapterSignal.aborted) return
+        if (chapterSignal.aborted || version !== contentVersion || bookUrl !== store.readingBook.bookUrl) return
         const content = [{ html: '获取章节内容失败！', start: 0, endExclusive: 0 }]
         chapterData.value.push({ index, content, title })
         store.setShowContent(true)
@@ -462,6 +483,8 @@ const saveBookProgressThrottle = useThrottleFn(
 )
 
 const onReadedLengthChange = (index: number, pos: number) => {
+  if (chapterSignal.aborted || !store.readingBook.positionReady ||
+    !chapterData.value.some(chapter => chapter.index === index)) return
   saveReadingBookProgressToBrowser(index, pos)
   saveBookProgressThrottle()
 }
@@ -476,6 +499,10 @@ const saveReadingBookProgressToBrowser = (index: number, pos: number) => {
   // 保存pinia
   chapterIndex.value = index
   chapterPos.value = pos
+  if (isStandaloneReader) {
+    sessionStorage.setItem('chapterIndex', String(index))
+    sessionStorage.setItem('chapterPos', String(pos))
+  }
 }
 
 // 进度同步
@@ -486,12 +513,17 @@ const saveReadingBookProgressToBrowser = (index: number, pos: number) => {
  * 监听关闭页面 切换tab 返回桌面 等操作
  * 注意不用监听点击链接导航变化 不对Safari<14.5兼容处理
  **/
-const onVisibilityChange = () => {
-  const _bookProgress = bookProgress.value
-  if (document.visibilityState == 'hidden' && _bookProgress) {
-    store.saveBookProgress()
+let lastExitPosition: typeof bookProgress.value
+const saveOnPageHide = () => {
+  const position = bookProgress.value
+  if (position && position.url === selectedBookUrl && position !== lastExitPosition) {
+    lastExitPosition = position
+    void store.saveBookProgress(true).catch(() => { lastExitPosition = undefined })
   }
+}
+const onVisibilityChange = () => {
   if (document.visibilityState === 'hidden') {
+    saveOnPageHide()
     pauseAutoPage(0)
   } else {
     resumeAutoPage()
@@ -510,7 +542,6 @@ const toNextChapter = () => {
       type: 'info',
     })
     getContent(index)
-    store.saveBookProgress()
   } else {
     ElMessage({
       message: '本章是最后一章',
@@ -528,7 +559,6 @@ const toPreChapter = () => {
       type: 'info',
     })
     getContent(index)
-    store.saveBookProgress()
   } else {
     ElMessage({
       message: '本章是第一章',
@@ -624,6 +654,7 @@ onMounted(async () => {
     chapterIndex,
     chapterPos,
     isSeachBook,
+    generation: isStandaloneReader ? sessionStorage.getItem('positionGeneration') || '' : undefined,
   }
   onResize()
   window.addEventListener('resize', onResize)
@@ -632,15 +663,25 @@ onMounted(async () => {
       popCataVisible.value = !popCataVisible.value
     },
   })
+  selectedBookUrl = book.bookUrl
+  store.setReadingBook(book)
   loadingWrapper(
     store.loadWebCatalog(book, chapterSignal).then(chapters => {
       if (chapterSignal.aborted || chapters === null) return
-      store.setReadingBook(book)
-      getContent(chapterIndex, true, chapterPos)
+      if (!chapters.length) {
+        ElMessage.warning('目录为空')
+        return
+      }
+      if (!chapters[book.chapterIndex]) {
+        store.readingBook.chapterIndex = 0
+        store.readingBook.chapterPos = 0
+      }
+      getContent(book.chapterIndex, true, book.chapterPos)
       window.addEventListener('keyup', handleKeyPress)
       window.addEventListener('keydown', ignoreKeyPress)
       // 兼容Safari < 14
       document.addEventListener('visibilitychange', onVisibilityChange)
+      window.addEventListener('pagehide', saveOnPageHide)
       //监听底部加载
       scrollObserver = new IntersectionObserver(onReachBottom, {
         rootMargin: '-100% 0% 20% 0%',
@@ -648,7 +689,7 @@ onMounted(async () => {
       if (infiniteLoading.value === true) scrollObserver.observe(loading.value)
       //第二次点击同一本书 页面标题不会变化
       document.title = '...'
-      document.title = (name as string) + ' | ' + chapters[chapterIndex].title
+      document.title = (name as string) + ' | ' + chapters[book.chapterIndex].title
     }),
   )
 })
@@ -665,6 +706,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('touchmove', onUserTouchMove)
   // 兼容Safari < 14
   document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('pagehide', saveOnPageHide)
   stopAutoPage()
   if (autoPageResumeTimer) {
     window.clearTimeout(autoPageResumeTimer)
@@ -706,12 +748,20 @@ onBeforeRouteLeave(async (to, from, next) => {
   console.log('onBeforeRouteLeave')
   // 弹窗时停止响应按键翻页
   window.removeEventListener('keyup', handleKeyPress)
-  await addToBookShelfConfirm()
+  if (selectedBookUrl && store.readingBook.bookUrl === selectedBookUrl) {
+    await store.saveBookProgress()
+    await addToBookShelfConfirm()
+  }
   next()
 })
 </script>
 
 <style lang="scss" scoped>
+.standalone button.tool-icon {
+  box-sizing: content-box;
+  background: inherit;
+  font: inherit;
+}
 :deep(.pop-setting) {
   margin-left: 68px;
   top: 0;

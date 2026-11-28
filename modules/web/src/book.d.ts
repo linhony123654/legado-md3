@@ -90,6 +90,13 @@ export type BookProgress = Pick<
   | 'durChapterTitle'
 >
 
+export type WebBookProgress = BookProgress & { url: string }
+
+export type OrderedWebProgress = WebBookProgress & {
+  progressSession: string
+  progressSequence: number
+}
+
 export type BookChapter = {
   url: string // 章节地址
   title: string // 章节标题

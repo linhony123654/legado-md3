@@ -18,6 +18,7 @@ internal val alwaysIgnoredPreferenceKeys = setOf(
     PreferKey.cloudStorageType,
     PreferKey.s3Containers,
     PreferKey.s3ContainerSelections,
+    PreferKey.cloudManagerConnection,
     PreferKey.autoSwitchS3Container,
     "s3AccessKey",
     "s3SecretKey",

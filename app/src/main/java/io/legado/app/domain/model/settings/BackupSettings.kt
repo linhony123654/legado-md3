@@ -1,5 +1,7 @@
 package io.legado.app.domain.model.settings
 
+import kotlinx.serialization.Serializable
+
 data class BackupSettings(
     val webDavUrl: String = "",
     val webDavAccount: String = "",
@@ -13,4 +15,10 @@ data class BackupSettings(
     val backupSyncMode: String = "both",
     val backupPath: String? = null,
     val cloud: CloudStorageSettings = CloudStorageSettings(),
+    val cloudManager: CloudManagerConnection? = null,
 )
+
+@Serializable
+data class CloudManagerConnection(val url: String, val token: String) {
+    override fun toString(): String = "CloudManagerConnection(url=$url)"
+}

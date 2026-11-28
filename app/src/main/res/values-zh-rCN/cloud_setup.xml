@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_setup_group">新设备迁移</string>
+    <string name="cloud_setup_import">导入迁移包</string>
+    <string name="cloud_setup_import_summary">载入旧设备的云存储和同步配置</string>
+    <string name="cloud_setup_export">导出迁移包</string>
+    <string name="cloud_setup_export_summary">将云存储和同步配置保存为加密文件</string>
+    <string name="cloud_setup_password">迁移包密码</string>
+    <string name="cloud_setup_confirm_password">再次输入迁移包密码</string>
+    <string name="cloud_setup_export_password_summary">迁移包包含云存储凭据。请设置 %1$d–%2$d 个字符的密码，导入时使用。</string>
+    <string name="cloud_setup_import_password_summary">输入密码后将导入云存储和同步设置。同一个 S3 容器的配置会更新。</string>
+    <string name="cloud_setup_password_mismatch">两次输入的密码不同。</string>
+    <string name="cloud_setup_choose_destination">选择保存位置</string>
+    <string name="cloud_setup_invalid_file">请选择旧设备导出的迁移包。</string>
+    <string name="cloud_setup_invalid_password">密码错误或迁移包已损坏。</string>
+    <string name="cloud_setup_read_failed">无法导入迁移包。</string>
+    <string name="cloud_setup_export_failed">无法导出迁移包。</string>
+    <string name="cloud_setup_exported">迁移包已保存。</string>
+    <string name="cloud_setup_applied">云配置已导入</string>
+    <string name="cloud_setup_applied_summary">可以从云备份继续恢复书架、笔记和阅读设置。</string>
+    <string name="cloud_setup_open_backups">查看云备份</string>
+</resources>

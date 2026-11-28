@@ -1,5 +1,7 @@
 package io.legado.app.domain.model
 
+import io.legado.app.data.entities.readRecord.ReadRecordIdentity
+
 /**
  * 生物识别能力的显式建模。
  *
@@ -111,6 +113,31 @@ data class PrivateBookFacts(
     val isPrivate: Boolean,
     val groupMask: Long,
 )
+
+/** A local private source that can contribute to a reading record identified only by name and author. */
+data class PrivateRecordSource(val name: String, val author: String, val bookUrl: String, val groupMask: Long)
+
+/** Matches both persisted Android records and the Unicode whitespace folded by the shared reading service. */
+internal fun readingPrivacyLabel(label: String): String =
+    ReadRecordIdentity.bookName(label.replace('\u0085', ' '))
+
+internal class LockedReadingRecords(sources: List<PrivateRecordSource>, granted: (String, Long) -> Boolean) {
+    private val authorsByName = buildMap<String, MutableSet<String>> {
+        for (source in sources) {
+            if (!granted(source.bookUrl, source.groupMask)) {
+                getOrPut(readingPrivacyLabel(source.name)) { mutableSetOf() }.add(readingPrivacyLabel(source.author))
+            }
+        }
+    }
+
+    val isEmpty: Boolean get() = authorsByName.isEmpty()
+
+    fun contains(name: String, author: String): Boolean {
+        val authors = authorsByName[readingPrivacyLabel(name)] ?: return false
+        val canonicalAuthor = readingPrivacyLabel(author)
+        return canonicalAuthor.isEmpty() || "" in authors || canonicalAuthor in authors
+    }
+}
 
 sealed interface PrivateUnlockTarget {
     /** 打开某本私密书籍（书架点击 / 详情页进入） */

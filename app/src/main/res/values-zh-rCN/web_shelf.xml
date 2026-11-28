@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="web_shelf_title">网页版书架同步</string>
+    <string name="web_shelf_summary">连接你的 Go 阅读服务后，普通网文和分组会在两端共享。应用打开时会自动同步改动。</string>
+    <string name="web_shelf_address">阅读服务 HTTPS 地址</string>
+    <string name="web_shelf_token">服务令牌</string>
+    <string name="web_shelf_connect">连接并同步</string>
+    <string name="web_shelf_last_sync">上次同步 %1$s</string>
+    <string name="web_shelf_sync_now">立即同步</string>
+    <string name="web_shelf_disconnect">断开连接</string>
+    <string name="web_shelf_syncing">正在同步书架…</string>
+    <string name="web_shelf_invalid">请输入有效的 HTTPS 地址和服务令牌。</string>
+    <string name="web_shelf_unauthorized">阅读服务未接受这个令牌。</string>
+    <string name="web_shelf_unreachable">暂时无法连接阅读服务，联网后可以重试。</string>
+    <string name="web_shelf_server_reset">服务端书架已重置，断开后重新连接可以再次合并书架。</string>
+    <string name="web_shelf_conflict">有些改动与服务端冲突，或本机分组已满。请检查书架上的同步结果。</string>
+    <string name="web_shelf_marks_synced">阅读标记已同步。</string>
+    <string name="web_shelf_marks_failed">阅读标记暂时无法同步。可点「立即同步」重试。</string>
+    <string name="web_shelf_history_uploading">正在补传阅读时段…</string>
+    <string name="web_shelf_history_current">阅读时段已上传到 Web。</string>
+    <string name="web_shelf_history_failed">有阅读时段没能上传。可点「立即同步」重试。</string>
+    <string name="web_shelf_marks_conflicts">有 %1$d 条阅读标记冲突，两端均已保留各自的版本。核对后可编辑本机笔记，再同步该版本。</string>
+    <string name="web_shelf_progress_summary">要同步阅读进度，请在云存储设置与 Go 服务中选用相同的 S3 桶和对象前缀。</string>
+    <string name="web_reading_statistics">跨设备阅读统计</string>
+    <string name="web_reading_statistics_scope">合并同步书架上公开网文的 Web 和安卓阅读时段。</string>
+    <string name="web_reading_this_device">本机统计</string>
+    <string name="web_reading_pair_required">请先在「网页版书架同步」连接阅读服务。</string>
+    <string name="web_reading_unsupported">该 Web 阅读服务尚未支持跨设备阅读统计。</string>
+    <string name="web_reading_view_permission">在 Web 的「设备与登录」中开启这台设备的「查看跨设备阅读统计」。如果找不到这个选项，请先更新 Web 服务。</string>
+    <string name="web_reading_sessions">阅读时段</string>
+    <string name="web_reading_sessions_empty">这个周期没有共享的阅读时段。</string>
+    <string name="web_reading_source_android">安卓</string>
+    <string name="web_reading_source_web">Web</string>
+    <string name="web_reading_session_detail">%1$s · 第 %2$d 章 · %3$s</string>
+    <string name="web_reading_session_range">%1$s 至 %2$s</string>
+    <string name="web_reading_load_more">加载更多时段</string>
+</resources>

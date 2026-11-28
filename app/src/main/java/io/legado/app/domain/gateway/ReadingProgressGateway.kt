@@ -1,6 +1,10 @@
 package io.legado.app.domain.gateway
 
 import io.legado.app.domain.model.ReadingProgress
+import io.legado.app.domain.model.ReadingProgressCheckpoint
+import io.legado.app.domain.model.ReadingProgressResume
+import io.legado.app.domain.model.ReadingProgressSample
+import io.legado.app.domain.model.ReadingProgressSyncState
 import kotlinx.coroutines.flow.Flow
 
 interface ReadingProgressGateway {
@@ -19,4 +23,14 @@ interface ReadingProgressGateway {
 
     suspend fun getProgress(name: String, author: String): ReadingProgress?
     suspend fun uploadProgress(progress: ReadingProgress): Long?
+    fun capture(bookUrl: String, progress: ReadingProgress): ReadingProgressSample?
+    suspend fun stage(sample: ReadingProgressSample)
+    suspend fun flush(name: String? = null, author: String? = null)
+    suspend fun overwrite(bookUrl: String, progress: ReadingProgress): Long?
+    suspend fun resume(bookUrl: String, local: ReadingProgress): ReadingProgressResume?
+    fun isCurrentResume(resume: ReadingProgressResume): Boolean
+    suspend fun acceptResume(local: ReadingProgress, checkpoint: ReadingProgressCheckpoint)
+    fun observe(name: String, author: String): Flow<ReadingProgressSyncState>
+    suspend fun history(name: String, author: String): List<ReadingProgressCheckpoint>
+    suspend fun clearHistory(name: String, author: String)
 }

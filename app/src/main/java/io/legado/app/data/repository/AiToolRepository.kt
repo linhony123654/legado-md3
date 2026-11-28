@@ -1,9 +1,12 @@
 package io.legado.app.data.repository
 
+import androidx.datastore.preferences.core.Preferences
 import com.google.gson.JsonObject
 import io.legado.app.data.dao.AiArtifactDao
 import io.legado.app.data.dao.BookChapterDao
 import io.legado.app.data.dao.BookDao
+import io.legado.app.data.dao.BookGroupDao
+import io.legado.app.data.dao.BookMarkingDao
 import io.legado.app.data.dao.BookmarkDao
 import io.legado.app.data.dao.ReadRecordDao
 import io.legado.app.data.entities.AiArtifact
@@ -18,16 +21,29 @@ import io.legado.app.domain.gateway.AiMemoryGateway
 import io.legado.app.domain.gateway.AiToolGateway
 import io.legado.app.domain.gateway.BookKnowledgeGateway
 import io.legado.app.domain.gateway.PrivateAccessGateway
+import io.legado.app.domain.gateway.unavailableResult
+import io.legado.app.data.entities.readRecord.ReadRecordIdentity
+import io.legado.app.domain.model.LockedReadingRecords
 import io.legado.app.domain.model.AiToolCall
 import io.legado.app.domain.model.AiToolDefinition
 import io.legado.app.domain.model.AiToolResult
+import io.legado.app.domain.model.TextProcessAnchor
+import io.legado.app.domain.model.settings.AiToolSettings
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
+import io.legado.app.help.config.AppConfigStore
+import io.legado.app.help.config.compatDsStringSet
 import io.legado.app.utils.GSON
 import io.legado.app.utils.MD5Utils
+import io.legado.app.utils.fromJsonObject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import kotlin.uuid.Uuid
+
+private const val DISABLED_TOOLS_KEY = "aiDisabledTools"
 
 class AiToolRepository(
     private val bookDao: BookDao,
@@ -38,7 +54,21 @@ class AiToolRepository(
     private val aiMemoryGateway: AiMemoryGateway,
     private val bookKnowledgeGateway: BookKnowledgeGateway,
     private val privateAccessGateway: PrivateAccessGateway,
+    private val bookGroupDao: BookGroupDao,
+    private val bookMarkingDao: BookMarkingDao,
 ) : AiToolGateway {
+
+    override val settings = AppConfigStore.preferencesFlow
+        .map(Preferences::toAiToolSettings)
+        .distinctUntilChanged()
+
+    override suspend fun updateSettings(transform: (AiToolSettings) -> AiToolSettings) {
+        AppConfigStore.atomicUpdate(
+            read = Preferences::toAiToolSettings,
+            toPrefMap = { mapOf(DISABLED_TOOLS_KEY to it.disabledTools) },
+            transform = transform,
+        )
+    }
 
     /**
      * 私密书在未获准时一律当作**不存在**：书名、简介、目录、正文都不交给模型。
@@ -48,6 +78,7 @@ class AiToolRepository(
      * 返回的错误刻意与"书不存在"完全一致，不泄露"这本书是私密的"。
      */
     private fun isReadable(bookUrl: String): Boolean {
+        if (bookUrl.isBlank()) return true
         val facts = bookDao.privateFacts(bookUrl)
         return !facts.isPrivate ||
                 privateAccessGateway.isGrantedNow(bookUrl, facts.groupMask)
@@ -55,29 +86,35 @@ class AiToolRepository(
 
     private fun Book.isReadable(): Boolean = isReadable(bookUrl)
 
-    /** 只有书名+作者时（书签、阅读统计）按名作者反查一次再判定；查不到就当与私密无关 */
-    private fun isReadable(name: String, author: String): Boolean {
-        if (name.isBlank() || author.isBlank()) return true
-        val book = bookDao.getBook(name, author) ?: return true
-        return book.isReadable()
-    }
+    private fun lockedRecords() = LockedReadingRecords(bookDao.privateRecordSources(), privateAccessGateway::isGrantedNow)
 
-    override fun availableTools(): List<AiToolDefinition> = tools
+    override fun toolCatalog(): List<AiToolDefinition> = tools
+
+    override fun availableTools(): List<AiToolDefinition> {
+        val disabled = AppConfigStore.preferences.toAiToolSettings().disabledTools
+        return tools.filterNot { it.name in disabled }
+    }
 
     override fun requiresConfirmation(toolName: String): Boolean {
         return toolName in confirmationRequiredTools
     }
 
     override suspend fun execute(call: AiToolCall): AiToolResult = withContext(Dispatchers.IO) {
+        if (call.name in AppConfigStore.preferences.toAiToolSettings().disabledTools) {
+            return@withContext call.unavailableResult()
+        }
         val args = call.arguments.toJsonObject()
         val content = when (call.name) {
             TOOL_SEARCH_BOOKS -> searchBooks(args)
+            TOOL_LIST_BOOK_GROUPS -> listBookGroups()
             TOOL_GET_BOOK_DETAIL -> getBookDetail(args)
+            TOOL_GET_READING_PROGRESS -> getReadingProgress(args)
             TOOL_LIST_BOOK_CHAPTERS -> listBookChapters(args)
             TOOL_GET_CHAPTER_CONTENT -> getChapterContent(args)
             TOOL_GET_CHAPTER_WINDOW -> getChapterWindow(args)
             TOOL_SEARCH_CHAPTER_CONTENT -> searchChapterContent(args)
             TOOL_SEARCH_BOOKMARKS -> searchBookmarks(args)
+            TOOL_GET_RECENT_NOTES -> getRecentNotes(args)
             TOOL_GET_READING_STATS -> getReadingStats(args)
             TOOL_GET_AI_ARTIFACTS -> getAiArtifacts(args)
             TOOL_SEARCH_BOOK_CHARACTERS -> searchBookCharacters(args)
@@ -93,7 +130,7 @@ class AiToolRepository(
             TOOL_SAVE_MEMORY -> saveMemory(args)
             TOOL_RECALL_MEMORY -> recallMemory(args)
             TOOL_DELETE_MEMORY -> deleteMemory(args)
-            else -> """{"error":"Unknown tool: ${call.name}"}"""
+            else -> return@withContext call.unavailableResult()
         }
         AiToolResult(
             callId = call.id,
@@ -105,9 +142,14 @@ class AiToolRepository(
     private fun searchBooks(args: JsonObject): String {
         val query = args.string("query").orEmpty().trim()
         val limit = args.int("limit", 8).coerceIn(1, 20)
-        val books = bookDao.all
+        val group = args.string("groupId")?.trim()?.takeIf { it.isNotEmpty() }?.let { id ->
+            id.toLongOrNull()?.let(bookGroupDao::getByID)
+                ?.takeIf { it.groupId > 0 && !it.isPrivate }
+                ?: return """{"error":"Bookshelf group not found"}"""
+        }
+        val candidates = group?.let { bookDao.getBooksByGroup(it.groupId) } ?: bookDao.all
+        val books = candidates
             .asSequence()
-            .filter { it.isReadable() }
             .filter { book ->
                 query.isBlank() ||
                     book.name.contains(query, ignoreCase = true) ||
@@ -115,10 +157,18 @@ class AiToolRepository(
                     book.originName.contains(query, ignoreCase = true)
             }
             .sortedByDescending { it.durChapterTime }
+            .filter { it.isReadable() }
             .take(limit)
             .map { it.toSummaryMap() }
             .toList()
         return GSON.toJson(mapOf("books" to books))
+    }
+
+    private fun listBookGroups(): String {
+        val groups = bookGroupDao.all
+            .filter { it.groupId > 0 && !it.isPrivate }
+            .map { mapOf("groupId" to it.groupId.toString(), "name" to it.groupName) }
+        return GSON.toJson(mapOf("groups" to groups))
     }
 
     private fun getBookDetail(args: JsonObject): String {
@@ -132,6 +182,25 @@ class AiToolRepository(
                 "latestChapterTitle" to book.latestChapterTitle,
                 "lastCheckCount" to book.lastCheckCount,
                 "canUpdate" to book.canUpdate
+            )
+        )
+    }
+
+    private suspend fun getReadingProgress(args: JsonObject): String {
+        val book = resolveBook(args) ?: return """{"error":"Book not found"}"""
+        // Legacy totals combine all sources for the same title and author.
+        val readTime = if (!lockedRecords().contains(book.name, book.author)) {
+            readRecordDao.getReadTimeFlow(ReadRecordIdentity.bookName(book.name), ReadRecordIdentity.author(book.author)).first()
+        } else null
+        return GSON.toJson(
+            mapOf(
+                "book" to book.toIdentityMap(),
+                "currentChapterIndex" to book.durChapterIndex,
+                "currentChapterTitle" to book.durChapterTitle,
+                "chapterCharacterOffset" to book.durChapterPos,
+                "totalChapterNum" to book.totalChapterNum,
+                "lastReadTime" to book.durChapterTime,
+                "readTimeMillis" to readTime,
             )
         )
     }
@@ -265,6 +334,7 @@ class AiToolRepository(
     }
 
     private fun searchBookmarks(args: JsonObject): String {
+        val locked = lockedRecords()
         val query = args.string("query").orEmpty().trim()
         val limit = args.int("limit", 10).coerceIn(1, 30)
         val bookName = args.string("bookName")?.trim().orEmpty()
@@ -272,7 +342,7 @@ class AiToolRepository(
         val bookmarks = bookmarkDao.all
             .asSequence()
             // 私密书未获准时连笔记与正文片段都不给
-            .filter { isReadable(it.bookName, it.bookAuthor) }
+            .filter { isReadable(it.bookUrl) && !locked.contains(it.bookName, it.bookAuthor) }
             .filter { bookmark ->
                 (bookName.isBlank() || bookmark.bookName.equals(bookName, ignoreCase = true)) &&
                     (bookAuthor.isBlank() || bookmark.bookAuthor.equals(bookAuthor, ignoreCase = true)) &&
@@ -301,13 +371,57 @@ class AiToolRepository(
         return GSON.toJson(mapOf("bookmarks" to bookmarks))
     }
 
+    private fun getRecentNotes(args: JsonObject): String {
+        val book = args.string("bookUrl")?.trim()?.takeIf { it.isNotEmpty() }?.let { url ->
+            bookDao.getBook(url)?.takeIf { it.isReadable() }
+                ?: return """{"error":"Book not found"}"""
+        }
+        val name = book?.name ?: args.string("bookName").orEmpty().trim()
+        val author = book?.author ?: args.string("bookAuthor").orEmpty().trim()
+        val query = args.string("query").orEmpty().trim()
+        val limit = args.int("limit", 8).coerceIn(1, 15)
+        val locked = lockedRecords()
+        val notes = bookMarkingDao.all
+            .asSequence()
+            .filter {
+                (name.isBlank() || it.bookName.equals(name, ignoreCase = true)) &&
+                    (author.isBlank() || it.bookAuthor.equals(author, ignoreCase = true))
+            }
+            .sortedByDescending { it.updatedAt }
+            .mapNotNull { marking ->
+                if (!isReadable(marking.bookUrl) || locked.contains(marking.bookName, marking.bookAuthor)) {
+                    return@mapNotNull null
+                }
+                val excerpt = GSON.fromJsonObject<TextProcessAnchor>(marking.anchorJson)
+                    .getOrNull()?.selectedText.orEmpty()
+                if (query.isNotEmpty() && !marking.note.contains(query, ignoreCase = true) &&
+                    !excerpt.contains(query, ignoreCase = true) &&
+                    !marking.chapterName.contains(query, ignoreCase = true)
+                ) {
+                    return@mapNotNull null
+                }
+                mapOf(
+                    "bookName" to marking.bookName,
+                    "bookAuthor" to marking.bookAuthor,
+                    "chapterIndex" to marking.chapterIndex,
+                    "chapterName" to marking.chapterName,
+                    "note" to marking.note.take(600),
+                    "text" to excerpt.take(500),
+                    "updatedAt" to marking.updatedAt,
+                )
+            }
+            .take(limit)
+            .toList()
+        return GSON.toJson(mapOf("notes" to notes))
+    }
+
     private fun getReadingStats(args: JsonObject): String {
         val query = args.string("query").orEmpty().trim()
         val date = args.string("date")?.trim().orEmpty()
         val limit = args.int("limit", 10).coerceIn(1, 30)
-        val records = readRecordDao.all
-            .asSequence()
-            .filter { isReadable(it.bookName, it.bookAuthor) }
+        val locked = lockedRecords()
+        val visibleRecords = readRecordDao.all.filterNot { locked.contains(it.bookName, it.bookAuthor) }
+        val records = visibleRecords.asSequence()
             .filter {
                 query.isBlank() ||
                     it.bookName.contains(query, ignoreCase = true) ||
@@ -327,7 +441,7 @@ class AiToolRepository(
         val dailyDetails = readRecordDao.allDetail
             .asSequence()
             .filter {
-                (date.isBlank() || it.date == date) &&
+                !locked.contains(it.bookName, it.bookAuthor) && (date.isBlank() || it.date == date) &&
                     (query.isBlank() ||
                         it.bookName.contains(query, ignoreCase = true) ||
                         it.bookAuthor.contains(query, ignoreCase = true))
@@ -349,7 +463,7 @@ class AiToolRepository(
             .toList()
         return GSON.toJson(
             mapOf(
-                "totalReadTimeMillis" to readRecordDao.all.sumOf { it.readTime },
+                "totalReadTimeMillis" to visibleRecords.sumOf { it.readTime },
                 "recentRecords" to records,
                 "dailyDetails" to dailyDetails
             )
@@ -747,18 +861,17 @@ class AiToolRepository(
     }
 
     private fun resolveBookIgnoringPrivacy(args: JsonObject): Book? {
-        args.string("bookUrl")?.takeIf { it.isNotBlank() }?.let { url ->
-            bookDao.getBook(url)?.let { return it }
-        }
+        val url = args.string("bookUrl")?.trim().orEmpty()
+        if (url.isNotEmpty()) bookDao.getBook(url)?.let { return it }
         val name = args.string("bookName")?.trim().orEmpty()
         val author = args.string("bookAuthor")?.trim().orEmpty()
         if (name.isNotBlank() && author.isNotBlank()) {
-            bookDao.getBook(name, author)?.let { return it }
+            return bookDao.getBook(name, author)
         }
         if (name.isNotBlank()) {
             return bookDao.findByName(name).firstOrNull()
         }
-        return bookDao.lastReadBook
+        return if (url.isEmpty() && author.isEmpty()) bookDao.lastReadBook else null
     }
 
     private fun Book.toIdentityMap(): Map<String, Any?> {
@@ -883,7 +996,7 @@ class AiToolRepository(
     }
 
     private fun JsonObject.string(name: String): String? {
-        return get(name)?.takeIf { !it.isJsonNull }?.asString
+        return get(name)?.takeIf { it.isJsonPrimitive }?.asString
     }
 
     private fun JsonObject.int(name: String, defaultValue: Int): Int {
@@ -906,12 +1019,15 @@ class AiToolRepository(
 
     companion object {
         const val TOOL_SEARCH_BOOKS = "search_books"
+        const val TOOL_LIST_BOOK_GROUPS = "list_book_groups"
         const val TOOL_GET_BOOK_DETAIL = "get_book_detail"
+        const val TOOL_GET_READING_PROGRESS = "get_reading_progress"
         const val TOOL_LIST_BOOK_CHAPTERS = "list_book_chapters"
         const val TOOL_GET_CHAPTER_CONTENT = "get_chapter_content"
         const val TOOL_GET_CHAPTER_WINDOW = "get_chapter_window"
         const val TOOL_SEARCH_CHAPTER_CONTENT = "search_chapter_content"
         const val TOOL_SEARCH_BOOKMARKS = "search_bookmarks"
+        const val TOOL_GET_RECENT_NOTES = "get_recent_notes"
         const val TOOL_GET_READING_STATS = "get_reading_stats"
         const val TOOL_GET_AI_ARTIFACTS = "get_ai_artifacts"
         const val TOOL_SEARCH_BOOK_CHARACTERS = "search_book_characters"
@@ -942,11 +1058,17 @@ class AiToolRepository(
         private val tools = listOf(
             AiToolDefinition(
                 name = TOOL_SEARCH_BOOKS,
-                description = "Search the local bookshelf by book title, author, or source name.",
+                description = "Search the local bookshelf by book title, author, or source name. Can be filtered to a bookshelf group.",
                 inputSchema = objectSchema(
                     "query" to stringSchema("Search keyword. Leave empty to list recently read books."),
+                    "groupId" to stringSchema("Optional group identifier returned by list_book_groups."),
                     "limit" to intSchema("Maximum number of books to return.")
                 )
+            ),
+            AiToolDefinition(
+                name = TOOL_LIST_BOOK_GROUPS,
+                description = "List public custom bookshelf groups with their names and ids. Use search_books with groupId to list their books.",
+                inputSchema = objectSchema(),
             ),
             AiToolDefinition(
                 name = TOOL_GET_BOOK_DETAIL,
@@ -956,6 +1078,15 @@ class AiToolRepository(
                     "bookName" to stringSchema("Book title."),
                     "bookAuthor" to stringSchema("Book author.")
                 )
+            ),
+            AiToolDefinition(
+                name = TOOL_GET_READING_PROGRESS,
+                description = "Read one book's saved local chapter and position, last reading time, and recorded reading duration. Defaults to the last read book when no identifier is given.",
+                inputSchema = objectSchema(
+                    "bookUrl" to stringSchema("Exact book URL/id from search_books."),
+                    "bookName" to stringSchema("Book title when bookUrl is unavailable."),
+                    "bookAuthor" to stringSchema("Book author."),
+                ),
             ),
             AiToolDefinition(
                 name = TOOL_LIST_BOOK_CHAPTERS,
@@ -1015,6 +1146,17 @@ class AiToolRepository(
                     "bookAuthor" to stringSchema("Optional book author filter."),
                     "limit" to intSchema("Maximum number of bookmarks to return.")
                 )
+            ),
+            AiToolDefinition(
+                name = TOOL_GET_RECENT_NOTES,
+                description = "Read recent highlights and underlined notes across books or in one book, newest edits first. Can also search these annotations by keyword.",
+                inputSchema = objectSchema(
+                    "bookUrl" to stringSchema("Optional exact book URL/id from search_books or the reading context."),
+                    "bookName" to stringSchema("Optional exact book title filter."),
+                    "bookAuthor" to stringSchema("Optional exact author filter."),
+                    "query" to stringSchema("Optional keyword in the note, selected text, or chapter title."),
+                    "limit" to intSchema("Maximum number of notes to return."),
+                ),
             ),
             AiToolDefinition(
                 name = TOOL_GET_READING_STATS,
@@ -1238,6 +1380,9 @@ class AiToolRepository(
         }
     }
 }
+
+private fun Preferences.toAiToolSettings() =
+    AiToolSettings(disabledTools = compatDsStringSet(DISABLED_TOOLS_KEY).orEmpty())
 
 private fun String.excerptAround(index: Int, maxChars: Int): String {
     if (length <= maxChars) return trim()

@@ -3,6 +3,7 @@ package io.legado.app.data.dao
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
+import androidx.room.MapColumn
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
@@ -14,6 +15,7 @@ import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.ShelfBookSummary
 import io.legado.app.domain.model.CacheableBook
 import io.legado.app.domain.model.PrivateBookFacts
+import io.legado.app.domain.model.PrivateRecordSource
 import io.legado.app.help.book.isNotShelf
 import io.legado.app.ui.main.bookshelf.BookShelfItem
 import kotlinx.coroutines.flow.Flow
@@ -27,11 +29,17 @@ data class GroupBookCount(
 private const val PRIVATE_GROUP_MASK =
     "(SELECT COALESCE(SUM(groupId), 0) FROM book_groups WHERE groupId > 0 AND isPrivate = 1)"
 
+private const val PRIVATE_RECORD_SOURCES =
+    "SELECT name, author, bookUrl, `group` AS groupMask FROM books " +
+        "WHERE isPrivate = 1 OR (`group` & $PRIVATE_GROUP_MASK) <> 0"
+
 private const val PUBLIC_GROUP_MASK =
     "(SELECT COALESCE(SUM(groupId), 0) FROM book_groups WHERE groupId > 0 AND isPrivate = 0)"
 
 private const val PUBLIC_BOOK_FILTER =
     "(`group` = 0 OR (`group` & $PRIVATE_GROUP_MASK) = 0)"
+
+private const val WEB_VISIBLE_BOOK = "isPrivate = 0 AND $PUBLIC_BOOK_FILTER"
 
 @Dao
 interface BookDao {
@@ -821,6 +829,27 @@ interface BookDao {
     @get:Query("SELECT * FROM books")
     val all: List<Book>
 
+    @get:Query("SELECT * FROM books WHERE $WEB_VISIBLE_BOOK")
+    val webShelf: List<Book>
+
+    @Query("SELECT * FROM books WHERE bookUrl = :url AND $WEB_VISIBLE_BOOK")
+    fun getWebBook(url: String): Book?
+
+    // A URL-less client cannot distinguish editions, including a formerly visible private copy.
+    @Query("""SELECT * FROM books WHERE name = :name AND author = :author AND $WEB_VISIBLE_BOOK
+        AND NOT EXISTS (SELECT 1 FROM books AS other WHERE other.name = :name
+                        AND other.author = :author AND other.bookUrl != books.bookUrl)""")
+    fun getUniqueWebBook(name: String, author: String): Book?
+
+    @Query("SELECT EXISTS(SELECT 1 FROM books WHERE (coverUrl = :path OR customCoverUrl = :path) AND $WEB_VISIBLE_BOOK)")
+    fun hasWebCover(path: String): Boolean
+
+    @Query("SELECT (:groups & $PRIVATE_GROUP_MASK) != 0")
+    fun containsPrivateGroup(groups: Long): Boolean
+
+    @Query("SELECT EXISTS(SELECT 1 FROM books WHERE originName = :name COLLATE NOCASE AND NOT ($WEB_VISIBLE_BOOK))")
+    fun hasPrivateFileName(name: String): Boolean
+
     @Query("SELECT * FROM books where type & :type > 0 and type & ${BookType.local} = 0")
     fun getByTypeOnLine(type: Int): List<Book>
 
@@ -921,6 +950,15 @@ interface BookDao {
         WHERE bookUrl = :bookUrl""")
     fun upReadAloudProgress(bookUrl: String, chapterIndex: Int, chapterPosition: Int,
         chapterTitle: String?, updatedAt: Long)
+
+    @Query("""UPDATE books SET durChapterIndex = :chapterIndex, durChapterPos = :chapterPosition,
+        durChapterTitle = :chapterTitle, durChapterTime = :updatedAt, syncTime = :syncTime
+        WHERE bookUrl = :bookUrl AND durChapterIndex = :expectedIndex AND durChapterPos = :expectedPosition
+        AND durChapterTime = :expectedTime""")
+    fun applyCloudShelfProgress(
+        bookUrl: String, expectedIndex: Int, expectedPosition: Int, expectedTime: Long,
+        chapterIndex: Int, chapterPosition: Int, chapterTitle: String?, updatedAt: Long, syncTime: Long,
+    ): Int
 
     @Query("""UPDATE books SET lastCheckCount = 0, durChapterIndex = :index, durChapterPos = :pos,
         durChapterTitle = :chapterTitle, durChapterTime = :time
@@ -1312,6 +1350,19 @@ interface BookDao {
         """
     )
     fun privateFacts(bookUrl: String): PrivateBookFacts
+
+    @Query(
+        """SELECT bookUrl, `group` AS groupMask FROM books
+           WHERE bookUrl IN (:urls) AND (isPrivate = 1 OR (`group` & $PRIVATE_GROUP_MASK) <> 0)"""
+    )
+    fun flowPrivateGroupMasks(urls: List<String>):
+            Flow<Map<@MapColumn(columnName = "bookUrl") String, @MapColumn(columnName = "groupMask") Long>>
+
+    @Query(PRIVATE_RECORD_SOURCES)
+    fun flowPrivateRecordSources(): Flow<List<PrivateRecordSource>>
+
+    @Query(PRIVATE_RECORD_SOURCES)
+    fun privateRecordSources(): List<PrivateRecordSource>
 
     @Query("UPDATE books SET isPrivate = :isPrivate WHERE bookUrl IN (:bookUrls)")
     suspend fun setBooksPrivate(bookUrls: Set<String>, isPrivate: Boolean)

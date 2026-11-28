@@ -14,6 +14,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Login
 import androidx.compose.material.icons.automirrored.filled.Toc
@@ -50,9 +51,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
+import io.legado.app.feature.reader.bookhome.supportsReaderBookHome
 import io.legado.app.constant.PageAnim
 import io.legado.app.data.entities.Book
 import io.legado.app.model.ReadBook
+import io.legado.app.ui.book.read.CLOUD_PROGRESS_ACTION_ID
 import io.legado.app.ui.book.read.MoreActionIds
 import io.legado.app.ui.book.read.ReadBookButtonConfigItem
 import io.legado.app.ui.book.read.ReadBookIntent
@@ -68,6 +71,8 @@ import io.legado.app.ui.widget.components.ReorderableConfigList
 import io.legado.app.ui.widget.components.menu.AppAction
 import io.legado.app.ui.widget.components.menu.AppActionGroup
 import io.legado.app.ui.widget.components.menu.AppActionMenu
+import io.legado.app.ui.widget.components.menu.AppChoiceDropdown
+import io.legado.app.ui.widget.components.menu.AppChoiceOption
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.reader.ReaderMenuActionSquare
 import kotlinx.collections.immutable.persistentListOf
@@ -88,6 +93,7 @@ fun ReaderMoreActionsSheet(
     state: ReadBookUiState,
     onIntent: (ReadBookIntent) -> Unit,
     onDismissRequest: () -> Unit,
+    onOpenNovelStage: (() -> Unit)? = null,
 ) {
     var editing by remember(show) { mutableStateOf(false) }
     fun dispatch(intent: ReadBookIntent) {
@@ -121,7 +127,27 @@ fun ReaderMoreActionsSheet(
             )
         } else {
             MoreActionsPager(
-                actions = orderedVisibleActions(config, specs) + MoreActionSpec(
+                actions = listOfNotNull(
+                    state.book?.takeIf { it.supportsReaderBookHome }?.let {
+                        MoreActionSpec(
+                            id = "book_home",
+                            label = stringResource(R.string.reader_book_home),
+                            icon = Icons.Default.AutoStories,
+                            onClick = { dispatch(ReadBookIntent.OpenBookHome) },
+                        )
+                    },
+                    onOpenNovelStage?.let { open ->
+                        MoreActionSpec(
+                            id = "novel_stage",
+                            label = stringResource(R.string.experiment_stage),
+                            icon = Icons.Default.AutoStories,
+                            onClick = {
+                                onDismissRequest()
+                                open()
+                            },
+                        )
+                    },
+                ) + orderedVisibleActions(config, specs) + MoreActionSpec(
                     id = "configure_more_actions",
                     label = stringResource(R.string.more_actions_config),
                     icon = Icons.Default.Settings,
@@ -464,6 +490,10 @@ private fun moreActionSpecs(
         applicable = state.inBookshelf && state.isReadingProgressSyncConfigured,
         onClick = { dispatch(ReadBookIntent.MenuCoverProgress) }),
     MoreActionSpec(
+        CLOUD_PROGRESS_ACTION_ID, stringResource(R.string.cloud_progress_title), Icons.Default.History,
+        applicable = isReadMenuActionApplicable(CLOUD_PROGRESS_ACTION_ID, state),
+        onClick = { dispatch(ReadBookIntent.MenuCloudProgress) }),
+    MoreActionSpec(
         "bubble_style", stringResource(R.string.bubble_config), Icons.Default.Comment,
         onClick = { onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.BubbleStyle)) }),
     MoreActionSpec(
@@ -484,9 +514,7 @@ private const val ReaderMoreRefreshGroup = "reader_more_refresh"
 private const val ReaderMoreRefreshDur = "reader_more_refresh_dur"
 private const val ReaderMoreRefreshAfter = "reader_more_refresh_after"
 private const val ReaderMoreRefreshAll = "reader_more_refresh_all"
-private const val ReaderMoreImageStyleGroup = "reader_more_image_style"
 private const val ReaderMoreImageStyleIdPrefix = "reader_more_image_style:"
-private const val ReaderMorePageAnimGroup = "reader_more_page_anim"
 private const val ReaderMorePageAnimIdPrefix = "reader_more_page_anim:"
 
 @Composable
@@ -503,23 +531,16 @@ private fun ImageStyleDropdown(
         R.string.image_style_text to Book.imgStyleText,
         R.string.image_style_single to Book.imgStyleSingle,
     )
-    AppActionMenu(
-        groups = persistentListOf(
-            AppActionGroup(
-                id = ReaderMoreImageStyleGroup,
-                actions = options.map { (label, style) ->
-                    AppAction(
-                        id = "$ReaderMoreImageStyleIdPrefix$style",
-                        label = stringResource(label),
-                        selected = currentStyle == style,
-                    )
-                }.toImmutableList(),
-            ),
-        ),
-        onAction = { id ->
+    AppChoiceDropdown(
+        options = options.map { (label, style) ->
+            AppChoiceOption("$ReaderMoreImageStyleIdPrefix$style", stringResource(label))
+        }.toImmutableList(),
+        selectedId = "$ReaderMoreImageStyleIdPrefix$currentStyle",
+        onSelect = { id ->
             options.firstOrNull { (_, style) -> style == id.removePrefix(ReaderMoreImageStyleIdPrefix) }
                 ?.let { (_, style) -> onIntent(ReadBookIntent.MenuImageStyle(style)) }
         },
+        title = stringResource(R.string.image_style),
         modifier = modifier,
         embeddedExpanded = expanded,
         onDismissRequest = onDismissRequest,
@@ -549,20 +570,12 @@ private fun PageAnimDropdown(
         R.string.page_anim_fade to PageAnim.fadePageAnim,
         R.string.page_anim_none to PageAnim.noAnim,
     )
-    AppActionMenu(
-        groups = persistentListOf(
-            AppActionGroup(
-                id = ReaderMorePageAnimGroup,
-                actions = pageAnimOptions.map { (label, value) ->
-                    AppAction(
-                        id = "$ReaderMorePageAnimIdPrefix$value",
-                        label = stringResource(label),
-                        selected = currentPageAnim == value,
-                    )
-                }.toImmutableList(),
-            ),
-        ),
-        onAction = { id ->
+    AppChoiceDropdown(
+        options = pageAnimOptions.map { (label, value) ->
+            AppChoiceOption("$ReaderMorePageAnimIdPrefix$value", stringResource(label))
+        }.toImmutableList(),
+        selectedId = "$ReaderMorePageAnimIdPrefix$currentPageAnim",
+        onSelect = { id ->
             id.removePrefix(ReaderMorePageAnimIdPrefix).toIntOrNull()
                 ?.takeIf { value -> pageAnimOptions.any { (_, option) -> option == value } }
                 ?.let { value ->
@@ -571,6 +584,7 @@ private fun PageAnimDropdown(
                     onIntent(ReadBookIntent.PageAnimChanged)
                 }
         },
+        title = stringResource(R.string.book_page_anim),
         modifier = modifier,
         embeddedExpanded = expanded,
         onDismissRequest = onDismissRequest,

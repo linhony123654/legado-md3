@@ -77,9 +77,6 @@ class S3BackupRepository(
             if (downloaded == null) throw IOException("The S3 backup file is missing")
             val data = File(temp, "data")
             CloudZipExtractor.extract(zip, data)
-            if (data.listFiles()?.none { it.isFile && it.name in recognizedBackupFiles } != false) {
-                throw IOException("The S3 archive contains no app backup data")
-            }
             BackupRestoreLock.withLock {
                 Restore.restoreUnzipped(data.absolutePath)
                 LocalConfig.lastBackup = System.currentTimeMillis()
@@ -93,7 +90,4 @@ class S3BackupRepository(
         name.startsWith("backup") && name.endsWith(".zip", ignoreCase = true) &&
             '/' !in name && '\\' !in name
 
-    private companion object {
-        val recognizedBackupFiles = setOf("config.xml", "bookshelf.json", "bookSource.json")
-    }
 }

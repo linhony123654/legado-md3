@@ -5,9 +5,13 @@ import android.provider.OpenableColumns
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
 import io.legado.app.constant.AppLog
+import io.legado.app.domain.model.ReadingAssetKind
 import io.legado.app.help.DefaultData
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.help.config.ReadStyleResolver
+import io.legado.app.help.fontDir
+import io.legado.app.help.storage.acceptsAssetName
+import io.legado.app.help.storage.installReadingAsset
 import io.legado.app.utils.FileUtils
 import io.legado.app.utils.GSON
 import io.legado.app.utils.compress.ZipUtils
@@ -19,9 +23,9 @@ import io.legado.app.utils.fromJsonObject
 import io.legado.app.utils.getFile
 import io.legado.app.utils.isContentScheme
 import io.legado.app.utils.printOnDebug
+import kotlinx.coroutines.runBlocking
 import splitties.init.appCtx
 import java.io.File
-import java.io.InputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -85,38 +89,9 @@ class ReadStyleRepository(
         return list
     }
 
-    fun clearBgAndCache(configs: List<ReadBookConfig.Config>) {
-        val bgs = hashSetOf<String>()
-        configs.forEach { config ->
-            repeat(3) {
-                config.getBgPath(it)?.let { path ->
-                    bgs.add(path)
-                }
-            }
-        }
-        appCtx.externalFiles.getFile("bg").listFiles()?.forEach {
-            if (!bgs.contains(it.absolutePath)) {
-                it.delete()
-            }
-        }
+    fun clearStyleCache() {
         FileUtils.delete(appCtx.externalCache.getFile("readConfig"))
         FileUtils.delete(FileUtils.getPath(appCtx.externalCache, "readConfig.zip"))
-    }
-
-    fun saveBackgroundImage(inputStream: InputStream, displayName: String?): String {
-        val bgDir = appCtx.externalFiles.getFile("bg")
-        bgDir.mkdirs()
-        val safeName = displayName
-            ?.let { File(it).name }
-            ?.takeIf { it.isNotBlank() }
-            ?: "read_bg.jpg"
-        val baseName = File(safeName).nameWithoutExtension.ifBlank { "read_bg" }
-        val extension = File(safeName).extension.ifBlank { "jpg" }
-        val bgFile = File(bgDir, "${baseName}_${System.currentTimeMillis()}.$extension")
-        if (!FileUtils.writeInputStream(bgFile, inputStream)) {
-            error("save read background image failed")
-        }
-        return bgFile.absolutePath
     }
 
     fun export(config: ReadBookConfig.Config): ByteArray {
@@ -130,9 +105,15 @@ class ReadStyleRepository(
         exportConfig = addBackgroundFile(exportDir, exportConfig, 0, exportFiles)
         exportConfig = addBackgroundFile(exportDir, exportConfig, 1, exportFiles)
         exportConfig = addBackgroundFile(exportDir, exportConfig, 2, exportFiles)
+        val packedFonts = mutableMapOf<String, String>()
+        fun packFont(path: String): String = packedFonts.getOrPut(path) {
+            addAssetFile(exportDir, path, exportFiles)
+        }
         exportConfig = exportConfig.copy(
-            textFont = addAssetFile(exportDir, exportConfig.textFont, exportFiles),
-            titleFont = addAssetFile(exportDir, exportConfig.titleFont, exportFiles),
+            textFont = packFont(exportConfig.textFont),
+            titleFont = packFont(exportConfig.titleFont),
+            headerFont = packFont(exportConfig.headerFont),
+            footerFont = packFont(exportConfig.footerFont),
         )
         HighlightRuleAssetTransfer.prepareExport(
             rules = exportConfig.highlightRules,
@@ -228,9 +209,16 @@ class ReadStyleRepository(
         var config: ReadBookConfig.Config =
             prepareConfig(GSON.fromJsonObject<ReadBookConfig.Config>(configFile.readText()).getOrThrow())
 
+        // Style file operations run on IO. Use the same atomic font installation as backup restore.
+        config = runBlocking {
+            config.copy(
+                textFont = importFont(configDir, config.textFont),
+                titleFont = importFont(configDir, config.titleFont),
+                headerFont = importFont(configDir, config.headerFont),
+                footerFont = importFont(configDir, config.footerFont),
+            )
+        }
         config = config.copy(
-            textFont = importFont(configDir, config.textFont),
-            titleFont = importFont(configDir, config.titleFont),
             bgStr = importBackground(configDir, config.bgType, config.bgStr),
             bgStrNight = importBackground(configDir, config.bgTypeNight, config.bgStrNight),
             bgStrEInk = importBackground(configDir, config.bgTypeEInk, config.bgStrEInk),
@@ -314,7 +302,16 @@ class ReadStyleRepository(
             return ""
         }
         val fileName = assetFileName(sourcePath) ?: return ""
-        val target = exportDir.getFile(fileName)
+        var target = exportDir.getFile(fileName)
+        val baseName = target.nameWithoutExtension
+        val extension = target.extension
+        var suffix = 2
+        while (target.exists()) {
+            target = exportDir.getFile(buildString {
+                append(baseName).append('-').append(suffix++)
+                if (extension.isNotEmpty()) append('.').append(extension)
+            })
+        }
         // 三种来源都要能读：相册选的图是 content://（必须走 ContentResolver）、
         // 老主题包里可能是相对路径（先归一化）、正常情况是绝对路径。
         // 读不到就跳过这一张（原来的写法在这里会抛 FileNotFoundException/EACCES，
@@ -377,19 +374,15 @@ class ReadStyleRepository(
         }.getOrDefault(false)
     }
 
-    private fun importFont(configDir: File, fontName: String): String {
-        if (fontName.isEmpty()) {
-            return ""
-        }
-        val fontPath = FileUtils.getPath(appCtx.externalFiles, "font", fontName)
-        val fontFile = configDir.getFile(fontName)
-        return if (fontFile.exists()) {
-            if (!FileUtils.exist(fontPath)) {
-                fontFile.copyTo(File(fontPath))
-            }
-            fontPath
-        } else {
-            ""
+    private suspend fun importFont(configDir: File, fontName: String): String {
+        if (fontName.isBlank()) return ""
+        val fontFile = configDir.getFile(fontName).canonicalFile
+        val kind = ReadingAssetKind.Font
+        if (!fontFile.toPath().startsWith(configDir.canonicalFile.toPath()) ||
+            !fontFile.isFile || !kind.acceptsAssetName(fontFile.name)
+        ) return ""
+        return fontFile.inputStream().use {
+            installReadingAsset(it, fontDir(appCtx), kind, fontFile.name, validate = false).absolutePath
         }
     }
 }

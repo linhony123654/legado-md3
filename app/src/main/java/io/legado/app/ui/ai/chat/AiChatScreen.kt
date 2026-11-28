@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
@@ -145,6 +146,7 @@ fun AiChatScreen(
     var bottomOverlayHeightPx by remember { mutableIntStateOf(0) }
     var initiallyPositionedConversationId by remember { mutableStateOf<String?>(null) }
     var errorDialogMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var showToolManagement by rememberSaveable { mutableStateOf(false) }
     val snackbarActionLabel = stringResource(R.string.details)
     val errorDialogTitle = stringResource(R.string.error_details)
     val currentConversation = state.conversations.firstOrNull {
@@ -567,6 +569,11 @@ fun AiChatScreen(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             MediumTonalButton(
+                                onClick = { showToolManagement = true },
+                                icon = Icons.Default.Build,
+                                contentDescription = stringResource(R.string.ai_tool_management),
+                            )
+                            MediumTonalButton(
                                 onClick = { scope.launch { drawerState.open() } },
                                 icon = Icons.Default.Menu,
                                 contentDescription = stringResource(R.string.ai_recent_chats)
@@ -582,6 +589,13 @@ fun AiChatScreen(
             }
         }
     }
+
+    AiChatToolsSheet(
+        show = showToolManagement,
+        tools = state.tools,
+        onDismiss = { showToolManagement = false },
+        onEnabledChange = { name, enabled -> onIntent(AiChatIntent.SetToolEnabled(name, enabled)) },
+    )
 
     AppAlertDialog(
         show = errorDialogMessage != null,

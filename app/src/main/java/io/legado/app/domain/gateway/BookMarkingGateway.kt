@@ -18,6 +18,7 @@ interface BookMarkingGateway {
     fun flowByBook(bookName: String, bookAuthor: String): Flow<List<BookMarking>>
     suspend fun getById(id: String): BookMarking?
     suspend fun upsert(bookMarking: BookMarking)
+    suspend fun replaceIfUnchanged(original: BookMarking, updated: BookMarking): Boolean
     suspend fun setEnabled(id: String, enabled: Boolean)
     suspend fun delete(id: String)
 }

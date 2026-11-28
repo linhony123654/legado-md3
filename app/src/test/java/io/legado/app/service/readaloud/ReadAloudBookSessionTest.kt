@@ -6,6 +6,8 @@ import android.text.TextPaint
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
+import io.legado.app.domain.gateway.ReadingProgressGateway
+import io.legado.app.domain.model.ReadingProgress
 import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.domain.gateway.AppShellSettingsGateway
 import io.legado.app.domain.gateway.ThemeSettingsGateway
@@ -158,6 +160,31 @@ class ReadAloudBookSessionTest {
         assertEquals(b.bookUrl, ReadBook.book?.bookUrl)
         assertEquals(5, ReadBook.durChapterIndex)
         assertEquals(20, ReadBook.durChapterPos)
+    }
+
+    @Test
+    fun cloudSamplesUseTheSourceTitleWhilePlaybackPersistsTheDisplayTitle() = runBlocking {
+        var captured: ReadingProgress? = null
+        val type = ReadingProgressGateway::class.java
+        val gateway = java.lang.reflect.Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { proxy, method, args ->
+            when (method.name) {
+                "capture" -> { captured = args[1] as ReadingProgress; null }
+                "toString" -> "Capturing reading progress gateway"
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> proxy === args[0]
+                else -> error("Unexpected gateway operation: ${method.name}")
+            }
+        } as ReadingProgressGateway
+        org.koin.core.context.loadKoinModules(module { single<ReadingProgressGateway> { gateway } })
+        val session = ReadAloud.bookSession
+        session.selectChapter(6)
+        val prepared = session.prepareChapter()
+        val input = requireNotNull(prepared.input)
+        session.adopt(prepared.copy(input = input.copy(displayTitle = "Formatted title")))
+        session.updateProgress(12, forceSave = true)
+        globalExecutor.submit {}.get(5, TimeUnit.SECONDS)
+        assertEquals(input.chapter.title, captured?.durChapterTitle)
+        assertEquals("Formatted title", appDb.bookDao.getBook(a.bookUrl)?.durChapterTitle)
     }
 
     @Test

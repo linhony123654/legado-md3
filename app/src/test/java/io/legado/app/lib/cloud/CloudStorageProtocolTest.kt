@@ -2,15 +2,22 @@ package io.legado.app.lib.cloud
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import io.legado.app.data.repository.WebDavReadingProgressFile
 import io.legado.app.domain.model.settings.S3Container
+import io.legado.app.lib.webdav.Authorization
+import io.legado.app.lib.webdav.WebDav
+import io.legado.app.lib.webdav.WebDavException
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.net.InetSocketAddress
+import java.net.ProtocolException
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -129,6 +136,101 @@ class CloudStorageProtocolTest {
                 ),
                 calls,
             )
+        }
+    }
+
+    @Test
+    fun legacyWebDavUsesPlatformTlsAndReportsServerFailures() = runBlocking {
+        val defaults = OkHttpClient()
+        assertEquals(defaults.hostnameVerifier, cloudHttpClient.hostnameVerifier)
+        assertEquals(
+            defaults.x509TrustManager!!.acceptedIssuers.toSet(),
+            cloudHttpClient.x509TrustManager!!.acceptedIssuers.toSet(),
+        )
+        assertFalse(cloudHttpClient.followSslRedirects)
+
+        val authorization = Authorization("account", "test-password")
+        withServer({ exchange ->
+            val status = when (exchange.requestURI.path) {
+                "/moved" -> {
+                    exchange.responseHeaders.add("Location", "/ready")
+                    301
+                }
+                "/ready" -> if (exchange.requestMethod == "PROPFIND" &&
+                    exchange.requestHeaders.getFirst("Authorization") == authorization.data) 207 else 401
+                "/unavailable" -> 503
+                else -> 403
+            }
+            exchange.reply(status)
+        }) { endpoint ->
+            assertTrue(WebDav("$endpoint/ready", authorization).check())
+            assertTrue(WebDav("$endpoint/moved", authorization).check())
+            assertFalse(WebDav("$endpoint/denied", authorization).check())
+            val failure = runCatching { WebDav("$endpoint/unavailable", authorization).check() }.exceptionOrNull()
+            assertTrue(failure is WebDavException)
+        }
+    }
+
+    @Test
+    fun legacyWebDavFollowsProviderDownloadRedirectWithoutCredentials() = runBlocking {
+        val auth = Authorization("account", "test-password")
+        withServer({ exchange ->
+            val status = if (exchange.requestHeaders.getFirst("Authorization") == null) 200 else 403
+            exchange.reply(status, "book")
+        }) { content ->
+            withServer({ exchange ->
+                exchange.responseHeaders.add("Location", "$content/book")
+                exchange.reply(302)
+            }) { endpoint ->
+                assertEquals("book", WebDav("$endpoint/book", auth).download().decodeToString())
+            }
+        }
+    }
+
+    @Test
+    fun progressReadsFollowProviderRedirectsButConditionalWritesStayAtTheDavOrigin() = runBlocking {
+        val delivered = CopyOnWriteArrayList<String>()
+        val progress = """{"name":"Two Books","author":"Author","durChapterIndex":4,"durChapterPos":3,"durChapterTime":25}"""
+        withServer({ exchange ->
+            delivered += "${exchange.requestMethod}:${exchange.requestHeaders.getFirst("Authorization")}"
+            exchange.reply(200, progress)
+        }) { content ->
+            withServer({ exchange ->
+                exchange.responseHeaders.add("Location", "$content/head")
+                exchange.reply(307)
+            }) { dav ->
+                val backend = WebDavCloudStorageBackend(
+                    "$dav/dav/".toHttpUrl(), "account", "test-password", encodedPaths = true,
+                )
+                val file = WebDavReadingProgressFile(backend, "Two Books", "Author")
+                assertEquals(4, file.head()?.progress?.durChapterIndex)
+                val result = runCatching {
+                    backend.put("bookProgress/head.json", "{}".toRequestBody(), CloudWriteCondition.Matches("\"old\""))
+                }
+                assertTrue(result.exceptionOrNull() is ProtocolException)
+                assertEquals(listOf("GET:null"), delivered.toList())
+            }
+        }
+    }
+
+    @Test
+    fun sameOriginDavRedirectRetainsWriteBodyVersionAndAuthentication() = runBlocking {
+        val calls = CopyOnWriteArrayList<List<String>>()
+        withServer({ exchange ->
+            if (exchange.requestURI.path == "/dav/head.json") {
+                exchange.responseHeaders.add("Location", "/objects/head.json")
+                exchange.reply(302)
+            } else {
+                calls += listOf(
+                    exchange.requestMethod, exchange.requestHeaders.getFirst("If-Match").orEmpty(),
+                    exchange.requestHeaders.getFirst("Authorization").orEmpty(), exchange.requestBody.reader().readText(),
+                )
+                exchange.reply(204)
+            }
+        }) { dav ->
+            val backend = WebDavCloudStorageBackend("$dav/dav/".toHttpUrl(), "account", "test-password")
+            backend.put("head.json", "updated".toRequestBody(), CloudWriteCondition.Matches("\"old\""))
+            assertEquals(listOf(listOf("PUT", "\"old\"", Authorization("account", "test-password").data, "updated")), calls.toList())
         }
     }
 

@@ -9,7 +9,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "node --test scripts/chapter-progress.test.mjs && run-p type-check \"build-only {@}\" -- && node ./scripts/sync.js",
+    "build:standalone": "node --test scripts/*.test.mjs && pnpm type-check && vite build --mode standalone",
+    "build": "node --test scripts/*.test.mjs && run-p type-check \"build-only {@}\" -- && node ./scripts/sync.js",
     "preview": "vite preview",
     "build-only": "vite build",
     "type-check": "vue-tsc --build --force",

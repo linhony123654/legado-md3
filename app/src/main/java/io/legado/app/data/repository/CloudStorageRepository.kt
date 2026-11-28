@@ -4,6 +4,7 @@ import io.legado.app.domain.gateway.BackupSettingsGateway
 import io.legado.app.domain.model.settings.BackupSettings
 import io.legado.app.domain.model.settings.CloudStorageType
 import io.legado.app.domain.model.settings.S3Container
+import io.legado.app.help.AppWebDav
 import io.legado.app.lib.cloud.CloudStorageBackend
 import io.legado.app.lib.cloud.CloudWriteCondition
 import io.legado.app.lib.cloud.S3CloudStorageBackend
@@ -37,22 +38,44 @@ class CloudStorageRepository(private val settings: BackupSettingsGateway) {
         }
     }
 
-    internal fun cacheBackend(config: BackupSettings): CloudStorageBackend? {
-        if (config.cloud.type == CloudStorageType.S3) {
-            val container = config.cloud.cacheContainer ?: return null
-            val backend = S3CloudStorageBackend(container)
-            return object : CloudStorageBackend by backend {
-                override suspend fun put(path: String, body: RequestBody, condition: CloudWriteCondition?) {
-                    putS3(container, path, body, condition)
-                }
+    internal fun cacheBackend(config: BackupSettings): CloudStorageBackend? =
+        when (config.cloud.type) {
+            CloudStorageType.S3 -> config.cloud.cacheContainer?.let(::managedS3Backend)
+            CloudStorageType.WEBDAV -> webDavBackend(config)
+        }
 
-                override suspend fun delete(path: String) = writes.withLock {
-                    val size = backend.objectSize(path) ?: return@withLock
-                    backend.delete(path)
-                    updateUsage(container) { it - size }
-                }
+    internal fun progressBackend(config: BackupSettings): CloudStorageBackend? =
+        when (config.cloud.type) {
+            CloudStorageType.S3 -> config.cloud.defaultContainer?.let(::managedS3Backend)
+            CloudStorageType.WEBDAV -> webDavBackend(config)
+        }
+
+    internal fun legacyProgressBackend(config: BackupSettings): CloudStorageBackend {
+        val root = AppWebDav.rootUrl(config)
+            .replace("davs://", "https://").replace("dav://", "http://").toHttpUrlOrNull()
+            ?: throw IOException("Invalid WebDAV URL")
+        require(root.username.isEmpty() && root.password.isEmpty() && root.query == null && root.fragment == null) {
+            "Invalid WebDAV URL"
+        }
+        return WebDavCloudStorageBackend(root, config.webDavAccount, config.webDavPassword, encodedPaths = true)
+    }
+
+    private fun managedS3Backend(container: S3Container): CloudStorageBackend {
+        val backend = S3CloudStorageBackend(container)
+        return object : CloudStorageBackend by backend {
+            override suspend fun put(path: String, body: RequestBody, condition: CloudWriteCondition?) {
+                putS3(container, path, body, condition)
+            }
+
+            override suspend fun delete(path: String) = writes.withLock {
+                val size = backend.objectSize(path) ?: return@withLock
+                backend.delete(path)
+                updateUsage(container) { it - size }
             }
         }
+    }
+
+    private fun webDavBackend(config: BackupSettings): CloudStorageBackend? {
         if (config.webDavAccount.isBlank() || config.webDavPassword.isBlank()) return null
         val raw = config.webDavUrl.trim().ifBlank { "https://dav.jianguoyun.com/dav/" }
             .replace("davs://", "https://").replace("dav://", "http://")

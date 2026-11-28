@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cloud_setup_group">新裝置移轉</string>
+    <string name="cloud_setup_import">匯入移轉包</string>
+    <string name="cloud_setup_import_summary">載入舊裝置的雲端儲存與同步設定</string>
+    <string name="cloud_setup_export">匯出移轉包</string>
+    <string name="cloud_setup_export_summary">將雲端儲存與同步設定儲存為加密檔案</string>
+    <string name="cloud_setup_password">移轉包密碼</string>
+    <string name="cloud_setup_confirm_password">再次輸入移轉包密碼</string>
+    <string name="cloud_setup_export_password_summary">移轉包包含雲端儲存憑證。請設定 %1$d–%2$d 個字元的密碼，匯入時使用。</string>
+    <string name="cloud_setup_import_password_summary">輸入密碼後將匯入雲端儲存與同步設定。同一個 S3 容器的設定會更新。</string>
+    <string name="cloud_setup_password_mismatch">兩次輸入的密碼不同。</string>
+    <string name="cloud_setup_choose_destination">選擇儲存位置</string>
+    <string name="cloud_setup_invalid_file">請選擇舊裝置匯出的移轉包。</string>
+    <string name="cloud_setup_invalid_password">密碼錯誤或移轉包已損毀。</string>
+    <string name="cloud_setup_read_failed">無法匯入移轉包。</string>
+    <string name="cloud_setup_export_failed">無法匯出移轉包。</string>
+    <string name="cloud_setup_exported">移轉包已儲存。</string>
+    <string name="cloud_setup_applied">雲端設定已匯入</string>
+    <string name="cloud_setup_applied_summary">可以從雲端備份繼續還原書架、筆記和閱讀設定。</string>
+    <string name="cloud_setup_open_backups">檢視雲端備份</string>
+</resources>

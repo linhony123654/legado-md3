@@ -18,10 +18,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,6 +34,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,14 +50,18 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
+import io.legado.app.data.repository.WebReadingViewProblem
 import io.legado.app.ui.book.readRecord.component.ReadingTimeBarChartCard
 import io.legado.app.ui.book.readRecord.component.StatItem
 import io.legado.app.ui.book.readRecord.component.StatsGridCard
@@ -68,26 +76,37 @@ import io.legado.app.ui.widget.components.image.cover.CoilBookCover
 import io.legado.app.ui.widget.components.privacy.PrivateLockedCover
 import io.legado.app.ui.widget.components.privacy.PrivateRecordKey
 import io.legado.app.ui.widget.components.privacy.rememberPrivateLockedRecords
+import io.legado.app.ui.widget.components.privacy.rememberPrivateRecordVisibility
+import io.legado.app.ui.widget.components.privacy.PrivateRecordVisibility
 import io.legado.app.ui.widget.components.tabRow.AppTabRow
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassMediumFlexibleTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import org.koin.androidx.compose.koinViewModel
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReadRecordOverviewRouteScreen(
+internal fun ReadRecordOverviewRouteScreen(
     viewModel: ReadRecordOverviewViewModel = koinViewModel(),
     onBackClick: () -> Unit,
     onBookClick: (String, String) -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val sharedReadingAddress by viewModel.sharedReadingAddress.collectAsStateWithLifecycle()
+    val shared by viewModel.sharedReading.collectAsStateWithLifecycle()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        viewModel.onIntent(ReadRecordOverviewIntent.RefreshSharedReading)
+    }
     ReadRecordOverviewScreen(
         state = state,
+        sharedReadingAvailable = sharedReadingAddress != null,
+        shared = shared,
         onIntent = viewModel::onIntent,
         loadBookCover = viewModel::getBookCover,
         onBackClick = onBackClick,
@@ -97,15 +116,36 @@ fun ReadRecordOverviewRouteScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReadRecordOverviewScreen(
+internal fun ReadRecordOverviewScreen(
     state: ReadRecordOverviewUiState,
+    sharedReadingAvailable: Boolean,
+    shared: SharedReadingState?,
     onIntent: (ReadRecordOverviewIntent) -> Unit,
     loadBookCover: suspend (String, String) -> String?,
     onBackClick: () -> Unit,
     onBookClick: (String, String) -> Unit,
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
-    val listState = rememberLazyListState()
+    val localList = rememberLazyListState()
+    val sharedList = rememberLazyListState()
+    val listState = if (shared == null) localList else sharedList
+    val report = shared as? SharedReadingState.Ready
+    val reportKeys = remember(report?.books, report?.sessions) {
+        buildList {
+            report?.books?.forEach { add(PrivateRecordKey(it.bookName, it.bookAuthor)) }
+            report?.sessions?.forEach { add(PrivateRecordKey(it.name, it.author)) }
+        }
+    }
+    // The server supplies at most ten ranked titles. Its totals also include unnamed contributors.
+    val visibility = rememberPrivateRecordVisibility(reportKeys, report != null && report.bookCount > report.books.size)
+    val localKeys = remember(shared == null, state.periodContributors, state.heatmapContributors) {
+        if (shared != null) emptyList() else (state.periodContributors + state.heatmapContributors).map { (name, author) ->
+            PrivateRecordKey(name, author)
+        }
+    }
+    val localLocked = rememberPrivateLockedRecords(localKeys)
+    val showPeriodStats = localLocked.none { (it.name to it.author) in state.periodContributors }
+    val showHeatmap = localLocked.none { (it.name to it.author) in state.heatmapContributors }
 
     AppScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -145,13 +185,22 @@ fun ReadRecordOverviewScreen(
                 bottom = padding.calculateBottomPadding() + 16.dp
             )
         ) {
-            if (state.period != ReadPeriod.ALL && state.dailyTimeData.isNotEmpty()) {
+            if (sharedReadingAvailable) {
+                item(key = "reading-scope") {
+                    SharedReadingControls(shared, onIntent)
+                }
+            }
+            if (shared != null) {
+                sharedReadingItems(shared, visibility, onIntent, loadBookCover, onBookClick)
+                return@LazyColumn
+            }
+            if (showPeriodStats && state.period != ReadPeriod.ALL && state.dailyTimeData.isNotEmpty()) {
                 item {
                     ReadingTimeBarChartCard(data = state.dailyTimeData, period = state.period)
                 }
             }
 
-            item {
+            if (showPeriodStats) item {
                 val readingTime = ReadRecordFormatter.hourMinuteDuration(state.totalTime)
                 val readingTimeText = when {
                     readingTime.hours > 0 && readingTime.minutes > 0 -> stringResource(
@@ -184,9 +233,7 @@ fun ReadRecordOverviewScreen(
                 StatsGridCard(title = stringResource(R.string.reading_data), items = stats)
             }
 
-            item {
-                HeatmapCard(state)
-            }
+            if (showHeatmap) item { HeatmapCard(state) }
 
             if (state.topBooks.isNotEmpty()) {
                 item {
@@ -196,6 +243,127 @@ fun ReadRecordOverviewScreen(
 
             item {
                 ReadingCalendarCard(state, loadBookCover)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SharedReadingControls(shared: SharedReadingState?, onIntent: (ReadRecordOverviewIntent) -> Unit) {
+    GlassCard(modifier = Modifier.fillMaxWidth().adaptiveHorizontalPadding(vertical = 8.dp)) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (shared != null) {
+                AppText(stringResource(R.string.web_reading_statistics),
+                    style = LegadoTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+                AppText(stringResource(R.string.web_reading_statistics_scope), style = LegadoTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MediumPlainButton(
+                    text = stringResource(if (shared == null) R.string.web_reading_statistics else R.string.web_reading_this_device),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = {
+                        onIntent(if (shared == null) ReadRecordOverviewIntent.ShowSharedReading
+                            else ReadRecordOverviewIntent.ShowLocalReading)
+                    },
+                )
+                if (shared != null) {
+                    MediumPlainButton(
+                        text = stringResource(R.string.refresh),
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        enabled = shared !is SharedReadingState.Loading,
+                        onClick = { onIntent(ReadRecordOverviewIntent.RefreshSharedReading) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.sharedReadingItems(
+    shared: SharedReadingState,
+    visibility: PrivateRecordVisibility,
+    onIntent: (ReadRecordOverviewIntent) -> Unit,
+    loadBookCover: suspend (String, String) -> String?,
+    onBookClick: (String, String) -> Unit,
+) {
+    when (shared) {
+        SharedReadingState.Loading -> item(key = "shared-loading") {
+            Column(Modifier.adaptiveHorizontalPadding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppText(stringResource(R.string.loading))
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+        is SharedReadingState.Failed -> item(key = "shared-error") {
+            val message = when (shared.problem) {
+                WebReadingViewProblem.Unpaired -> R.string.web_reading_pair_required
+                WebReadingViewProblem.Unauthorized -> R.string.web_shelf_unauthorized
+                WebReadingViewProblem.PermissionRequired -> R.string.web_reading_view_permission
+                WebReadingViewProblem.Unsupported -> R.string.web_reading_unsupported
+                WebReadingViewProblem.Unavailable -> R.string.web_shelf_unreachable
+            }
+            AppText(stringResource(message), modifier = Modifier.adaptiveHorizontalPadding(vertical = 16.dp))
+        }
+        is SharedReadingState.Ready -> {
+            if (visibility.showTotals) item(key = "shared-totals") {
+                StatsGridCard(stringResource(R.string.reading_data), listOf(
+                    StatItem(stringResource(R.string.reading_time), ReadRecordFormatter.formatDuration(shared.totalTime)),
+                    StatItem(stringResource(R.string.reading_days), stringResource(R.string.days_format, shared.readingDays)),
+                    StatItem(stringResource(R.string.total_read_books), stringResource(R.string.books_format, shared.bookCount)),
+                ))
+            }
+            if (visibility.showTotals && shared.totalTime > 0 && shared.buckets.isNotEmpty()) {
+                item(key = "shared-distribution") {
+                    ReadingTimeBarChartCard(shared.buckets, ReadPeriod.valueOf(shared.period.kind.uppercase()))
+                }
+            }
+            val visibleBooks = shared.books.filterNot { PrivateRecordKey(it.bookName, it.bookAuthor) in visibility.locked }
+            if (visibleBooks.isNotEmpty()) {
+                item(key = "shared-top") { TopReadingListCard(visibleBooks, loadBookCover, onBookClick, emptySet()) }
+            }
+            item(key = "shared-sessions") {
+                AppText(stringResource(R.string.web_reading_sessions),
+                    style = LegadoTheme.typography.titleMedium,
+                    modifier = Modifier.adaptiveHorizontalPadding(vertical = 12.dp).semantics { heading() })
+            }
+            if (shared.sessions.isEmpty()) {
+                item(key = "shared-no-sessions") {
+                    AppText(stringResource(R.string.web_reading_sessions_empty),
+                        modifier = Modifier.adaptiveHorizontalPadding(vertical = 8.dp))
+                }
+            }
+            items(shared.sessions, key = { it.id }) { session ->
+                if (PrivateRecordKey(session.name, session.author) !in visibility.locked) {
+                    val formatter = remember(shared.period.zone) {
+                        DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM)
+                            .withZone(shared.period.zone)
+                    }
+                    GlassCard(modifier = Modifier.fillMaxWidth().adaptiveHorizontalPadding(vertical = 4.dp)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            AppText(session.name, style = LegadoTheme.typography.titleSmall)
+                            val source = if (session.origin == "android") R.string.web_reading_source_android else R.string.web_reading_source_web
+                            AppText(stringResource(R.string.web_reading_session_detail, stringResource(source), session.chapter + 1,
+                                ReadRecordFormatter.formatDuration(session.endMs - session.startMs)),
+                                style = LegadoTheme.typography.bodySmall)
+                            AppText(stringResource(R.string.web_reading_session_range,
+                                formatter.format(Instant.ofEpochMilli(session.startMs)),
+                                formatter.format(Instant.ofEpochMilli(session.endMs))), style = LegadoTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+            if (shared.next != null) {
+                item(key = "shared-load-more") {
+                    MediumPlainButton(
+                        text = stringResource(when {
+                            shared.loadingPage -> R.string.loading
+                            shared.pageFailed -> R.string.retry
+                            else -> R.string.web_reading_load_more
+                        }),
+                        modifier = Modifier.adaptiveHorizontalPadding(vertical = 8.dp).heightIn(min = 48.dp),
+                        enabled = !shared.loadingPage,
+                        onClick = { onIntent(ReadRecordOverviewIntent.LoadMoreSharedSessions) },
+                    )
+                }
             }
         }
     }
@@ -320,8 +488,11 @@ fun HeatmapCard(state: ReadRecordOverviewUiState) {
 fun TopReadingListCard(
     topBooks: List<ReadBookRanking>,
     loadBookCover: suspend (String, String) -> String?,
-    onBookClick: (String, String) -> Unit
+    onBookClick: (String, String) -> Unit,
+    locked: Set<PrivateRecordKey>? = null,
 ) {
+    val keys = remember(topBooks) { topBooks.map { PrivateRecordKey(it.bookName, it.bookAuthor) } }
+    val lockedBooks = locked ?: rememberPrivateLockedRecords(keys)
     GlassCard(
         modifier = Modifier
             .fillMaxWidth()
@@ -353,8 +524,7 @@ fun TopReadingListCard(
                 }
                 // 私密且未获准：封面走模糊、文字一律不渲染，读屏描述同样不给
                 val overviewKey = PrivateRecordKey(book.bookName, book.bookAuthor)
-                val overviewLocked =
-                    overviewKey in rememberPrivateLockedRecords(listOf(overviewKey))
+                val overviewLocked = overviewKey in lockedBooks
                 val rankingDescription = stringResource(
                     R.string.a11y_reading_ranking_item,
                     index + 1,
@@ -435,6 +605,10 @@ fun ReadingCalendarCard(
 ) {
     val currentMonth = YearMonth.from(state.referenceDate)
     val daysInMonth = currentMonth.lengthOfMonth()
+    val calendarKeys = remember(state.dailyTopBook) {
+        state.dailyTopBook.values.map { (name, author) -> PrivateRecordKey(name, author) }
+    }
+    val locked = rememberPrivateLockedRecords(calendarKeys)
     val firstDayOfMonth = currentMonth.atDay(1)
     val firstDayOfWeek = firstDayOfMonth.dayOfWeek.value % 7 // 0 for Sunday
 
@@ -486,7 +660,7 @@ fun ReadingCalendarCard(
                         ) {
                             if (dayOfMonth in 1..daysInMonth) {
                                 val date = currentMonth.atDay(dayOfMonth)
-                                CalendarDayCell(date, state, loadBookCover)
+                                CalendarDayCell(date, state.dailyTopBook[date]?.takeUnless { PrivateRecordKey(it.first, it.second) in locked }, loadBookCover)
                             }
                         }
                     }
@@ -497,13 +671,12 @@ fun ReadingCalendarCard(
 }
 
 @Composable
-fun CalendarDayCell(
+private fun CalendarDayCell(
     date: LocalDate,
-    state: ReadRecordOverviewUiState,
+    topBook: Pair<String, String>?,
     loadBookCover: suspend (String, String) -> String?,
 ) {
-    val topBook = state.dailyTopBook[date]
-    var coverPath by remember { mutableStateOf<String?>(null) }
+    var coverPath by remember(topBook) { mutableStateOf<String?>(null) }
     
     LaunchedEffect(topBook) {
         topBook?.let { (name, author) ->

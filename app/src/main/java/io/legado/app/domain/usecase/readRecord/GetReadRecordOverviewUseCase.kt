@@ -148,6 +148,8 @@ class GetReadRecordOverviewUseCase {
             topBooks = topBooks,
             dailyTopBook = dailyTopBookMap,
             allReadTimes = allReadTimesMap,
+            periodContributors = if (period == ReadPeriod.ALL) periodBooks.keys + shelfBooksMap.keys else periodBooks.keys,
+            heatmapContributors = details.mapTo(mutableSetOf()) { it.bookName to it.bookAuthor },
             allReadCounts = allReadCountsMap
         )
     }

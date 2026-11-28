@@ -2,10 +2,10 @@ package io.legado.app.utils.compress
 
 import android.annotation.SuppressLint
 import io.legado.app.utils.DebugLog
-import io.legado.app.utils.printOnDebug
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.withContext
 import java.io.*
+import java.nio.file.Path
 import java.util.zip.*
 
 @SuppressLint("ObsoleteSdkInt")
@@ -234,23 +234,21 @@ object ZipUtils {
         filter: ((String) -> Boolean)? = null
     ): List<File> {
         val files = arrayListOf<File>()
+        val destination = dir.canonicalFile.toPath()
         var entry: ZipEntry?
         while (zipInputStream.nextEntry.also { entry = it } != null) {
             val entryName = entry!!.name
-            val entryFile = File(dir, entryName)
-            if (!entryFile.canonicalPath.startsWith(dir.canonicalPath)) {
-                throw SecurityException("压缩文件只能解压到指定路径")
-            }
+            val entryFile = checkedExtractionTarget(destination, destination.resolve(entryName).toFile())
             if (entry.isDirectory) {
                 if (!entryFile.exists()) {
                     entryFile.mkdirs()
                 }
                 continue
             }
+            if (filter != null && !filter.invoke(entryName)) continue
             if (entryFile.parentFile?.exists() != true) {
                 entryFile.parentFile?.mkdirs()
             }
-            if (filter != null && !filter.invoke(entryName)) continue
             if (!entryFile.exists()) {
                 entryFile.createNewFile()
                 entryFile.setReadable(true)
@@ -364,20 +362,12 @@ object ZipUtils {
         return comments
     }
 
-    private fun createOrExistsDir(file: File?): Boolean {
-        return file != null && if (file.exists()) file.isDirectory else file.mkdirs()
-    }
-
-    private fun createOrExistsFile(file: File?): Boolean {
-        if (file == null) return false
-        if (file.exists()) return file.isFile
-        if (!createOrExistsDir(file.parentFile)) return false
-        return try {
-            file.createNewFile()
-        } catch (e: IOException) {
-            e.printOnDebug()
-            false
+    internal fun checkedExtractionTarget(destination: Path, candidate: File): File {
+        val target = candidate.canonicalFile
+        if (!target.toPath().startsWith(destination)) {
+            throw SecurityException("压缩文件只能解压到指定路径")
         }
+        return target
     }
 
     private fun getFileByPath(filePath: String): File? {

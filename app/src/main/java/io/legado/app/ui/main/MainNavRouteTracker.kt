@@ -1,5 +1,9 @@
 package io.legado.app.ui.main
 
+import io.legado.app.domain.model.CompanionNoteDraft
+import io.legado.app.domain.model.ReadingExperimentRequest
+import io.legado.app.domain.model.ReadingAssetTarget
+
 import androidx.compose.runtime.Stable
 import androidx.navigation3.runtime.NavKey
 import kotlinx.collections.immutable.PersistentMap
@@ -9,6 +13,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 sealed interface BookPageResult {
+    data object StartReadAloudFromBookHome : BookPageResult
+    data class StagePosition(val request: ReadingExperimentRequest, val position: Int?) : BookPageResult
+    data class CompanionNote(val request: ReadingExperimentRequest, val draft: CompanionNoteDraft) : BookPageResult
+    data class ReadingAssetSelected(val path: String, val target: ReadingAssetTarget) : BookPageResult
     @Stable
     data class ChapterSelected(val index: Int, val position: Int) : BookPageResult
     data object TocCancelled : BookPageResult

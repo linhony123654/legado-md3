@@ -14,6 +14,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.uuid.Uuid
 
+internal class MarkingChangedException : IllegalStateException("The marking has changed")
+
 /**
  * 用户划线/高亮笔记的落库（book_marks 表）。与书签、AI 正文处理完全独立：
  * 划线不建书签、删书签不碰划线。
@@ -59,6 +61,7 @@ class SaveMarkingUseCase(
         note: String = "",
         contextBefore: String = "",
         contextAfter: String = "",
+        requireNewMarking: Boolean = false,
     ): BookMarking = withContext(Dispatchers.IO) {
         saveMutex.withLock {
             val normalized = BookContentProcessEngine.normalizeProcessText(selectedText)
@@ -70,6 +73,7 @@ class SaveMarkingUseCase(
                 chapterPosition = chapterPosition,
                 selectedText = normalized,
             )
+            if (requireNewMarking && existing != null) throw MarkingChangedException()
             val anchor = TextProcessAnchor(
                 chapterIndex = chapterIndex,
                 chapterPosition = chapterPosition,
@@ -111,6 +115,23 @@ class SaveMarkingUseCase(
         }
     }
 
+    /** Commit against the exact marking the user reviewed, preserving its anchor and identity. */
+    suspend fun saveNoteDraft(
+        original: BookMarking,
+        note: String,
+        style: TextProcessStyle? = null,
+    ): BookMarking = withContext(Dispatchers.IO) {
+        saveMutex.withLock {
+            val updated = original.copy(
+                styleJson = style?.let { GSON.toJson(it) } ?: original.styleJson,
+                note = note,
+                updatedAt = System.currentTimeMillis(),
+            )
+            if (!bookMarkingGateway.replaceIfUnchanged(original, updated)) throw MarkingChangedException()
+            updated
+        }
+    }
+
     /**
      * 按锚点查找已有标记（供划线 Sheet 打开时预填样式与备注）。
      */
@@ -126,6 +147,7 @@ class SaveMarkingUseCase(
             .firstOrNull { mark ->
                 val anchor = mark.anchor()
                 anchor != null &&
+                        (mark.chapterIndex ?: anchor.chapterIndex) == chapterIndex &&
                         anchor.chapterPosition == chapterPosition &&
                         anchor.selectedText == normalized
             }

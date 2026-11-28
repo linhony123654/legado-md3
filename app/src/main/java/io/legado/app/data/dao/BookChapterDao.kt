@@ -43,6 +43,13 @@ interface BookChapterDao {
     @Query("select * from chapters where bookUrl = :bookUrl and `index` >= :start and `index` <= :end order by `index`")
     fun getChapterList(bookUrl: String, start: Int, end: Int): List<BookChapter>
 
+    @Query("""
+        SELECT * FROM chapters
+        WHERE bookUrl = :bookUrl AND `index` >= 0 AND `index` < :beforeIndex AND isVolume = 0
+        ORDER BY `index` DESC LIMIT :limit
+    """)
+    fun getPreviousContentChapters(bookUrl: String, beforeIndex: Int, limit: Int = Int.MAX_VALUE): List<BookChapter>
+
     @Query("select * from chapters where bookUrl = :bookUrl and `index` = :index")
     fun getChapter(bookUrl: String, index: Int): BookChapter?
 

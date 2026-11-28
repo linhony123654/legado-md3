@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>云端文件 · 阅读</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='10' fill='%23364d85'/%3E%3Cpath d='M10 22a4 4 0 0 1-1-8 6 6 0 0 1 11.5 1A3.5 3.5 0 0 1 20 22z' fill='none' stroke='white' stroke-width='1.6'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="/style.css">
+    <script type="module" src="/app.js"></script>
+</head>
+<body>
+    <header class="masthead">
+        <div class="brand"><span class="brand-mark" data-icon="cloud" aria-hidden="true"></span><span>阅读<span class="brand-divider"></span>云端文件</span></div>
+        <button class="quiet" id="logout" type="button" hidden>退出登录</button>
+    </header>
+
+    <main id="sign-in" class="auth" hidden>
+        <form id="sign-in-form" class="auth-card">
+            <h1>登录云端文件</h1>
+            <label for="token">登录令牌</label>
+            <input type="password" id="token" required autocomplete="current-password" autocapitalize="off" spellcheck="false">
+            <p id="sign-in-error" class="auth-error" role="alert" hidden></p>
+            <button type="submit" class="primary">登录</button>
+        </form>
+    </main>
+
+    <div id="workspace" class="workspace" hidden>
+        <aside class="rail">
+            <nav id="libraries" aria-label="云端目录"></nav>
+            <div class="rail-divider"></div>
+            <button class="rail-item" id="trash" type="button">
+                <span data-icon="trash" aria-hidden="true"></span><span>回收站</span>
+            </button>
+        </aside>
+
+        <main class="content">
+            <nav id="breadcrumbs" class="breadcrumbs" aria-label="当前路径"></nav>
+            <div class="content-header">
+                <h1 id="location"></h1>
+                <div class="toolbar">
+                    <button class="secondary icon-button" id="refresh" type="button" title="刷新" aria-label="刷新"><span data-icon="refresh" aria-hidden="true"></span></button>
+                    <button class="primary" id="upload" type="button"><span data-icon="upload" aria-hidden="true"></span>上传文件</button>
+                    <input id="upload-input" type="file" multiple hidden>
+                </div>
+            </div>
+
+            <div class="file-panel">
+                <div class="table-toolbar">
+                    <label class="search">
+                        <span data-icon="search" aria-hidden="true"></span>
+                        <input id="search" type="search" aria-label="搜索此列表" placeholder="搜索此列表" autocomplete="off">
+                    </label>
+                    <span class="file-count" id="file-count"></span>
+                </div>
+                <table>
+                    <colgroup><col><col class="size-column"><col class="date-column"><col class="action-column"></colgroup>
+                    <thead><tr><th scope="col">名称</th><th scope="col" class="size">大小</th><th scope="col" id="date-heading" class="date">修改时间</th><th scope="col"><span class="visually-hidden">操作</span></th></tr></thead>
+                    <tbody id="file-rows"></tbody>
+                </table>
+                <div class="empty" id="empty" hidden></div>
+                <div class="more" id="more-slot" hidden><button type="button" class="secondary" id="more">加载更多</button></div>
+            </div>
+            <p id="status" class="status" role="status"></p>
+        </main>
+    </div>
+
+    <dialog id="file-dialog" aria-labelledby="dialog-title">
+        <form id="dialog-form">
+            <header class="dialog-header">
+                <h2 id="dialog-title"></h2>
+                <button type="button" class="quiet icon-button" id="dialog-close" aria-label="关闭"><span data-icon="close" aria-hidden="true"></span></button>
+            </header>
+            <div id="dialog-body" class="dialog-body"></div>
+            <footer id="dialog-actions" class="dialog-actions"></footer>
+        </form>
+    </dialog>
+</body>
+</html>

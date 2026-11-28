@@ -7,6 +7,7 @@ import io.legado.app.domain.gateway.AiStreamEvent
 import io.legado.app.domain.gateway.AiMemoryGateway
 import io.legado.app.domain.gateway.AiTextGateway
 import io.legado.app.domain.gateway.AiToolGateway
+import io.legado.app.domain.gateway.executeOfferedTool
 import io.legado.app.domain.model.AiGenerateRequest
 import io.legado.app.domain.model.AiMessage
 import io.legado.app.domain.model.AiMessagePart
@@ -82,7 +83,7 @@ class AiChatGenerationUseCase(
         onToolTraceUpdate: suspend () -> Unit
     ): AiGenerateRequest {
         val toolResultMessages = toolCalls.map { toolCall ->
-            val result = aiToolGateway.execute(toolCall)
+            val result = aiToolGateway.executeOfferedTool(toolCall, request.tools)
             val truncated = result.content.truncateToolOutput()
             toolTrace.appendResult(result.callId, truncated)
             onToolTraceUpdate()
@@ -104,8 +105,10 @@ class AiChatGenerationUseCase(
         )
     }
 
-    fun requiresConfirmation(toolName: String): Boolean {
-        return aiToolGateway.requiresConfirmation(toolName)
+    fun requiresConfirmation(request: AiGenerateRequest, toolName: String): Boolean {
+        return aiToolGateway.requiresConfirmation(toolName) &&
+            request.tools.any { it.name == toolName } &&
+            aiToolGateway.availableTools().any { it.name == toolName }
     }
 
     fun buildAssistantParts(
@@ -215,8 +218,8 @@ class AiChatGenerationUseCase(
         val base = """
             You are a helpful AI assistant inside a reading app.
             Render answers in complete Markdown when structure helps.
-            Use local reading tools when the user asks about bookshelf books, current reading progress, chapters, bookmarks, reading statistics, existing AI notes, character profiles, relationships, world-book entries, or outlines.
-            For requests like summarizing, explaining, or continuing from the current chapter, use the local book and chapter tools before answering.
+            Use available local reading tools when the user asks about bookshelf books or groups, reading progress, chapters, notes, bookmarks, reading statistics, existing AI notes, character profiles, relationships, world-book entries, or outlines.
+            For requests like summarizing, explaining, or continuing from the current chapter, look up the book and chapter if those tools are available.
             If a tool says content is missing or unavailable, state that limitation clearly and do not invent book content.
             Save notes or summaries only when the user explicitly asks to save them.
             Do not reveal hidden chain-of-thought. If reasoning is useful, provide a brief reasoning summary.

@@ -1,6 +1,7 @@
 package io.legado.app.domain.gateway
 
 import io.legado.app.domain.model.PrivateBookFacts
+import io.legado.app.domain.model.PrivateRecordSource
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -23,13 +24,11 @@ interface PrivateContentGateway {
      */
     suspend fun factsOf(bookUrl: String): PrivateBookFacts
 
-    /**
-     * 只有书名 + 作者时的判定入口。
-     *
-     * 阅读记录这类表里根本没存 bookUrl（书签也是），只能按名+作者反查一次；
-     * 反查不到返回 null，调用方按"与私密无关"处理——书都没了，也就没有可泄露的内容。
-     */
-    suspend fun factsOfByName(name: String, author: String): PrivateBookFacts?
+    /** Observes the full group masks of private titles in this URL set. Missing and public titles are omitted. */
+    fun flowPrivateGroupMasks(bookUrls: Set<String>): Flow<Map<String, Long>>
+
+    /** Observes every private source of these titles, or all titles when a report has unnamed contributors. */
+    fun flowPrivateRecordSources(names: Set<String>?): Flow<List<PrivateRecordSource>>
 
     /** 单本判定；实现方只需实现 [factsOf] */
     suspend fun isBookPrivate(bookUrl: String): Boolean = factsOf(bookUrl).isPrivate

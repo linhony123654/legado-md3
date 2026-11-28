@@ -1,5 +1,7 @@
 package io.legado.app.ui.book.read
 
+import io.legado.app.domain.model.ReadingAssetTarget
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
@@ -20,6 +22,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
 import io.legado.app.data.repository.ReadPreferences
 import io.legado.app.domain.usecase.BookmarkTargetVerdict
+import io.legado.app.feature.reader.sheet.ReaderCloudProgressSheet
+import io.legado.app.feature.reader.sheet.ReaderCloudProgressState
 import io.legado.app.ui.book.read.sheet.AiRewritePresetConfigSheet
 import io.legado.app.ui.book.read.sheet.AiTextCleanSheet
 import io.legado.app.ui.book.read.sheet.AiTextRewriteSheet
@@ -61,6 +65,7 @@ import io.legado.app.ui.widget.components.log.AppLogSheet
 import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.utils.openUrl
 import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 
 /**
@@ -76,6 +81,8 @@ fun ReadBookOverlayRoute(
     onPickBookmarkBadgeImage: () -> Unit,
     onResetBookmarkBadge: () -> Unit,
     onOpenBubbleManage: () -> Unit = {},
+    onOpenReadingAssetPicker: (ReadingAssetTarget) -> Unit = {},
+    onOpenNovelStage: (() -> Unit)? = null,
     sheetsVisible: Boolean = true,
     additionalSheetContent: @Composable (ReadBookSheet, Boolean, () -> Unit) -> Unit = { _, _, _ -> },
 ) {
@@ -118,12 +125,15 @@ fun ReadBookOverlayRoute(
         markingState = markingState,
         contentEditState = contentEditState,
         contentProcessState = contentProcessState,
+        cloudProgressState = viewModel.cloudProgressState,
         preferences = preferences,
         onIntent = viewModel::onIntent,
         onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
         onPickBookmarkBadgeImage = onPickBookmarkBadgeImage,
         onResetBookmarkBadge = onResetBookmarkBadge,
         onOpenBubbleManage = onOpenBubbleManage,
+        onOpenReadingAssetPicker = onOpenReadingAssetPicker,
+        onOpenNovelStage = onOpenNovelStage,
     )
 }
 
@@ -146,12 +156,15 @@ fun ReadBookScreen(
     markingState: MarkingUiState,
     contentEditState: ContentEditUiState,
     contentProcessState: ContentProcessConfigUiState,
+    cloudProgressState: StateFlow<ReaderCloudProgressState>,
     preferences: ReadPreferences,
     onIntent: (ReadBookIntent) -> Unit,
     onOpenTextSelectMenuConfig: () -> Unit,
     onPickBookmarkBadgeImage: () -> Unit,
     onResetBookmarkBadge: () -> Unit,
     onOpenBubbleManage: () -> Unit = {},
+    onOpenReadingAssetPicker: (ReadingAssetTarget) -> Unit = {},
+    onOpenNovelStage: (() -> Unit)? = null,
 ) {
     // Dialogs driven by activeDialog state
     val restoreDialog = state.activeDialog as? ReadBookDialog.ConfirmRestoreProgress
@@ -377,11 +390,14 @@ fun ReadBookScreen(
                     ),
                     sheetsVisible = visible,
                     onOpenBubbleManage = onOpenBubbleManage,
+                    onOpenReadingAssetPicker = onOpenReadingAssetPicker,
+                    onOpenNovelStage = onOpenNovelStage,
                     aiState = aiState,
                     highlightRuleState = highlightRuleState,
                     markingState = markingState,
                     contentEditState = contentEditState,
                     contentProcessState = contentProcessState,
+                    cloudProgressState = cloudProgressState,
                     preferences = preferences,
                     onIntent = layerIntent,
                     onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
@@ -422,6 +438,8 @@ internal data class ReaderSheetLayer(
 
 @Composable
 private fun ReadBookSheetContent(
+    onOpenReadingAssetPicker: (ReadingAssetTarget) -> Unit,
+    onOpenNovelStage: (() -> Unit)?,
     state: ReadBookUiState,
     sheetsVisible: Boolean,
     aiState: ReadAiUiState,
@@ -429,6 +447,7 @@ private fun ReadBookSheetContent(
     markingState: MarkingUiState,
     contentEditState: ContentEditUiState,
     contentProcessState: ContentProcessConfigUiState,
+    cloudProgressState: StateFlow<ReaderCloudProgressState>,
     preferences: ReadPreferences,
     onIntent: (ReadBookIntent) -> Unit,
     onOpenTextSelectMenuConfig: () -> Unit,
@@ -518,6 +537,21 @@ private fun ReadBookSheetContent(
             state = state,
             onIntent = onIntent,
             onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.MoreActions>()),
+            onOpenNovelStage = onOpenNovelStage,
+        )
+    }
+    if (state.activeSheet is ReadBookSheet.CloudProgress) {
+        ReaderCloudProgressSheet(
+            show = visibleState.findSheet<ReadBookSheet.CloudProgress>() != null,
+            state = cloudProgressState.collectAsStateWithLifecycle().value,
+            chapterCount = state.chapterSize,
+            chapterIndex = state.durChapterIndex,
+            chapterPosition = state.durChapterPos,
+            onDismiss = dismissSheet(visibleState.findSheet<ReadBookSheet.CloudProgress>()),
+            onRefresh = { onIntent(ReadBookIntent.RefreshCloudProgress) },
+            onClear = { onIntent(ReadBookIntent.ClearCloudProgressHistory) },
+            onRestore = { onIntent(ReadBookIntent.RestoreCloudProgress(it)) },
+            onRestoreLocal = { onIntent(ReadBookIntent.RestoreLocalCloudProgress) },
         )
     }
     if (state.activeSheet is ReadBookSheet.UnderlineConfig) {
@@ -543,6 +577,7 @@ private fun ReadBookSheetContent(
             onSelectSystemTypeface = { onIntent(ReadBookIntent.SelectSystemTypeface(it)) },
             onOpenFolderPicker = { onIntent(ReadBookIntent.OpenFontFolderPicker) },
             systemTypefaces = fontSelectSystemTypefaces,
+            onOpenManagement = { onOpenReadingAssetPicker(ReadingAssetTarget.TextFont) },
         )
     }
     if (state.activeSheet is ReadBookSheet.TitleFontSelect) {
@@ -556,6 +591,7 @@ private fun ReadBookSheetContent(
             onSelectSystemTypeface = { onIntent(ReadBookIntent.SelectTitleSystemTypeface(it)) },
             onOpenFolderPicker = { onIntent(ReadBookIntent.OpenFontFolderPicker) },
             systemTypefaces = fontSelectSystemTypefaces,
+            onOpenManagement = { onOpenReadingAssetPicker(ReadingAssetTarget.TitleFont) },
         )
     }
     if (state.activeSheet is ReadBookSheet.ToolButtonConfig) {
@@ -758,9 +794,10 @@ private fun ReadBookSheetContent(
             show = visibleState.findSheet<ReadBookSheet.BgTextConfig>() != null,
             onDismissRequest = dismissSheet(visibleState.findSheet<ReadBookSheet.BgTextConfig>()),
             onIntent = onIntent,
-            onSelectImage = { onIntent(ReadBookIntent.OpenReadStyleImagePicker) },
             onSelectImageForMode = { isNight ->
-                onIntent(ReadBookIntent.OpenReadStyleImagePickerForMode(isNight))
+                onOpenReadingAssetPicker(
+                    if (isNight) ReadingAssetTarget.NightBackground else ReadingAssetTarget.DayBackground
+                )
             },
             onImportConfig = { onIntent(ReadBookIntent.OpenReadStyleImport) },
             onExportConfig = { onIntent(ReadBookIntent.OpenReadStyleExport) },

@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -189,6 +190,67 @@ class SaveMarkingUseCaseTest {
         assertEquals("信封已经泛黄。", anchor.contextAfter)
     }
 
+    @Test
+    fun revisingNotePreservesTheOriginalMarking() = runBlocking {
+        val gateway = FakeBookMarkingGateway()
+        val useCase = SaveMarkingUseCase(gateway)
+        val original = useCase.save(
+            bookName, bookAuthor, bookUrl, 2, 100, "信封",
+            style = TextProcessStyle(bgColor = 0x33FFD54F, underlineMode = 3),
+            chapterName = "第三章",
+            note = "留着以后对照",
+            contextBefore = "桌上有一封信。",
+        ).copy(enabled = false)
+        gateway.upsert(original)
+
+        val updated = useCase.saveNoteDraft(original, "信封是她留下的线索。")
+
+        assertEquals(original.copy(note = "信封是她留下的线索。", updatedAt = updated.updatedAt), updated)
+        assertEquals(listOf(updated), gateway.getByBook(bookName, bookAuthor, 2))
+    }
+
+    @Test
+    fun staleDraftCannotOverwriteOrRecreateANote() = runBlocking {
+        val gateway = FakeBookMarkingGateway()
+        val useCase = SaveMarkingUseCase(gateway)
+        val original = useCase.save(
+            bookName, bookAuthor, bookUrl, 2, 100, "信封",
+            style = TextProcessStyle(), note = "原笔记",
+        )
+        val newer = useCase.saveNoteDraft(original, "更新后的笔记")
+
+        assertTrue(runCatching {
+            useCase.saveNoteDraft(original, "过期草稿")
+        }.exceptionOrNull() is MarkingChangedException)
+        assertTrue(runCatching {
+            useCase.save(
+                bookName, bookAuthor, bookUrl, 2, 100, "信封",
+                style = TextProcessStyle(), note = "过期新建草稿", requireNewMarking = true,
+            )
+        }.exceptionOrNull() is MarkingChangedException)
+        assertEquals(newer, useCase.findById(original.id))
+
+        useCase.delete(original.id)
+        assertTrue(runCatching {
+            useCase.saveNoteDraft(newer, "试图恢复已删除的记录")
+        }.exceptionOrNull() is MarkingChangedException)
+        assertNull(useCase.findById(original.id))
+    }
+
+    @Test
+    fun legacyMarkWithoutChapterColumnUsesItsAnchorChapter() = runBlocking {
+        val gateway = FakeBookMarkingGateway()
+        val useCase = SaveMarkingUseCase(gateway)
+        val original = useCase.save(
+            bookName, bookAuthor, bookUrl, 2, 100, "信封",
+            style = TextProcessStyle(), note = "原笔记",
+        ).copy(chapterIndex = null)
+        gateway.upsert(original)
+
+        assertNull(useCase.find(bookName, bookAuthor, 3, 100, "信封"))
+        assertEquals(original, useCase.find(bookName, bookAuthor, 2, 100, "信封"))
+    }
+
     private class FakeBookMarkingGateway : BookMarkingGateway {
         private val marks = mutableListOf<BookMarking>()
 
@@ -213,7 +275,7 @@ class SaveMarkingUseCaseTest {
             marks.filter {
                 it.bookName == bookName &&
                         it.bookAuthor == bookAuthor &&
-                        (chapterIndex == null || it.chapterIndex == chapterIndex)
+                        (chapterIndex == null || it.chapterIndex == null || it.chapterIndex == chapterIndex)
             }
 
         override suspend fun getById(id: String): BookMarking? =
@@ -222,6 +284,12 @@ class SaveMarkingUseCaseTest {
         override suspend fun upsert(bookMarking: BookMarking) {
             marks.removeAll { it.id == bookMarking.id }
             marks.add(bookMarking)
+        }
+
+        override suspend fun replaceIfUnchanged(original: BookMarking, updated: BookMarking): Boolean {
+            if (getById(original.id) != original) return false
+            upsert(updated)
+            return true
         }
 
         override suspend fun setEnabled(id: String, enabled: Boolean) {

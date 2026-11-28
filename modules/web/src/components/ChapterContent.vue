@@ -23,6 +23,7 @@ import API, { type ReaderWebParagraph } from '@api'
 import { paragraphAtPosition } from '@/utils/chapterProgress'
 import jump from '@/plugins/jump'
 import type { webReadConfig } from '@/web'
+import { isStandaloneReader } from '@/api/standalone'
 
 const store = useBookStore()
 const readWidth = computed(() => store.config.readWidth)
@@ -63,7 +64,24 @@ const scrollToReadedLength = (length: number) => {
   const paragraphIndex = paragraphAtPosition(props.contents, length)
   if (paragraphIndex === -1) return
   nextTick(() => {
-    jump(paragraphRef.value![paragraphIndex], {
+    const element = paragraphRef.value[paragraphIndex]
+    if (!element) return
+    const text = element.querySelector('.paragraph-text')?.firstChild
+    const offset = length - props.contents[paragraphIndex].start
+    if (isStandaloneReader && text instanceof Text && offset > 0 && offset < text.length) {
+      const range = document.createRange()
+      const unit = text.data.charCodeAt(offset)
+      const start = unit >= 0xdc00 && unit <= 0xdfff ? offset - 1 : offset
+      range.setStart(text, start)
+      range.setEnd(text, Math.min(text.length, offset + 1))
+      const line = range.getBoundingClientRect()
+      if (line.height > 0) {
+        const toolbar = store.miniInterface ? element.closest('.chapter-wrapper')?.querySelector('.tool-bar') : null
+        window.scrollTo({ top: window.scrollY + line.top - (toolbar?.clientHeight || 0) - 12 })
+        return
+      }
+    }
+    jump(element, {
       duration: 0,
     })
   })

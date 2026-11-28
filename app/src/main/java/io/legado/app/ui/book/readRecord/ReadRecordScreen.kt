@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Merge
 import androidx.compose.material.icons.filled.MoreVert
@@ -105,6 +106,8 @@ import io.legado.app.ui.widget.components.modalBottomSheet.AppModalBottomSheet
 import io.legado.app.ui.widget.components.privacy.PrivateLockedCover
 import io.legado.app.ui.widget.components.privacy.PrivateRecordKey
 import io.legado.app.ui.widget.components.privacy.rememberPrivateLockedRecords
+import io.legado.app.ui.widget.components.privacy.rememberPrivateRecordVisibility
+import io.legado.app.ui.widget.components.privacy.PrivateRecordVisibility
 import io.legado.app.ui.widget.components.settingItem.CompactClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.CompactSwitchSettingItem
 import io.legado.app.ui.widget.components.swipe.SwipeAction
@@ -181,6 +184,8 @@ fun ReadRecordScreen(
     val noMergeCandidatesMessage = stringResource(R.string.no_merge_candidates)
 
     val displayMode = state.displayMode
+    val privacy = rememberLocalRecordVisibility(state)
+    val lockedRecords = privacy.locked
     val readRecordEnabled = state.readRecordEnabled
     var showSearch by remember { mutableStateOf(false) }
     val alwaysShowSearch = isMiuixHyperOs4Enabled()
@@ -390,7 +395,10 @@ fun ReadRecordScreen(
                                 top = padding.calculateTopPadding(),
                                 bottom = padding.calculateBottomPadding()
                             ),
-                        message = stringResource(R.string.no_read_record)
+                        message = stringResource(R.string.no_read_record),
+                        buttonText = stringResource(R.string.read_record_overview),
+                        buttonImageVector = Icons.Default.Leaderboard,
+                        onButtonClick = onSummaryClick,
                     )
                 }
 
@@ -405,10 +413,11 @@ fun ReadRecordScreen(
                             )
                         ) {
                             item(key = "summary_card") {
-                                SummarySection(state, loadBookCover, onSummaryClick)
+                                SummarySection(state, loadBookCover, onSummaryClick, privacy)
                             }
                             renderListByMode(
                                 displayMode = displayMode,
+                                lockedRecords = lockedRecords,
                                 state = state,
                                 onIntent = onIntent,
                                 loadBookCover = loadBookCover,
@@ -443,7 +452,13 @@ fun ReadRecordScreen(
                         }
 
                         TopFloatingStickyItem(
-                            item = floatingDate,
+                            item = floatingDate?.takeIf { date ->
+                                when (displayMode) {
+                                    DisplayMode.AGGREGATE -> state.groupedRecords[date].orEmpty().any { PrivateRecordKey(it.bookName, it.bookAuthor) !in lockedRecords }
+                                    DisplayMode.TIMELINE -> state.timelineRecords[date].orEmpty().any { PrivateRecordKey(it.bookName, it.bookAuthor) !in lockedRecords }
+                                    DisplayMode.LATEST -> false
+                                }
+                            },
                             modifier = Modifier.padding(
                                 top = padding.calculateTopPadding() + 4.dp,
                                 start = 8.dp
@@ -452,7 +467,9 @@ fun ReadRecordScreen(
                             val text = buildString {
                                 append(formatFriendlyDate(date))
                                 if (displayMode == DisplayMode.AGGREGATE) {
-                                    val dailyTotal = state.groupedRecords[date]?.sumOf { it.readTime } ?: 0L
+                                    val dailyTotal = state.groupedRecords[date]?.sumOf {
+                                        if (PrivateRecordKey(it.bookName, it.bookAuthor) in lockedRecords) 0L else it.readTime
+                                    } ?: 0L
                                     append(" · ")
                                     append(formatDuring(dailyTotal))
                                 }
@@ -479,6 +496,7 @@ fun ReadRecordScreen(
         readRecordEnabled = readRecordEnabled,
         skipDeleteConfirm = state.skipDeleteConfirm,
         onDismissRequest = { showActionsSheet = false },
+        onShowSummary = { showActionsSheet = false; onSummaryClick() },
         onToggleCalendar = {
             showCalendar = !showCalendar
             showActionsSheet = false
@@ -599,8 +617,8 @@ fun ReadRecordScreen(
         }
     ) {
         HeatmapCalendarSection(
-            dailyReadCounts = state.dailyReadCounts,
-            dailyReadTimes = state.dailyReadTimes,
+            dailyReadCounts = if (privacy.showTotals) state.dailyReadCounts else emptyMap(),
+            dailyReadTimes = if (privacy.showTotals) state.dailyReadTimes else emptyMap(),
             currentMode = heatmapMode,
             selectedDate = state.selectedDate,
             onDateSelected = { date ->
@@ -610,20 +628,25 @@ fun ReadRecordScreen(
         )
     }
 
-    var selectedMergeKeys by remember(mergeDialogData != null) {
-        mutableStateOf(
-            mergeDialogData?.let { (targetRecord, candidates) ->
-                candidates
-                    .filter { it.bookName == targetRecord.bookName }
-                    .map { it.mergeKey() }
-                    .toSet()
-            } ?: emptySet()
-        )
+    val mergeKeys = remember(mergeDialogData) {
+        mergeDialogData?.let { (target, candidates) ->
+            (candidates + target).map { PrivateRecordKey(it.bookName, it.bookAuthor) }
+        }.orEmpty()
+    }
+    val lockedMergeKeys = rememberPrivateLockedRecords(mergeKeys)
+    val visibleMerge = mergeDialogData?.let { (target, candidates) ->
+        if (PrivateRecordKey(target.bookName, target.bookAuthor) in lockedMergeKeys) null
+        else target to candidates.filterNot { PrivateRecordKey(it.bookName, it.bookAuthor) in lockedMergeKeys }
+    }
+    var selectedMergeKeys by remember(visibleMerge) {
+        mutableStateOf(visibleMerge?.let { (target, candidates) ->
+            candidates.filter { it.bookName == target.bookName }.mapTo(mutableSetOf()) { it.mergeKey() }
+        }.orEmpty())
     }
     var mergeCandidateQuery by rememberSaveable(mergeDialogData != null) { mutableStateOf("") }
 
     AppAlertDialog(
-        data = mergeDialogData,
+        data = visibleMerge,
         onDismissRequest = { mergeDialogData = null },
         title = stringResource(R.string.merge_read_records),
         content = { (targetRecord, candidates) ->
@@ -698,6 +721,7 @@ private fun ReadRecordActionsSheet(
     readRecordEnabled: Boolean,
     skipDeleteConfirm: Boolean,
     onDismissRequest: () -> Unit,
+    onShowSummary: () -> Unit,
     onToggleCalendar: () -> Unit,
     onReadRecordEnabledChange: (Boolean) -> Unit,
     onClearReadRecords: () -> Unit,
@@ -716,6 +740,11 @@ private fun ReadRecordActionsSheet(
                 .padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            CompactClickableSettingItem(
+                title = stringResource(R.string.read_record_overview),
+                imageVector = Icons.Default.Leaderboard,
+                onClick = onShowSummary,
+            )
             CompactClickableSettingItem(
                 title = stringResource(
                     if (showCalendar) R.string.hide_read_calendar else R.string.show_read_calendar
@@ -818,16 +847,30 @@ private fun SelectionCheckmark(
 }
 
 @Composable
-fun SummarySection(
+private fun rememberLocalRecordVisibility(state: ReadRecordUiState): PrivateRecordVisibility {
+    val keys = remember(state.groupedRecords, state.timelineRecords, state.latestRecords) {
+        buildSet {
+            state.groupedRecords.values.forEach { rows -> rows.forEach { add(PrivateRecordKey(it.bookName, it.bookAuthor)) } }
+            state.timelineRecords.values.forEach { rows -> rows.forEach { add(PrivateRecordKey(it.bookName, it.bookAuthor)) } }
+            state.latestRecords.forEach { add(PrivateRecordKey(it.bookName, it.bookAuthor)) }
+        }.toList()
+    }
+    // Search and date filters can omit contributors to the original all-time totals and heatmap.
+    return rememberPrivateRecordVisibility(keys, !state.searchKey.isNullOrBlank() || state.selectedDate != null)
+}
+
+@Composable
+internal fun SummarySection(
     state: ReadRecordUiState,
     loadBookCover: suspend (String, String) -> String?,
-    onSummaryClick: () -> Unit
+    onSummaryClick: () -> Unit,
+    privacy: PrivateRecordVisibility = rememberLocalRecordVisibility(state),
 ) {
     val selectedDate = state.selectedDate
 
     if (selectedDate != null) {
         val dateKey = selectedDate.format(DateTimeFormatter.ISO_LOCAL_DATE)
-        val dailyDetails = state.groupedRecords[dateKey] ?: emptyList()
+        val dailyDetails = state.groupedRecords[dateKey].orEmpty().filterNot { PrivateRecordKey(it.bookName, it.bookAuthor) in privacy.locked }
 
         if (dailyDetails.isNotEmpty()) {
             val distinctBooks = dailyDetails.map { it.bookName to it.bookAuthor }.distinct()
@@ -847,15 +890,16 @@ fun SummarySection(
             )
         }
     } else {
-        val allBooksCount = state.latestRecords.size
-        val totalTime = state.totalReadTime
+        val visible = state.latestRecords.filterNot { PrivateRecordKey(it.bookName, it.bookAuthor) in privacy.locked }
+        val allBooksCount = visible.size
+        val totalTime = if (privacy.showTotals) state.totalReadTime else visible.sumOf { it.readTime }
 
         if (allBooksCount > 0) {
             ReadingSummaryCard(
                 title = stringResource(R.string.read_record_total_achievement),
                 bookCount = allBooksCount,
                 totalTimeMillis = totalTime,
-                bookNamesForCover = state.latestRecords.take(5).map { it.bookName to it.bookAuthor },
+                bookNamesForCover = visible.take(5).map { it.bookName to it.bookAuthor },
                 loadBookCover = loadBookCover,
                 onClick = onSummaryClick
             )
@@ -944,8 +988,9 @@ fun HeatmapCalendarSection(
     }
 }
 
-fun LazyListScope.renderListByMode(
+private fun LazyListScope.renderListByMode(
     displayMode: DisplayMode,
+    lockedRecords: Set<PrivateRecordKey>,
     state: ReadRecordUiState,
     onIntent: (ReadRecordIntent) -> Unit,
     loadBookCover: suspend (String, String) -> String?,
@@ -972,7 +1017,8 @@ fun LazyListScope.renderListByMode(
                         cornerRadius = 12.dp,
                         containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        DateHeader(date, details.sumOf { it.readTime })
+                        val visible = details.filterNot { PrivateRecordKey(it.bookName, it.bookAuthor) in lockedRecords }
+                        if (visible.isNotEmpty()) DateHeader(date, visible.sumOf { it.readTime })
                         HorizontalDivider(
                             color = LegadoTheme.colorScheme.surface,
                         )
@@ -989,6 +1035,7 @@ fun LazyListScope.renderListByMode(
                                     ReadRecordItem(
                                         detail,
                                         loadBookCover,
+                                        locked = PrivateRecordKey(detail.bookName, detail.bookAuthor) in lockedRecords,
                                         onClick = {
                                             if (inSelectionMode) {
                                                 onToggleSelection(itemKey)
@@ -1040,7 +1087,7 @@ fun LazyListScope.renderListByMode(
                         cornerRadius = 12.dp,
                         containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        DateHeader(date)
+                        if (sessions.any { PrivateRecordKey(it.bookName, it.bookAuthor) !in lockedRecords }) DateHeader(date)
                         HorizontalDivider(
                             color = LegadoTheme.colorScheme.surface,
                         )
@@ -1050,6 +1097,7 @@ fun LazyListScope.renderListByMode(
                                 val isSelected = selectedItemKeys.contains(itemKey)
                                 val itemContent: @Composable (Modifier) -> Unit = { modifier ->
                                     TimelineSessionItem(
+                                        locked = PrivateRecordKey(session.bookName, session.bookAuthor) in lockedRecords,
                                         item = TimelineItem(session, true),
                                         onBookClick = { bookName, bookAuthor ->
                                             if (inSelectionMode) {
@@ -1099,6 +1147,7 @@ fun LazyListScope.renderListByMode(
                 val itemContent: @Composable (Modifier) -> Unit = { modifier ->
                     LatestReadItem(
                         record = record,
+                        locked = PrivateRecordKey(record.bookName, record.bookAuthor) in lockedRecords,
                         loadBookCover = loadBookCover,
                         onClick = {
                             if (inSelectionMode) {
@@ -1148,9 +1197,10 @@ fun LazyListScope.renderListByMode(
 }
 
 @Composable
-fun LatestReadItem(
+private fun LatestReadItem(
     record: ReadRecord,
     loadBookCover: suspend (String, String) -> String?,
+    locked: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
     inSelectionMode: Boolean = false,
@@ -1177,8 +1227,6 @@ fun LatestReadItem(
 
     // 私密且未获准：书名、作者、封面全部脱敏（只留模糊封面，不留占位条与"已隐藏"字样）。
     // 记录表里没有 bookUrl，所以身份只能取"书名+作者"。
-    val recordKey = PrivateRecordKey(record.bookName, record.bookAuthor)
-    val locked = recordKey in rememberPrivateLockedRecords(listOf(recordKey))
 
     Row(
         modifier = modifier
@@ -1259,10 +1307,11 @@ fun LatestReadItem(
 }
 
 @Composable
-fun TimelineSessionItem(
+private fun TimelineSessionItem(
     item: TimelineItem,
     loadBookCover: suspend (String, String) -> String?,
     loadChapterTitle: suspend (String, String, Long) -> String?,
+    locked: Boolean,
     onBookClick: (String, String) -> Unit,
     onLongClick: () -> Unit = {},
     inSelectionMode: Boolean = false,
@@ -1296,9 +1345,6 @@ fun TimelineSessionItem(
         endTimeText
     )
     // 私密且未获准：封面走模糊、文字一律不渲染，读屏描述同样不给。
-    // 时间（endTime）不是身份信息，保留
-    val lockedKey = PrivateRecordKey(session.bookName, session.bookAuthor)
-    val locked = lockedKey in rememberPrivateLockedRecords(listOf(lockedKey))
 
     val nodeRadius = 4.dp
     val lineWidth = 2.dp
@@ -1357,7 +1403,7 @@ fun TimelineSessionItem(
                 verticalArrangement = Arrangement.Center
             ) {
                 AppText(
-                    text = endTimeText,
+                    text = if (locked) "" else endTimeText,
                     style = LegadoTheme.typography.labelSmallEmphasized
                 )
             }
@@ -1413,9 +1459,10 @@ fun TimelineSessionItem(
 }
 
 @Composable
-fun ReadRecordItem(
+private fun ReadRecordItem(
     detail: ReadRecordDetail,
     loadBookCover: suspend (String, String) -> String?,
+    locked: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
     inSelectionMode: Boolean = false,
@@ -1436,8 +1483,6 @@ fun ReadRecordItem(
         formatDuring(detail.readTime)
     )
     // 私密且未获准：封面走模糊、文字一律不渲染，读屏描述同样不给
-    val lockedKey = PrivateRecordKey(detail.bookName, detail.bookAuthor)
-    val locked = lockedKey in rememberPrivateLockedRecords(listOf(lockedKey))
 
     Row(
         modifier = modifier
@@ -1546,9 +1591,9 @@ fun ReadingSummaryCard(
     onClick: () -> Unit
 ) {
 
-    val coverPaths by produceState(initialValue = emptyList(), key1 = bookNamesForCover) {
-        value = bookNamesForCover.map { (name, author) ->
-            loadBookCover(name, author)
+    val coverPaths by key(bookNamesForCover) {
+        produceState(initialValue = emptyList()) {
+            value = bookNamesForCover.map { (name, author) -> loadBookCover(name, author) }
         }
     }
 

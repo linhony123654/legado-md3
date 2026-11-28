@@ -24,7 +24,7 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
 
     private val otherSettingsGateway get() = org.koin.core.context.GlobalContext.get().get<io.legado.app.domain.gateway.OtherSettingsGateway>()
 
-    private const val repoPath = "HapeLee/legado-with-MD3"
+    private const val repoPath = "linhony123654/legado-md3"
     private const val githubApiBaseUrl = "https://api.github.com/repos/$repoPath/releases"
     private const val manifestTimeoutMillis = 2500L
     private const val checkTimeoutMillis = 15000L
@@ -129,37 +129,24 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
         }
     }
 
-    private suspend fun getApiReleases(variant: AppVariant): List<GithubRelease> {
-        if (variant == AppVariant.ALL) {
-            val releases = parseReleaseList(getGithubApiBody(githubApiBaseUrl))
-            val latestOfficial = try {
-                GSON.fromJsonObject<GithubRelease>(
-                    getGithubApiBody("$githubApiBaseUrl/latest")
-                ).getOrThrow()
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                null
-            }
-            return (listOfNotNull(latestOfficial) + releases).distinctBy { it.tagName }
-        }
-
-        val url = if (variant == AppVariant.OFFICIAL) {
-            "$githubApiBaseUrl/latest"
-        } else {
-            githubApiBaseUrl
-        }
-        val body = getGithubApiBody(url)
-        return when (variant) {
-            AppVariant.OFFICIAL -> listOf(
-                GSON.fromJsonObject<GithubRelease>(body)
-                    .getOrElse { throw NoStackTraceException("解析失败 ${it.localizedMessage}") }
-            )
-            AppVariant.BETA_RELEASE -> parseReleaseList(body)
+    private suspend fun getApiReleases(variant: AppVariant): List<GithubRelease> =
+        when (variant) {
+            AppVariant.OFFICIAL -> listOfNotNull(getApiRelease("$githubApiBaseUrl/latest"))
+            AppVariant.BETA_RELEASE -> parseReleaseList(getGithubApiBody(githubApiBaseUrl))
                 .filter { it.isPreRelease }
-            else -> emptyList()
+            AppVariant.ALL -> {
+                val releases = parseReleaseList(getGithubApiBody(githubApiBaseUrl))
+                val latestOfficial = try {
+                    getApiRelease("$githubApiBaseUrl/latest")
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    null
+                }
+                (listOfNotNull(latestOfficial) + releases).distinctBy { it.tagName }
+            }
+            AppVariant.UNKNOWN -> emptyList()
         }
-    }
 
     private fun parseReleaseList(body: String): List<GithubRelease> {
         return GSON.fromJsonArray<GithubRelease>(body)
@@ -169,7 +156,7 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
     suspend fun getReleaseByTag(tag: String): AppUpdate.UpdateInfo? {
         val manifestRelease = findManifestRelease(tag)
         val release = manifestRelease?.release
-            ?: (if (endpoint.usesGitHubApi) getApiReleaseByTag(tag) else null)
+            ?: (if (endpoint.usesGitHubApi) getApiRelease("$githubApiBaseUrl/tags/$tag") else null)
             ?: return null
         val info = release.gitReleaseToAppReleaseInfo().firstOrNull() ?: return null
         val viaMirror = manifestRelease?.viaMirror == true
@@ -195,16 +182,17 @@ object AppUpdateGitHub : AppUpdate.AppUpdateInterface {
         return null
     }
 
-    private suspend fun getApiReleaseByTag(tag: String): GithubRelease? {
+    private suspend fun getApiRelease(address: String): GithubRelease? {
         val response = okHttpClient.newCallResponse {
-            url("$githubApiBaseUrl/tags/$tag")
+            url(address)
             addGithubApiHeaders()
         }
         response.use {
             if (it.code == 404) return null
             val body = it.body.text()
             if (!it.isSuccessful) throw githubApiException(it.code, it.headers, body)
-            return GSON.fromJsonObject<GithubRelease>(body).getOrNull()
+            return GSON.fromJsonObject<GithubRelease>(body)
+                .getOrElse { throw NoStackTraceException("解析失败 ${it.localizedMessage}") }
         }
     }
 

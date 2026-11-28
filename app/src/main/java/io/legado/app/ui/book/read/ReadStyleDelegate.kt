@@ -2,7 +2,6 @@ package io.legado.app.ui.book.read
 
 import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.core.graphics.toColorInt
 import io.legado.app.R
 import io.legado.app.constant.AppLog
@@ -264,18 +263,8 @@ class ReadStyleDelegate(
 
     // --- 背景图与导入导出 ---
 
-    fun applyBackgroundImage(uri: Uri) {
+    fun applyBackgroundImage(path: String, isNight: Boolean) {
         withStyleFileOperation("选择阅读背景图失败") {
-            val path = saveBackgroundImage(uri)
-            readStyleGateway.setCurrentBackgroundImage(path)
-            emitConfigUpdate(ConfigUpdateAction.UpdateBackground)
-            context.getString(R.string.success)
-        }
-    }
-
-    fun applyBackgroundImageForMode(uri: Uri, isNight: Boolean) {
-        withStyleFileOperation("选择阅读背景图失败") {
-            val path = saveBackgroundImage(uri)
             readStyleGateway.setCurrentBackgroundImageForMode(path, isNight)
             emitConfigUpdate(ConfigUpdateAction.UpdateBackground)
             context.getString(R.string.success)
@@ -328,13 +317,6 @@ class ReadStyleDelegate(
         }
     }
 
-    private fun saveBackgroundImage(uri: Uri): String {
-        val name = queryDisplayName(uri)
-        return context.contentResolver.openInputStream(uri)?.use {
-            readStyleGateway.saveBackgroundImage(it, name)
-        } ?: throw FileNotFoundException(uri.toString())
-    }
-
     private inline fun withStyleFileOperation(
         logTag: String,
         // 返回 null = 不弹成功提示（如"分享"：系统分享面板本身就是反馈）
@@ -353,23 +335,6 @@ class ReadStyleDelegate(
                         )
                     )
                 }
-        }
-    }
-
-    private fun queryDisplayName(uri: Uri): String? {
-        return context.contentResolver.query(
-            uri,
-            arrayOf(OpenableColumns.DISPLAY_NAME),
-            null,
-            null,
-            null
-        )?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                if (index >= 0) cursor.getString(index) else null
-            } else {
-                null
-            }
         }
     }
 

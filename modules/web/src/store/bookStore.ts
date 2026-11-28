@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia'
-import API from '@api'
+import API, { progressWriter } from '@api'
+import { readingPosition } from '@/utils/chapterProgress'
+import { isStandaloneReader, queuePosition } from '@/api/standalone'
 import type {
   BaseBook,
   Book,
   BookChapter,
-  BookProgress,
+  WebBookProgress,
   SeachBook,
 } from '@/book'
 import type { webReadConfig } from '@/web'
@@ -34,10 +36,14 @@ export const useBookStore = defineStore('book', {
       searchBooks: [] as SeachBook[],
       shelf: [] as Book[],
       catalog: [] as BookChapter[],
+      catalogBookUrl: '',
+      progressSession: '',
       readingBook: { chapterPos: 0, chapterIndex: 0 } as BaseBook & {
         chapterPos: number
         chapterIndex: number
         isSeachBook?: boolean
+        generation?: string
+        positionReady?: boolean
       },
       popCataVisible: false,
       contentLoading: true,
@@ -48,20 +54,8 @@ export const useBookStore = defineStore('book', {
     }
   },
   getters: {
-    bookProgress: (state): BookProgress | undefined => {
-      if (state.catalog.length === 0) return
-      const { chapterIndex, chapterPos, name, author } = state.readingBook
-      const title = state.catalog[chapterIndex]?.title
-      if (!title) return
-      return {
-        name,
-        author,
-        durChapterIndex: chapterIndex,
-        durChapterPos: chapterPos,
-        durChapterTime: new Date().getTime(),
-        durChapterTitle: title,
-      }
-    },
+    bookProgress: (state): WebBookProgress | undefined =>
+      readingPosition(state.readingBook, state.catalogBookUrl, state.catalog[state.readingBook.chapterIndex]),
     theme: state => {
       return state.config.theme
     },
@@ -109,17 +103,23 @@ export const useBookStore = defineStore('book', {
     ): Promise<BookChapter[] | null> {
       const { bookUrl, name, chapterIndex } = book
       const refresh = API.getChapterList(bookUrl as string, signal)
-        .then(({ data: { isSuccess, data, errorMsg } }) => {
-          if (signal.aborted) return null
+        .then(({ data: { isSuccess, data, errorMsg }, headers }) => {
+          if (signal.aborted || bookUrl !== this.readingBook.bookUrl) return null
           if (isSuccess === false) throw new Error(errorMsg || '获取章节目录失败')
           if (
-            bookUrl === this.readingBook.bookUrl &&
+            bookUrl === this.catalogBookUrl &&
             data.length !== this.catalog.length &&
             data.length > 0 &&
             this.catalog.length > 0
           ) {
             ElMessage.info(`书籍${name}: 章节目录已更新`)
           }
+          if (!isStandaloneReader) {
+            const token = headers['x-legado-progress-session']
+            this.progressSession = typeof token === 'string' ? token : ''
+            if (!this.progressSession) ElMessage.warning('服务未返回阅读会话，本页进度暂无法保存')
+          }
+          this.catalogBookUrl = bookUrl
           this.catalog = data
           return this.catalog
         })
@@ -130,7 +130,7 @@ export const useBookStore = defineStore('book', {
           return null
         })
       if (
-        bookUrl === this.readingBook.bookUrl &&
+        bookUrl === this.catalogBookUrl &&
         this.catalog.length > 0 &&
         this.catalog.length - 1 >= chapterIndex
       ) {
@@ -146,6 +146,11 @@ export const useBookStore = defineStore('book', {
       this.contentLoading = loading
     },
     setReadingBook(readingBook: typeof this.readingBook) {
+      if (this.catalogBookUrl !== readingBook.bookUrl) {
+        this.catalogBookUrl = ''
+        this.progressSession = ''
+        this.catalog = []
+      }
       this.readingBook = readingBook
     },
     /** 只从从后端加载一次web阅读配置 */
@@ -182,21 +187,28 @@ export const useBookStore = defineStore('book', {
       this.searchBooks = []
     },
     /** 1.保存进度到app 2.修改内存中的数据*/
-    async saveBookProgress() {
-      if (!this.bookProgress) return Promise.resolve()
-      const { bookUrl } = this.readingBook
-      const shelfRaw = toRaw(this.shelf)
-      const findIndex = shelfRaw.findIndex(book => book.bookUrl === bookUrl)
-      if (findIndex > -1) {
-        this.shelf[findIndex] = Object.assign(
-          {},
-          shelfRaw[findIndex],
-          this.bookProgress,
-        )
+    async saveBookProgress(leavingPage = false) {
+      const position = this.bookProgress
+      if (!position) return
+      if (isStandaloneReader) {
+        queuePosition({ ...position, generation: this.readingBook.generation || '' })
+        return
       }
-      // 直接关闭浏览器时 http请求可能被取消
-      // return API.saveBookProgress(this.bookProgress)
-      return API.saveBookProgressWithBeacon(this.bookProgress)
+      if (!progressWriter || !this.progressSession) return
+      const ordered = progressWriter.stamp(position, this.progressSession)
+      const { url, ...progress } = position
+      const book = this.shelf.find(item => item.bookUrl === url)
+      if (book) Object.assign(book, progress)
+      if (leavingPage) {
+        await API.saveBookProgressWithBeacon(ordered)
+        return
+      }
+      try {
+        const { data } = await API.saveBookProgress(ordered)
+        if (!data.isSuccess) ElMessage.error(data.errorMsg)
+      } catch {
+        // The Axios interceptor reports the connection failure.
+      }
     },
   },
 })

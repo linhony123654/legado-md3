@@ -64,10 +64,7 @@ const virtualListdata = computed(() => {
 
 //打开目录 计算当前章节对应的虚拟列表位置
 const virtualListRef = ref()
-const currentChapterIndex = computed({
-  get: () => store.readingBook.chapterIndex,
-  set: value => (store.readingBook.chapterIndex = value),
-})
+const currentChapterIndex = computed(() => store.readingBook.chapterIndex)
 const virtualListIndex = computed(() => {
   const index = currentChapterIndex.value
   if (miniInterface.value) return index
@@ -84,10 +81,8 @@ onUpdated(() => {
 const emit = defineEmits(['getContent'])
 const gotoChapter = (chapter: BookChapter) => {
   const chapterIndex = catalog.value.indexOf(chapter)
-  currentChapterIndex.value = chapterIndex
   store.setPopCataVisible(false)
   store.setContentLoading(true)
-  store.saveBookProgress()
   emit('getContent', chapterIndex)
 }
 </script>

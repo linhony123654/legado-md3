@@ -5,6 +5,7 @@ import androidx.compose.runtime.Stable
 import androidx.lifecycle.viewModelScope
 import io.legado.app.base.BaseViewModel
 import io.legado.app.constant.EventBus
+import io.legado.app.domain.model.ReadingAssetKind
 import io.legado.app.help.LocalNetworkAccess
 import io.legado.app.service.WebService
 import io.legado.app.utils.eventBus.FlowEventBus
@@ -19,7 +20,8 @@ import kotlinx.coroutines.launch
 @Stable
 data class MyUiState(
     val isWebServiceRun: Boolean = false,
-    val webServiceAddress: String = ""
+    val webServiceAddress: String = "",
+    val webServicePassword: String = ""
 )
 
 sealed class PrefClickEvent {
@@ -29,7 +31,9 @@ sealed class PrefClickEvent {
     object OpenReadRecord : PrefClickEvent()
     object OpenBookCacheManage : PrefClickEvent()
     object OpenCloudLibrary : PrefClickEvent()
+    object OpenCloudManager : PrefClickEvent()
     object OpenStorageManagement : PrefClickEvent()
+    data class OpenReadingAssets(val kind: ReadingAssetKind) : PrefClickEvent()
     object OpenBookSourceManage : PrefClickEvent()
     object OpenReplaceRules : PrefClickEvent()
     object OpenHighlightTagRule : PrefClickEvent()
@@ -60,7 +64,8 @@ class MyViewModel(
     private val _uiState = MutableStateFlow(
         MyUiState(
             isWebServiceRun = WebService.isRun,
-            webServiceAddress = if (WebService.isRun) WebService.hostAddress else ""
+            webServiceAddress = if (WebService.isRun) WebService.hostAddress else "",
+            webServicePassword = if (WebService.isRun) WebService.loginPassword else ""
         )
     )
     val uiState: StateFlow<MyUiState> = _uiState.asStateFlow()
@@ -76,7 +81,8 @@ class MyViewModel(
                     _uiState.update { state ->
                         state.copy(
                             isWebServiceRun = running,
-                            webServiceAddress = if (running) WebService.hostAddress else ""
+                            webServiceAddress = if (running) WebService.hostAddress else "",
+                            webServicePassword = if (running) WebService.loginPassword else ""
                         )
                     }
                 }
@@ -88,7 +94,7 @@ class MyViewModel(
             MyIntent.ToggleWebService -> {
                 if (_uiState.value.isWebServiceRun) {
                     WebService.stop(context)
-                    _uiState.update { it.copy(isWebServiceRun = false, webServiceAddress = "") }
+                    _uiState.update { MyUiState() }
                 } else if (LocalNetworkAccess.isGranted(context)) {
                     WebService.start(context)
                 } else {

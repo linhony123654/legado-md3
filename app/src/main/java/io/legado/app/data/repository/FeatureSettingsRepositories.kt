@@ -14,6 +14,7 @@ import io.legado.app.domain.gateway.TranslationSettingsGateway
 import io.legado.app.domain.model.TranslationConstants
 import io.legado.app.domain.model.settings.AppShellSettings
 import io.legado.app.domain.model.settings.BackupSettings
+import io.legado.app.domain.model.settings.CloudManagerConnection
 import io.legado.app.domain.model.settings.CloudStorageSettings
 import io.legado.app.domain.model.settings.CloudStorageType
 import io.legado.app.domain.model.settings.S3Container
@@ -226,6 +227,10 @@ internal fun CoverSettings.toPrefMap(): Map<String, Any?> = mapOf(
 
 internal fun Preferences.toLabSettings(): LabSettings = LabSettings(
     enabled = compatDsBoolean(PreferKey.labEnabled) ?: false,
+    readingRecap = compatDsBoolean(PreferKey.labReadingRecap) ?: false,
+    characterLookup = compatDsBoolean(PreferKey.labCharacterLookup) ?: false,
+    novelStage = compatDsBoolean(PreferKey.labNovelStage) ?: false,
+    selectionCompanion = compatDsBoolean(PreferKey.labSelectionCompanion) ?: false,
     eInkDisplay = compatDsBoolean(PreferKey.labEInkDisplay) ?: false,
     eyeProtection = compatDsBoolean(PreferKey.labEyeProtection) ?: false,
     eInkWaterRipple = compatDsBoolean(PreferKey.labEInkWaterRipple) ?: false,
@@ -236,6 +241,10 @@ internal fun Preferences.toLabSettings(): LabSettings = LabSettings(
 
 internal fun LabSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.labEnabled to enabled,
+    PreferKey.labReadingRecap to readingRecap,
+    PreferKey.labCharacterLookup to characterLookup,
+    PreferKey.labNovelStage to novelStage,
+    PreferKey.labSelectionCompanion to selectionCompanion,
     PreferKey.labEInkDisplay to eInkDisplay,
     PreferKey.labEyeProtection to eyeProtection,
     PreferKey.labEInkWaterRipple to eInkWaterRipple,
@@ -279,6 +288,7 @@ internal fun Preferences.toBackupSettings(): BackupSettings = BackupSettings(
     backupSyncMode = compatDsString(PreferKey.backupSyncMode) ?: "both",
     backupPath = compatDsString(PreferKey.backupPath),
     cloud = toCloudStorageSettings(),
+    cloudManager = cloudSetting<CloudManagerConnection?>(PreferKey.cloudManagerConnection, null),
 )
 
 internal fun BackupSettings.toPrefMap(): Map<String, Any?> = mapOf(
@@ -299,6 +309,7 @@ internal fun BackupSettings.toPrefMap(): Map<String, Any?> = mapOf(
         mapOf("default" to cloud.defaultContainerId, "cache" to cloud.cacheContainerId),
     ),
     PreferKey.autoSwitchS3Container to cloud.autoSwitch,
+    PreferKey.cloudManagerConnection to cloudManager?.let { cloudSettingsJson.encodeToString(it) },
 )
 
 private val cloudSettingsJson = Json { ignoreUnknownKeys = true }

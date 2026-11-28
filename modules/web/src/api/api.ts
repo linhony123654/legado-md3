@@ -3,14 +3,16 @@
 
 import type { webReadConfig } from '@/web'
 import ajax from './axios'
+import { createProgressWriter } from '@/utils/chapterProgress'
 import type {
   BaseBook,
   Book,
   BookChapter,
-  BookProgress,
+  OrderedWebProgress,
   SeachBook,
 } from '@/book'
 import type { Source } from '@/source'
+import { isStandaloneReader, standalone } from './standalone'
 
 export type LeagdoApiResponse<T> = {
   isSuccess: boolean
@@ -42,6 +44,10 @@ export const setApiEntryPoint = (
 // 书架API
 // Http
 const getReadConfig = async (http_url = legado_http_entry_point) => {
+  if (isStandaloneReader) {
+    try { return JSON.parse(localStorage.getItem('legado.go.readConfig') || '{}') as webReadConfig }
+    catch { return undefined }
+  }
   const { data } = await ajax.get<LeagdoApiResponse<string>>('getReadConfig', {
     baseURL: http_url.toString(),
     timeout: 3000,
@@ -52,29 +58,39 @@ const getReadConfig = async (http_url = legado_http_entry_point) => {
     } catch {}
   }
 }
-const saveReadConfig = (config: webReadConfig) =>
-  ajax.post<LeagdoApiResponse<string>>('saveReadConfig', config)
+const saveReadConfig = (config: webReadConfig) => {
+  if (isStandaloneReader) {
+    localStorage.setItem('legado.go.readConfig', JSON.stringify(config))
+    return Promise.resolve()
+  }
+  return ajax.post<LeagdoApiResponse<string>>('saveReadConfig', config)
+}
 
-/** @deprecated: 使用`API.saveBookProgressWithBeacon`以确保在页面或者直接关闭的情况下保存进度 */
-const saveBookProgress = (bookProgress: BookProgress) =>
-  ajax.post('saveBookProgress', bookProgress)
+function openProgressWriter() {
+  const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
+  let storage: Storage | undefined
+  try { storage = sessionStorage } catch { /* Continue in memory. */ }
+  return createProgressWriter(storage, navigation?.type === 'reload' || navigation?.type === 'back_forward')
+}
 
-/**主要在直接关闭浏览器情况下可靠发送书籍进度 */
-const saveBookProgressWithBeacon = (bookProgress: BookProgress) => {
-  if (!bookProgress) return
-  // 常规请求可能会被取消 使用Fetch keep-alive 或者 navigator.sendBeacon
-  navigator.sendBeacon(
-    new URL('saveBookProgress', legado_http_entry_point),
-    JSON.stringify(bookProgress),
-  )
+export const progressWriter = isStandaloneReader ? undefined : openProgressWriter()
+
+const saveBookProgress = (position: OrderedWebProgress) =>
+  ajax.post<LeagdoApiResponse<string>>('saveBookProgress', position, { timeout: 3000 })
+
+const saveBookProgressWithBeacon = async (position: OrderedWebProgress) => {
+  const endpoint = new URL('saveBookProgress', legado_http_entry_point)
+  const body = JSON.stringify(position)
+  if (navigator.sendBeacon?.(endpoint, body)) return
+  await fetch(endpoint, { method: 'POST', body, keepalive: true, credentials: 'same-origin' })
 }
 
 const getBookShelf = () => ajax.get<LeagdoApiResponse<Book[]>>('getBookshelf')
 
 const getChapterList = (bookUrl: string, signal: AbortSignal) =>
   ajax.get<LeagdoApiResponse<BookChapter[]>>(
-    'getChapterList?url=' + encodeURIComponent(bookUrl),
-    { signal },
+    'getChapterList',
+    { signal, params: { url: bookUrl, progressClient: progressWriter?.client } },
   )
 
 export type ReaderWebParagraph = { html: string; start: number; endExclusive: number }
@@ -93,15 +109,29 @@ const getBookContent = (
     { signal },
   )
 
+// The browser cannot set Authorization on the secondary WebSocket port.
+const openSocket = async (path: string, onFinish: () => void) => {
+  try {
+    const { data } = await ajax.get<LeagdoApiResponse<string>>('webSocketTicket')
+    const url = new URL(path, legado_webSocket_entry_point)
+    return new WebSocket(url, ['legado', data.data])
+  } catch {
+    onFinish()
+  }
+}
+
 // webSocket
-const search = (
+const search = async (
   searchKey: string,
   onReceive: (data: SeachBook[]) => void,
   onFinish: () => void,
 ) => {
-  const socket = new WebSocket(
-    new URL('searchBook', legado_webSocket_entry_point),
-  )
+  if (isStandaloneReader) {
+    void standalone.search(searchKey).then(onReceive).catch(error => ElMessage.error(error.message)).finally(onFinish)
+    return
+  }
+  const socket = await openSocket('searchBook', onFinish)
+  if (!socket) return
   socket.onerror = wsOnError
 
   socket.onopen = () => {
@@ -149,18 +179,14 @@ const deleteSource = (data: Source[]) =>
     : ajax.post<LeagdoApiResponse<string>>('deleteRssSources', data)
 
 // webSocket
-const debug = (
+const debug = async (
   /** @type {string} */ sourceUrl: string,
   /** @type {string} */ searchKey: string,
   /** @type {(data: string) => void} */ onReceive: (data: string) => void,
   /** @type {() => void} */ onFinish: () => void,
 ) => {
-  const url = new URL(
-    `${isBookSource ? 'bookSource' : 'rssSource'}Debug`,
-    legado_webSocket_entry_point,
-  )
-
-  const socket = new WebSocket(url)
+  const socket = await openSocket(isBookSource ? 'bookSourceDebug' : 'rssSourceDebug', onFinish)
+  if (!socket) return
   socket.onerror = wsOnError
   socket.onopen = () => {
     socket.send(JSON.stringify({ tag: sourceUrl, key: searchKey }))

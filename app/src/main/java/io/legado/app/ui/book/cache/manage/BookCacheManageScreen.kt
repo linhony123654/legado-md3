@@ -2,16 +2,17 @@ package io.legado.app.ui.book.cache.manage
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.CloudDownload
@@ -33,6 +34,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -56,9 +58,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
 import io.legado.app.ui.widget.components.AppFloatingActionButton
 import io.legado.app.ui.widget.components.AppScaffold
-import io.legado.app.ui.widget.components.SearchBar
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
-import io.legado.app.ui.widget.components.button.SecondaryButton
 import io.legado.app.ui.widget.components.button.series.SmallTonalButton
 import io.legado.app.ui.widget.components.card.NormalCard
 import io.legado.app.ui.widget.components.card.TextCard
@@ -73,6 +73,7 @@ import io.legado.app.ui.widget.components.privacy.rememberPrivateLockedBookUrls
 import io.legado.app.ui.widget.components.progressIndicator.AppCircularProgressIndicator
 import io.legado.app.ui.widget.components.progressIndicator.AppLinearProgressIndicator
 import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
+import io.legado.app.ui.widget.components.tabRow.AppTabRow
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.DynamicTopAppBar
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBarDefaults
@@ -81,7 +82,11 @@ import io.legado.app.utils.toastOnUi
 import kotlinx.collections.immutable.toImmutableList
 import org.koin.androidx.compose.koinViewModel
 
-private const val CLOUD_BOOK_PREVIEW_LIMIT = 10
+private enum class CacheBookTab(val title: Int, val emptyMessage: Int) {
+    Shelf(R.string.cache_section_bookshelf, R.string.cache_empty_bookshelf),
+    OffShelf(R.string.cache_section_not_in_bookshelf, R.string.cache_empty_not_in_bookshelf),
+    Cloud(R.string.cloud_cache_only, R.string.cloud_cache_search_empty),
+}
 
 private data class BookCacheManageListState(
     override val items: List<BookCacheBookItem> = emptyList(),
@@ -114,8 +119,18 @@ fun BookCacheManageRouteScreen(
         }
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val localUrls = remember(state.shelfBooks, state.notShelfBooks) {
+        buildSet {
+            state.shelfBooks.mapTo(this) { it.bookUrl }
+            state.notShelfBooks.mapTo(this) { it.bookUrl }
+        }
+    }
+    val allUrls = remember(localUrls, state.cloud.books) { (localUrls + state.cloud.books.keys).toList() }
+    val lockedBookUrls = rememberPrivateLockedBookUrls(allUrls)
     BookCacheManageScreen(
         state = state,
+        localUrls = localUrls,
+        lockedBookUrls = lockedBookUrls,
         onBackClick = onBackClick,
         onOpenCloudSettings = dropUnlessResumed(block = onOpenCloudSettings),
         onIntent = viewModel::onIntent
@@ -124,8 +139,10 @@ fun BookCacheManageRouteScreen(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BookCacheManageScreen(
+internal fun BookCacheManageScreen(
     state: BookCacheManageUiState,
+    localUrls: Set<String>,
+    lockedBookUrls: Set<String>,
     onBackClick: () -> Unit,
     onOpenCloudSettings: () -> Unit,
     onIntent: (BookCacheManageIntent) -> Unit,
@@ -133,43 +150,39 @@ private fun BookCacheManageScreen(
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
     var pendingDeleteBook by remember { mutableStateOf<BookCacheBookItem?>(null) }
     var pendingDeleteChapter by remember { mutableStateOf<Pair<BookCacheBookItem, BookCacheChapterItem>?>(null) }
-    var isSearchMode by remember { mutableStateOf(false) }
-    var searchKey by remember { mutableStateOf("") }
-    var selectedGroupId by remember { mutableStateOf(BookGroup.IdAll) }
-    var cloudSearchKey by rememberSaveable { mutableStateOf<String?>(null) }
-    var showAllCloudBooks by rememberSaveable(searchKey, cloudSearchKey, selectedGroupId) {
-        mutableStateOf(false)
-    }
+    var isSearchMode by rememberSaveable { mutableStateOf(false) }
+    var searchKey by rememberSaveable { mutableStateOf("") }
+    var selectedGroupId by rememberSaveable { mutableStateOf(BookGroup.IdAll) }
+    var tab by rememberSaveable { mutableStateOf(CacheBookTab.Shelf) }
+    val scrollStates = CacheBookTab.entries.map { rememberLazyListState() }
 
-    val allBooks = remember(state.shelfBooks, state.notShelfBooks, state.cloud.books) {
-        val local = state.shelfBooks + state.notShelfBooks
-        val localUrls = local.mapTo(hashSetOf()) { it.bookUrl }
-        local + state.cloud.books.values.filterNot { it.bookUrl in localUrls }.map { it.toCloudOnlyBook() }
+    val books = when (tab) {
+        CacheBookTab.Shelf -> state.shelfBooks
+        CacheBookTab.OffShelf -> state.notShelfBooks
+        CacheBookTab.Cloud -> remember(localUrls, state.cloud.books) {
+            state.cloud.books.values.asSequence().filterNot { it.bookUrl in localUrls }
+                .map { it.toCloudOnlyBook() }.toList()
+        }
     }
-    val lockedBookUrls = rememberPrivateLockedBookUrls(remember(allBooks) { allBooks.map { it.bookUrl } })
-    val visibleBooks = remember(allBooks, lockedBookUrls) { allBooks.redactLocked(lockedBookUrls) }
-    val query = if (isSearchMode) searchKey.trim() else ""
-    val filteredBooks = remember(visibleBooks, query, selectedGroupId) {
-        visibleBooks.filter { book ->
-            val matchesGroup = when (selectedGroupId) {
+    val query = searchKey.trim()
+    val groupId = if (tab == CacheBookTab.Shelf) selectedGroupId else BookGroup.IdAll
+    val visibleBooks = remember(books, lockedBookUrls) { books.redactLocked(lockedBookUrls) }
+    val filteredBooks = remember(visibleBooks, query, groupId) {
+        if (query.isEmpty() && groupId == BookGroup.IdAll) visibleBooks else visibleBooks.filter { book ->
+            val matchesGroup = when (groupId) {
                 BookGroup.IdAll -> true
-                BookGroup.IdNetNone -> !book.isNotShelf && !book.isVideo && book.group == 0L
-                else -> !book.isNotShelf && (book.group and selectedGroupId) > 0L
+                BookGroup.IdNetNone -> !book.isVideo && book.group == 0L
+                else -> (book.group and groupId) != 0L
             }
             matchesGroup && book.matchesQuery(query)
         }
     }
-    val filteredShelfBooks = remember(filteredBooks) { filteredBooks.filter { !it.isNotShelf && !it.cloudOnly } }
-    val filteredNotShelfBooks = remember(filteredBooks) { filteredBooks.filter { it.isNotShelf && !it.cloudOnly } }
-    val cloudQuery = cloudSearchKey?.trim().orEmpty()
-    val cloudOnlyBooks = remember(filteredBooks, cloudQuery) {
-        filteredBooks.filter { it.cloudOnly && it.matchesQuery(cloudQuery) }
+    // These actions operate on the entire local queue.
+    val hasRunningDownload = state.downloadSummary?.let { it.downloading > 0 || it.waiting > 0 } == true
+    val hasDownloadTarget = remember(state.shelfBooks, state.notShelfBooks) {
+        state.shelfBooks.any { it.cachedCount < it.totalCount } ||
+            state.notShelfBooks.any { it.cachedCount < it.totalCount }
     }
-    val shownCloudOnlyBooks = remember(cloudOnlyBooks, showAllCloudBooks) {
-        if (showAllCloudBooks) cloudOnlyBooks else cloudOnlyBooks.take(CLOUD_BOOK_PREVIEW_LIMIT)
-    }
-    val hasRunningDownload = filteredBooks.any { it.hasActiveDownload }
-    val hasDownloadTarget = filteredBooks.any { !it.cloudOnly && it.cachedCount < it.totalCount }
     val listUiState = remember(filteredBooks, searchKey, isSearchMode) {
         BookCacheManageListState(
             items = filteredBooks,
@@ -177,12 +190,7 @@ private fun BookCacheManageScreen(
             isSearch = isSearchMode,
         )
     }
-    val bookshelfSectionTitle = stringResource(R.string.cache_section_bookshelf)
-    val bookshelfSectionEmptyText = stringResource(R.string.cache_empty_bookshelf)
-    val notBookshelfSectionTitle = stringResource(R.string.cache_section_not_in_bookshelf)
-    val notBookshelfSectionEmptyText = stringResource(R.string.cache_empty_not_in_bookshelf)
-    val cloudOnlySectionTitle = stringResource(R.string.cloud_cache_only)
-    val cloudOnlySectionEmptyText = stringResource(R.string.cloud_cache_search_empty)
+    val emptyText = stringResource(tab.emptyMessage)
     val allGroupText = stringResource(R.string.all)
     val noGroupText = stringResource(R.string.net_no_group)
     val groupOptions = remember(state.groups, allGroupText, noGroupText) {
@@ -203,31 +211,29 @@ private fun BookCacheManageScreen(
         topBar = {
             DynamicTopAppBar(
                 title = stringResource(R.string.cache_management),
-                subtitle = state.downloadSummary.takeIf { it.isNotBlank() },
                 state = listUiState,
                 onBackClick = onBackClick,
                 onSearchToggle = { active ->
                     isSearchMode = active
-                    if (active) cloudSearchKey = null else searchKey = ""
+                    if (!active) searchKey = ""
                 },
                 onSearchQueryChange = { searchKey = it },
                 searchPlaceholder = stringResource(R.string.search_book_key),
                 onClearSelection = {},
                 topBarActions = {
-                    AppChoiceDropdown(
-                        options = groupChoices,
-                        selectedId = selectedGroupId.toString(),
-                        onSelect = {
-                            selectedGroupId = it.toLong()
-                            if (selectedGroupId != BookGroup.IdAll) cloudSearchKey = null
-                        },
-                        title = stringResource(R.string.a11y_group_filter),
-                        anchor = AppMenuAnchor.Icon,
-                    ) {
-                        AppIcon(
-                            imageVector = AppIcons.Filter,
-                            contentDescription = stringResource(R.string.a11y_group_filter),
-                        )
+                    if (tab == CacheBookTab.Shelf) {
+                        AppChoiceDropdown(
+                            options = groupChoices,
+                            selectedId = selectedGroupId.toString(),
+                            onSelect = { selectedGroupId = it.toLong() },
+                            title = stringResource(R.string.a11y_group_filter),
+                            anchor = AppMenuAnchor.Icon,
+                        ) {
+                            AppIcon(
+                                imageVector = AppIcons.Filter,
+                                contentDescription = stringResource(R.string.a11y_group_filter),
+                            )
+                        }
                     }
                     TopBarActionButton(
                         onClick = { onIntent(BookCacheManageIntent.Refresh) },
@@ -235,11 +241,19 @@ private fun BookCacheManageScreen(
                         contentDescription = stringResource(R.string.refresh)
                     )
                 },
-                scrollBehavior = scrollBehavior
+                scrollBehavior = scrollBehavior,
+                bottomContent = {
+                    AppTabRow(
+                        tabTitles = CacheBookTab.entries.map { stringResource(it.title) },
+                        selectedTabIndex = tab.ordinal,
+                        onTabSelected = { tab = CacheBookTab.entries[it] },
+                        isScrollable = false,
+                    )
+                },
             )
         },
         floatingActionButton = {
-            if (hasRunningDownload || hasDownloadTarget) {
+            if (tab != CacheBookTab.Cloud && (hasRunningDownload || hasDownloadTarget)) {
                 AppFloatingActionButton(
                     onClick = {
                         if (hasRunningDownload) {
@@ -264,7 +278,8 @@ private fun BookCacheManageScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues),
+                    .padding(paddingValues)
+                    .consumeWindowInsets(paddingValues),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
@@ -272,13 +287,39 @@ private fun BookCacheManageScreen(
             }
         } else {
             FastScrollLazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = adaptiveContentPadding(
-                    top = paddingValues.calculateTopPadding(),
-                    bottom = paddingValues.calculateBottomPadding() + 24.dp
-                ),
+                state = scrollStates[tab.ordinal],
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .consumeWindowInsets(paddingValues)
+                    .clipToBounds(),
+                contentPadding = adaptiveContentPadding(top = 0.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                state.downloadSummary?.let { summary ->
+                    item("cache-download-summary") {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            val stats = listOf(
+                                R.string.cache_summary_downloading to summary.downloading,
+                                R.string.cache_summary_waiting to summary.waiting,
+                                R.string.cache_summary_paused to summary.paused,
+                                R.string.cache_summary_failed to summary.failed,
+                                R.string.cache_summary_cached to summary.cached,
+                            )
+                            stats.forEach { (label, count) ->
+                                AppText(
+                                    text = stringResource(label, count),
+                                    style = LegadoTheme.typography.bodySmall,
+                                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
                 if (!state.cloud.configured) {
                     item("cloud-cache-settings") {
                         ClickableSettingItem(
@@ -301,81 +342,17 @@ private fun BookCacheManageScreen(
                     }
                 }
                 cacheSection(
-                    title = bookshelfSectionTitle,
-                    emptyText = bookshelfSectionEmptyText,
-                    books = filteredShelfBooks,
+                    emptyText = emptyText,
+                    books = filteredBooks,
                     cloud = state.cloud,
                     lockedBookUrls = lockedBookUrls,
                     expandedBookUrls = state.expandedBookUrls,
                     chaptersByBookUrl = state.chaptersByBookUrl,
-                    onToggleExpanded = { bookUrl ->
-                        onIntent(BookCacheManageIntent.ToggleBookExpanded(bookUrl))
-                    },
+                    onToggleExpanded = { onIntent(BookCacheManageIntent.ToggleBookExpanded(it)) },
                     onIntent = onIntent,
                     onDeleteBook = { pendingDeleteBook = it },
-                    onDeleteChapter = { book, chapter -> pendingDeleteChapter = book to chapter }
+                    onDeleteChapter = { book, chapter -> pendingDeleteChapter = book to chapter },
                 )
-                if (selectedGroupId == BookGroup.IdAll) {
-                    cacheSection(
-                        title = notBookshelfSectionTitle,
-                        emptyText = notBookshelfSectionEmptyText,
-                        books = filteredNotShelfBooks,
-                        cloud = state.cloud,
-                        lockedBookUrls = lockedBookUrls,
-                        expandedBookUrls = state.expandedBookUrls,
-                        chaptersByBookUrl = state.chaptersByBookUrl,
-                        onToggleExpanded = { bookUrl ->
-                            onIntent(BookCacheManageIntent.ToggleBookExpanded(bookUrl))
-                        },
-                        onIntent = onIntent,
-                        onDeleteBook = { pendingDeleteBook = it },
-                        onDeleteChapter = { book, chapter ->
-                            pendingDeleteChapter = book to chapter
-                        }
-                    )
-                    if (cloudOnlyBooks.isNotEmpty() || cloudSearchKey != null) {
-                        cacheSection(
-                            title = cloudOnlySectionTitle,
-                            emptyText = cloudOnlySectionEmptyText,
-                            books = shownCloudOnlyBooks,
-                            cloud = state.cloud,
-                            lockedBookUrls = lockedBookUrls,
-                            expandedBookUrls = state.expandedBookUrls,
-                            chaptersByBookUrl = state.chaptersByBookUrl,
-                            onToggleExpanded = { onIntent(BookCacheManageIntent.ToggleBookExpanded(it)) },
-                            onIntent = onIntent,
-                            onDeleteBook = {},
-                            onDeleteChapter = { _, _ -> },
-                            header = {
-                                CloudCacheSectionHeader(
-                                    title = cloudOnlySectionTitle,
-                                    query = cloudSearchKey,
-                                    onQueryChange = { cloudSearchKey = it },
-                                    onToggleSearch = {
-                                        if (cloudSearchKey == null) {
-                                            isSearchMode = false
-                                            searchKey = ""
-                                            cloudSearchKey = ""
-                                        } else {
-                                            cloudSearchKey = null
-                                        }
-                                    },
-                                )
-                            },
-                        )
-                        if (shownCloudOnlyBooks.size < cloudOnlyBooks.size) {
-                            item("cloud-cache-show-all") {
-                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    SecondaryButton(
-                                        onClick = { showAllCloudBooks = true },
-                                        modifier = Modifier.heightIn(min = 48.dp),
-                                        text = stringResource(R.string.show_all),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -439,56 +416,7 @@ private fun CloudCachedBook.toCloudOnlyBook() = BookCacheBookItem(
 private fun BookCacheBookItem.matchesQuery(query: String): Boolean =
     query.isEmpty() || name.contains(query, ignoreCase = true) || author.contains(query, ignoreCase = true)
 
-@Composable
-private fun CacheSectionHeader(title: String, action: (@Composable () -> Unit)? = null) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        AppText(
-            text = title,
-            modifier = Modifier.weight(1f).padding(vertical = 4.dp),
-            style = LegadoTheme.typography.titleSmallEmphasized,
-            color = LegadoTheme.colorScheme.primary,
-        )
-        action?.invoke()
-    }
-}
-
-@Composable
-private fun CloudCacheSectionHeader(
-    title: String,
-    query: String?,
-    onQueryChange: (String) -> Unit,
-    onToggleSearch: () -> Unit,
-) {
-    Column {
-        CacheSectionHeader(title) {
-            val searchLabel = stringResource(
-                if (query == null) R.string.cloud_cache_search else R.string.close,
-            )
-            IconButton(
-                onClick = onToggleSearch,
-                modifier = Modifier.semantics { contentDescription = searchLabel },
-            ) {
-                AppIcon(
-                    imageVector = if (query == null) AppIcons.Search else AppIcons.Close,
-                    contentDescription = null,
-                )
-            }
-        }
-        if (query != null) {
-            SearchBar(
-                query = query,
-                onQueryChange = onQueryChange,
-                placeholder = stringResource(R.string.search_book_key),
-            )
-        }
-    }
-}
-
 private fun LazyListScope.cacheSection(
-    title: String,
     emptyText: String,
     books: List<BookCacheBookItem>,
     cloud: CloudCacheUiState,
@@ -499,11 +427,9 @@ private fun LazyListScope.cacheSection(
     onIntent: (BookCacheManageIntent) -> Unit,
     onDeleteBook: (BookCacheBookItem) -> Unit,
     onDeleteChapter: (BookCacheBookItem, BookCacheChapterItem) -> Unit,
-    header: @Composable () -> Unit = { CacheSectionHeader(title) },
 ) {
-    item(key = "$title-header") { header() }
     if (books.isEmpty()) {
-        item(key = "$title-empty") {
+        item(key = "empty") {
             TextCard(
                 text = emptyText,
                 modifier = Modifier.fillMaxWidth(),
@@ -518,7 +444,7 @@ private fun LazyListScope.cacheSection(
             val expanded = !locked && expandedBookUrls.contains(bookUrl)
             val cloudBook = cloud.books[bookUrl]?.takeIf { it.matchesSource(bookUrl, item.origin) && !locked }
             val supportsCloud = cloud.configured && item.supportsCloudCache && !locked
-            item(key = "$title-book-$bookUrl") {
+            item(key = "book-$bookUrl") {
                 BookCacheBookCard(
                     item = item,
                     expanded = expanded,
@@ -545,7 +471,7 @@ private fun LazyListScope.cacheSection(
                     )
                 }
                 if (cloudBook != null && bookUrl !in cloud.chapters) {
-                    item(key = "$title-cloud-toc-$bookUrl") {
+                    item(key = "cloud-toc-$bookUrl") {
                         AppText(
                             stringResource(R.string.cloud_cache_toc_pending),
                             modifier = Modifier.padding(horizontal = 12.dp),
@@ -555,7 +481,7 @@ private fun LazyListScope.cacheSection(
                 }
                 items(
                     items = local + remoteOnly,
-                    key = { chapter -> "$title-chapter-$bookUrl-${chapter.chapterUrl}" }
+                    key = { chapter -> "chapter-$bookUrl-${chapter.chapterUrl}" }
                 ) { chapter ->
                     BookCacheChapterRow(
                         item = chapter,

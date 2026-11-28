@@ -6,17 +6,16 @@ import io.legado.app.constant.AppLog
 import io.legado.app.constant.EventBus
 import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookChapter
-import io.legado.app.data.entities.BookProgress
+import io.legado.app.data.entities.toBookProgress
 import io.legado.app.data.repository.BookRepository
 import io.legado.app.data.repository.BookSourceRepository
 import io.legado.app.data.repository.ReadSettingsRepository
-import io.legado.app.domain.gateway.BackupSettingsGateway
 import io.legado.app.domain.gateway.ChangeSourceSettingsGateway
 import io.legado.app.domain.gateway.DownloadCacheSettingsGateway
 import io.legado.app.domain.model.ReadingProgress
+import io.legado.app.domain.model.samePositionAs
 import io.legado.app.domain.usecase.ChangeBookSourceUseCase
 import io.legado.app.domain.usecase.GetReadingProgressUseCase
-import io.legado.app.domain.usecase.UploadReadingProgressUseCase
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.feature.reader.platform.ReaderPerfTrace
 import io.legado.app.help.book.BookHelp
@@ -65,12 +64,10 @@ class ReadBookLoadDelegate(
     private val bookRepository: BookRepository,
     private val bookSourceRepository: BookSourceRepository,
     private val readSettingsRepository: ReadSettingsRepository,
-    private val backupSettingsGateway: BackupSettingsGateway,
     private val changeSourceSettingsGateway: ChangeSourceSettingsGateway,
     private val downloadCacheSettingsGateway: DownloadCacheSettingsGateway,
     private val changeBookSourceUseCase: ChangeBookSourceUseCase,
     private val getReadingProgressUseCase: GetReadingProgressUseCase,
-    private val uploadReadingProgressUseCase: UploadReadingProgressUseCase,
 ) {
 
     interface Host {
@@ -80,9 +77,6 @@ class ReadBookLoadDelegate(
         fun setInitFinish()
 
         fun emitEffect(effect: ReadBookEffect)
-
-        /** 云端进度比本地新，弹确认框。 */
-        fun sureNewProgress(progress: BookProgress)
 
         /** 本地书文件读不到，去要书籍目录权限。 */
         fun requestBooksDirPicker(reloadChapterList: Boolean)
@@ -162,6 +156,9 @@ class ReadBookLoadDelegate(
             } else book
             ReadBook.resetData(readerBook)
         }
+        val active = ReadBook.book ?: return@suspendSection
+        val movement = ReadBook.progressMovement.get()
+        val openingPosition = ReadBook.positionSnapshot(active).toReadingProgress()
         host.setInitFinish()
         if (!book.isLocal && book.tocUrl.isEmpty() && !loadBookInfo(book)) {
             return@suspendSection
@@ -202,11 +199,7 @@ class ReadBookLoadDelegate(
         if (ReadBook.chapterChanged) {
             ReadBook.chapterChanged = false
         } else if (!ReadBook.isCurrentBookReadAloud && ReadBook.inBookshelf) {
-            if (backupSettingsGateway.currentSettings.syncBookProgressPlus) {
-                ReadBook.syncProgress({ progress -> host.sureNewProgress(progress) })
-            } else {
-                syncBookProgress(book)
-            }
+            syncBookProgress(active, movement, openingPosition)
         }
         if (!book.isLocal && ReadBook.bookSource == null) {
             autoChangeSource(book.name, book.author)
@@ -302,57 +295,21 @@ class ReadBookLoadDelegate(
         return true
     }
 
-    fun syncBookProgress(
-        book: Book,
-        alertSync: ((progress: BookProgress) -> Unit)? = null
-    ) {
-        if (!backupSettingsGateway.currentSettings.syncBookProgress) return
+    private fun syncBookProgress(active: Book, movement: Long, local: ReadingProgress) {
         Coroutine.async(scope, Dispatchers.IO) {
-            getReadingProgressUseCase.execute(book.name, book.author)?.toBookProgress()
+            getReadingProgressUseCase.resume(active.bookUrl, local)
         }.onError {
-            AppLog.put("拉取阅读进度失败《${book.name}》\n${it.localizedMessage}", it)
-        }.onSuccess { progress ->
-            progress ?: return@onSuccess
-            if (progress.durChapterIndex < book.durChapterIndex ||
-                (progress.durChapterIndex == book.durChapterIndex
-                        && progress.durChapterPos < book.durChapterPos)
-            ) {
-                alertSync?.invoke(progress)
-            } else if (progress.durChapterIndex < book.simulatedTotalChapterNum()) {
-                ReadBook.setProgress(progress)
-                AppLog.put("自动同步阅读进度成功《${book.name}》 ${progress.durChapterTitle}")
-            }
+            AppLog.put("拉取阅读进度失败《${active.name}》", it)
+        }.onSuccess { resume ->
+            val head = resume?.checkpoint ?: return@onSuccess
+            if (ReadBook.book?.bookUrl != active.bookUrl || ReadBook.progressMovement.get() != movement) return@onSuccess
+            if (!local.samePositionAs(ReadBook.positionSnapshot(active).toReadingProgress())) return@onSuccess
+            if (!getReadingProgressUseCase.isCurrentResume(resume)) return@onSuccess
+            if (head.progress.durChapterIndex !in 0 until ReadBook.chapterSize) return@onSuccess
+            ReadBook.setProgress(head.progress.toBookProgress())
+            withContext(Dispatchers.IO) { getReadingProgressUseCase.acceptResume(local, head) }
         }
     }
-
-    fun isReadingProgressSyncConfigured(): Boolean {
-        return getReadingProgressUseCase.isConfigured
-    }
-
-    suspend fun uploadBookProgress(book: Book) {
-        uploadReadingProgressUseCase.execute(book.toReadingProgress())?.let { uploadTime ->
-            book.syncTime = uploadTime
-            bookRepository.update(book)
-        }
-    }
-
-    private fun Book.toReadingProgress() = ReadingProgress(
-        name = name,
-        author = author,
-        durChapterIndex = durChapterIndex,
-        durChapterPos = durChapterPos,
-        durChapterTime = durChapterTime,
-        durChapterTitle = durChapterTitle
-    )
-
-    private fun ReadingProgress.toBookProgress() = BookProgress(
-        name = name,
-        author = author,
-        durChapterIndex = durChapterIndex,
-        durChapterPos = durChapterPos,
-        durChapterTime = durChapterTime,
-        durChapterTitle = durChapterTitle
-    )
 
     fun changeTo(book: Book, toc: List<BookChapter>) {
         changeSourceCoroutine?.cancel()

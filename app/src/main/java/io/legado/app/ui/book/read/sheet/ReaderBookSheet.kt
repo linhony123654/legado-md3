@@ -1,5 +1,6 @@
 package io.legado.app.ui.book.read.sheet
 
+import io.legado.app.ui.widget.components.button.SecondaryButton
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -138,6 +139,7 @@ fun ReaderBookSheetRoute(
     currentChapterIndex: Int? = null,
     onOpenFullBookInfo: () -> Unit,
     onOpenFullToc: (initialPage: Int) -> Unit,
+    onOpenReadingRecap: (() -> Unit)? = null,
     /** 书签页跳转：携带完整书签供跳转前校验。 */
     onBookmarkNavigate: (Bookmark) -> Unit = { _ -> },
     /** 笔记页跳转：携带完整展示项供跳转前校验。 */
@@ -219,6 +221,7 @@ fun ReaderBookSheetRoute(
             }
         },
         onEditLocalTocRule = onEditLocalTocRule,
+        onOpenReadingRecap = onOpenReadingRecap,
         onExportBookmarks = { isMarkdown, fileName ->
             pendingExportMarkdown = isMarkdown
             exportLauncher.launch(fileName)
@@ -246,6 +249,7 @@ private fun ReaderBookSheet(
     onMarkingNavigate: (TocMarkingItemUi) -> Unit,
     onMarkingEdit: (String) -> Unit,
     onOpenFullScreen: (ReaderBookSheetTab) -> Unit,
+    onOpenReadingRecap: (() -> Unit)?,
     onEditLocalTocRule: (String?) -> Unit,
     onExportBookmarks: (isMarkdown: Boolean, fileName: String) -> Unit,
     bookSource: BookSource? = null,
@@ -323,6 +327,13 @@ private fun ReaderBookSheet(
                 .fillMaxWidth()
                 .padding(start = 16.dp, top = 8.dp, end = 16.dp),
         )
+        if (pagerState.currentPage == ReaderBookSheetTab.Toc.ordinal && onOpenReadingRecap != null) {
+            SecondaryButton(
+                onClick = onOpenReadingRecap,
+                modifier = Modifier.padding(start = 16.dp, top = 8.dp),
+                text = stringResource(R.string.experiment_recap),
+            )
+        }
         HorizontalPager(
             state = pagerState,
             // Sheet 内到边界时，平台 stretch 过冲会在松手后反向回弹。

@@ -4,6 +4,7 @@ import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.data.appDb
 import io.legado.app.data.entities.Book
+import io.legado.app.data.entities.BookProgress
 import io.legado.app.data.entities.BookSource
 import io.legado.app.data.entities.readRecord.ReadRecordSession
 import io.legado.app.data.repository.ReadRecordRepository
@@ -19,7 +20,7 @@ import io.legado.app.feature.reader.legacy.LegacyReaderChapterPaginationResult
 import io.legado.app.feature.reader.legacy.LegacyReaderChapterPaginator
 import io.legado.app.feature.reader.legacy.LegacyReaderPageDecorationFactory
 import io.legado.app.feature.reader.platform.AndroidReaderHtmlSemanticTextResolver
-import io.legado.app.help.AppWebDav
+import io.legado.app.help.ReadingProgressSync
 import io.legado.app.exception.NoStackTraceException
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.ContentProcessor
@@ -79,6 +80,7 @@ class ReadAloudBookSession : KoinComponent {
     private val readAloudSettings: ReadAloudSettingsGateway by inject()
     private var lastSavedAt = 0L
     private var lastSavedChapterIndex = -1
+    private var lastSavedChapterPosition = -1
     private var readRecord: ReadRecordSession? = null
     private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -90,6 +92,7 @@ class ReadAloudBookSession : KoinComponent {
         _state.value = request.copy(book = request.book?.copy(), generation = _state.value.generation + 1)
         lastSavedAt = 0L
         lastSavedChapterIndex = request.book?.durChapterIndex ?: -1
+        lastSavedChapterPosition = request.book?.durChapterPos ?: -1
     }
 
     @Synchronized
@@ -220,12 +223,21 @@ class ReadAloudBookSession : KoinComponent {
         _state.value = current.copy(book = updated, chapterPosition = updated.durChapterPos)
         if (owns(ReadBook.book?.bookUrl) && ReadBook.isUiActive) {
             lastSavedChapterIndex = current.chapterIndex
+            lastSavedChapterPosition = updated.durChapterPos
             return
         }
         if (!forceSave && now - lastSavedAt < 1000L) return
         lastSavedAt = now
         val chapterChanged = lastSavedChapterIndex != current.chapterIndex
         lastSavedChapterIndex = current.chapterIndex
+        if (chapterChanged || updated.durChapterPos != lastSavedChapterPosition) {
+            // The catalogue matches source titles. A missing input can be filled from Room during staging.
+            val rawTitle = current.input?.chapter
+                ?.takeIf { it.bookUrl == updated.bookUrl && it.index == updated.durChapterIndex }?.title
+            val progress = BookProgress(updated).copy(durChapterTitle = rawTitle)
+            ReadingProgressSync.record(ReadingProgressSync.capture(updated, progress))
+        }
+        lastSavedChapterPosition = updated.durChapterPos
         // Narrow update: playback must not overwrite book settings changed in another screen.
         globalExecutor.execute {
             runCatching {
@@ -241,10 +253,7 @@ class ReadAloudBookSession : KoinComponent {
     }
 
     fun uploadProgress() {
-        val book = book ?: return
-        persistenceScope.launch {
-            AppWebDav.uploadBookProgress(book) { ReadBook.onProgressUploaded(book) }
-        }
+        ReadingProgressSync.requestFlush()
     }
 
     @Synchronized

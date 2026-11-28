@@ -44,12 +44,14 @@ import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.domain.gateway.ReadSettingsGateway
 import io.legado.app.domain.gateway.ReadStyleGateway
 import io.legado.app.domain.gateway.ThemeSettingsGateway
+import io.legado.app.domain.model.settings.CloudStorageType
 import io.legado.app.help.AppFreezeMonitor
 import io.legado.app.help.AppWebDav
 import io.legado.app.help.CrashHandler
 import io.legado.app.help.DefaultData
 import io.legado.app.help.DispatchersMonitor
 import io.legado.app.help.LifecycleHelp
+import io.legado.app.help.ReadingProgressSync
 import io.legado.app.help.RuleBigDataHelp
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.config.AppConfigStore
@@ -177,6 +179,8 @@ class App : Application(), SingletonImageLoader.Factory {
             ThreadUtils.setThreadAssertsDisabledForTesting(true)
         }
         registerActivityLifecycleCallbacks(LifecycleHelp)
+        ReadingProgressSync.start(this)
+        get<io.legado.app.data.repository.WebShelfRepository>().start()
         // Rhino 的全局 ContextFactory 必须在任何线程执行 Context.enter() 之前安装：
         // 它只在 RhinoScriptEngine 的 object init 里通过 ContextFactory.initGlobal 生效，
         // 而 Context.enter() 取的就是这个全局工厂。原先 initRhino() 排在下面那个
@@ -235,7 +239,7 @@ class App : Application(), SingletonImageLoader.Factory {
             RuleBigDataHelp.clearInvalid()
             BookHelp.clearInvalidCache()
             Backup.clearCache()
-            get<ReadStyleGateway>().clearUnusedBackgrounds()
+            get<ReadStyleGateway>().clearStyleCache()
             ThemeConfigStore.clearBg()
             //初始化简繁转换引擎
             when (readGateway.currentSettings.chineseConverterType) {
@@ -249,7 +253,8 @@ class App : Application(), SingletonImageLoader.Factory {
             //调整排序序号
             SourceHelp.adjustSortNumber()
             //同步阅读记录
-            if (backupGateway.currentSettings.syncBookProgress) {
+            val backupSettings = backupGateway.currentSettings
+            if (backupSettings.syncBookProgress && backupSettings.cloud.type == CloudStorageType.WEBDAV) {
                 AppWebDav.upConfig()
                 AppWebDav.downloadAllBookProgress()
             }

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import io.legado.app.data.entities.BookMarking
 import kotlinx.coroutines.flow.Flow
 
@@ -74,6 +75,13 @@ interface BookMarkingDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(bookMarking: BookMarking)
+
+    @Transaction
+    suspend fun replaceIfUnchanged(original: BookMarking, updated: BookMarking): Boolean {
+        if (getById(original.id) != original) return false
+        upsert(updated)
+        return true
+    }
 
     @Query("update book_marks set enabled = :enabled, updatedAt = :updatedAt where id = :id")
     suspend fun setEnabled(

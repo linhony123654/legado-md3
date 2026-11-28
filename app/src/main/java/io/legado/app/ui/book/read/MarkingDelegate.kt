@@ -6,15 +6,19 @@ import io.legado.app.data.entities.Book
 import io.legado.app.data.entities.BookMarking
 import io.legado.app.data.entities.Bookmark
 import io.legado.app.data.repository.HighlightRuleRepository
+import io.legado.app.domain.model.CompanionNoteDraft
+import io.legado.app.domain.model.CompanionOriginalNote
 import io.legado.app.domain.model.TextProcessAnchor
 import io.legado.app.domain.model.TextProcessStyle
 import io.legado.app.domain.usecase.SaveMarkingUseCase
+import io.legado.app.domain.usecase.MarkingChangedException
 import io.legado.app.help.config.ReadBookConfig
 import io.legado.app.model.ReadBook
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,8 +56,8 @@ class MarkingDelegate(
     val uiState = _uiState.asStateFlow()
 
     /** 从划词菜单新建标记：没有可返回的来源 sheet。 */
-    fun openFromMenu(selection: Bookmark) {
-        open(selection)
+    fun openFromMenu(selection: Bookmark, noteDraft: CompanionNoteDraft? = null) {
+        open(selection, noteDraft = noteDraft)
         host.setActiveSheet(ReadBookSheet.Marking)
     }
 
@@ -83,11 +87,19 @@ class MarkingDelegate(
         host.setActiveSheet(null)
     }
 
-    fun open(selection: Bookmark, inlineMode: Boolean = false) {
+    fun open(
+        selection: Bookmark,
+        inlineMode: Boolean = false,
+        noteDraft: CompanionNoteDraft? = null,
+    ) {
         val book = ReadBook.book
         _uiState.update {
             it.copy(
                 selection = selection,
+                noteDraft = noteDraft,
+                noteLoadFailed = false,
+                noteConflict = false,
+                savingNote = false,
                 editing = null,
                 highlightRules = persistentListOf(),
                 loading = true,
@@ -98,25 +110,32 @@ class MarkingDelegate(
             val rules = runCatching {
                 highlightRuleRepository.load(ReadBookConfig.durConfig.name)
             }.getOrDefault(emptyList())
-            val existing = if (book != null) {
-                runCatching {
+            val existing = runCatching {
+                book?.let {
                     saveMarkingUseCase.find(
-                        bookName = book.name,
-                        bookAuthor = book.author,
+                        bookName = it.name,
+                        bookAuthor = it.author,
                         chapterIndex = selection.chapterIndex,
                         chapterPosition = selection.chapterPos,
                         selectedText = selection.bookText,
                     )
-                }.getOrNull()
-            } else {
-                null
+                }
             }
-            _uiState.update {
-                it.copy(
-                    highlightRules = rules.toImmutableList(),
-                    editing = existing,
-                    loading = false,
-                )
+            (existing.exceptionOrNull() as? CancellationException)?.let { throw it }
+            val marking = existing.getOrNull()
+            val original = noteDraft?.originalNote
+            _uiState.update { state ->
+                if (state.selection === selection) {
+                    state.copy(
+                        highlightRules = rules.toImmutableList(),
+                        editing = marking,
+                        loading = false,
+                        noteLoadFailed = noteDraft != null && (book == null || existing.isFailure),
+                        noteConflict = original != null && original != marking?.let {
+                            CompanionOriginalNote(it.id, it.note, it.updatedAt)
+                        },
+                    )
+                } else state
             }
         }
     }
@@ -127,6 +146,10 @@ class MarkingDelegate(
         _uiState.update {
             it.copy(
                 selection = null,
+                noteDraft = null,
+                noteLoadFailed = false,
+                noteConflict = false,
+                savingNote = false,
                 editing = null,
                 highlightRules = persistentListOf(),
                 loading = true,
@@ -155,6 +178,19 @@ class MarkingDelegate(
     fun save(style: TextProcessStyle, note: String) {
         val current = _uiState.value
         val book = ReadBook.book ?: return
+        if (current.noteDraft != null) {
+            if (current.loading || current.savingNote || current.noteLoadFailed || current.noteConflict ||
+                note.isBlank()
+            ) return
+            val selection = current.selection
+            if (selection == null || selection.bookUrl != book.bookUrl ||
+                selection.chapterIndex != ReadBook.durChapterIndex
+            ) {
+                _uiState.update { it.copy(noteConflict = true) }
+                return
+            }
+            _uiState.update { it.copy(savingNote = true) }
+        }
         val saveVersion = ++inlineSaveVersion
         if (current.inlineMode) {
             _uiState.update { it.copy(previewStyle = style, inlineDirty = true) }
@@ -174,10 +210,24 @@ class MarkingDelegate(
                     }
                     if (!current.inlineMode) {
                         host.reloadCurrentChapter()
-                        dismissSheet()
+                        if (current.noteDraft == null || _uiState.value.selection === current.selection) {
+                            dismissSheet()
+                        }
                     }
                 }.onFailure { error ->
-                    host.showToast(error.localizedMessage ?: context.getString(R.string.error))
+                    if (error is CancellationException) throw error
+                    if (error is MarkingChangedException) {
+                        _uiState.update { state ->
+                            if (state.selection === current.selection) state.copy(noteConflict = true) else state
+                        }
+                    } else {
+                        host.showToast(error.localizedMessage ?: context.getString(R.string.error))
+                    }
+                }
+                if (current.noteDraft != null) {
+                    _uiState.update { state ->
+                        if (state.selection === current.selection) state.copy(savingNote = false) else state
+                    }
                 }
             }
         }
@@ -210,6 +260,13 @@ class MarkingDelegate(
     ): BookMarking {
         val marking = current.editing
         if (marking != null) {
+            current.noteDraft?.let { draft ->
+                return saveMarkingUseCase.saveNoteDraft(
+                    original = marking,
+                    note = note,
+                    style = style.takeUnless { draft.originalNote != null },
+                )
+            }
             // 编辑模式沿用已有锚点与源指纹，只更新样式和备注。
             val anchor = marking.anchor() ?: error("marking anchor missing")
             return saveMarkingUseCase.save(
@@ -241,6 +298,7 @@ class MarkingDelegate(
             contextAfter = contextAfter,
             chapterName = selection.chapterName,
             note = note,
+            requireNewMarking = current.noteDraft != null,
         )
     }
 

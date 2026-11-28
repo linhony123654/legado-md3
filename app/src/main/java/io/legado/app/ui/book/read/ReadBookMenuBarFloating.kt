@@ -44,6 +44,8 @@ internal fun FloatingIconRow(
     val context = LocalContext.current
     val floatingIcons = remember(
         state.menuConfig.titleBarButtons,
+        state.inBookshelf,
+        state.isReadingProgressSyncConfigured,
         state.isLocalBook,
         state.isLocalTxt,
         state.bookSource,

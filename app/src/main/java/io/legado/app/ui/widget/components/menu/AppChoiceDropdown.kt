@@ -15,6 +15,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
@@ -70,7 +71,7 @@ import ui.feice.mochi.basic.MochiItem
  *
  * 当前阶段的边界：Mochi 走 fork 的 `MochiDropdownMenu`（只有锚点）；COUI 走原生 [Menu] +
  * `CouiMenuAnchor`（Android 14+ 且阴影渲染器可用，否则降级 M3）；Material 与 COUI 降级都复用
- * [RoundDropdownMenu]，容器圆角、容器色和条目间距与 [AppActionMenu] 一致；
+ * [RoundDropdownMenu]。Material 的单选菜单和顶栏操作菜单共用圆角浮层。
  * Miuix 默认复用已原生化的 [DropdownListSettingItem]（设置行形态，由库渲染整行，
  * [trigger] 不生效）。[compact] 用于紧凑/自定义 trigger：四套分支都由入口包装
  * [trigger]，Miuix 在 HyperOS 4 玻璃可用时走 `MiuixGlassMenuHost` 的原生玻璃菜单
@@ -610,14 +611,17 @@ private fun MaterialChoice(
                 expanded = false
                 onDismissRequest()
             },
+            floatingActions = true,
         ) { _ ->
             options.forEach { option ->
                 if (option.dividerBefore) PillDivider()
                 val blocked = option.id in unavailableIds && onUnavailableSelected == null
+                val isSelected = option.id == selectedId
                 RoundDropdownMenuItem(
                     text = option.label,
                     enabled = option.enabled && !blocked,
-                    isSelected = option.id == selectedId,
+                    isSelected = isSelected,
+                    modifier = Modifier.semantics { selected = isSelected },
                     onClick = {
                         expanded = false
                         // M3 的 DropdownMenu 不会在选中后自动回调 onDismissRequest；

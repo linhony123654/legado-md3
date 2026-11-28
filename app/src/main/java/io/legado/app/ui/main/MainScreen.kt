@@ -1,5 +1,7 @@
 package io.legado.app.ui.main
 
+import io.legado.app.domain.model.ReadingAssetKind
+
 import android.content.Intent
 import android.os.Build
 import androidx.activity.ComponentActivity
@@ -175,6 +177,8 @@ fun MainScreen(
     onNavigateToCache: (Long) -> Unit,
     onNavigateToBookCacheManage: () -> Unit,
     onNavigateToStorageManagement: () -> Unit,
+    onNavigateToCloudManager: () -> Unit,
+    onNavigateToReadingAssets: (ReadingAssetKind) -> Unit,
     onOpenBookshelfBook: (BookShelfItem, String?) -> Unit,
     onNavigateToBackupSettings: () -> Unit,
     onNavigateToBookInfo: (name: String, author: String, bookUrl: String, origin: String?, coverPath: String?, sharedCoverKey: String?) -> Unit,
@@ -745,6 +749,8 @@ fun MainScreen(
                                         PrefClickEvent.OpenBookCacheManage -> onNavigateToBookCacheManage()
                                         PrefClickEvent.OpenCloudLibrary -> onNavigateToRemoteImport()
                                         PrefClickEvent.OpenStorageManagement -> onNavigateToStorageManagement()
+                                        PrefClickEvent.OpenCloudManager -> onNavigateToCloudManager()
+                                        is PrefClickEvent.OpenReadingAssets -> onNavigateToReadingAssets(event.kind)
                                         PrefClickEvent.OpenBookSourceManage -> onNavigateToBookSourceManage()
                                         PrefClickEvent.OpenReplaceRules -> onNavigateToReplaceRules()
                                         PrefClickEvent.OpenReadRecord -> onNavigateToReadRecord()

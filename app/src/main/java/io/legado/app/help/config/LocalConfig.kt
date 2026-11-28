@@ -57,6 +57,16 @@ by appCtx.getSharedPreferences("local", Context.MODE_PRIVATE) {
             }
         }
 
+    /** A dismissed cloud notification must not postpone the next automatic backup. */
+    @Synchronized
+    fun markNewCloudBackupPrompt(remoteModifiedAt: Long): Boolean {
+        val key = "lastCloudBackupPrompt"
+        val seenOrCompleted = maxOf(lastBackup, getLong(key, 0L))
+        if (remoteModifiedAt - seenOrCompleted <= android.text.format.DateUtils.MINUTE_IN_MILLIS) return false
+        putLong(key, remoteModifiedAt)
+        return true
+    }
+
     var privacyPolicyOk: Boolean
         get() = runBlocking {
             localPreferencesRepository.getPreference(LocalPreferencesKeys.PRIVACY_POLICY_OK, false)

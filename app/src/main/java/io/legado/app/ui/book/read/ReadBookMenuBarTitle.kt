@@ -934,6 +934,8 @@ private fun RowScope.TitleBarActionButtons(
         context,
         state.menuConfig.titleBarActions,
         state.menuConfig.titleBarCompact,
+        state.inBookshelf,
+        state.isReadingProgressSyncConfigured,
         state.isLocalBook,
         state.isLocalTxt,
         state.bookSource,

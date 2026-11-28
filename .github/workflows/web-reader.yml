@@ -1,0 +1,34 @@
+name: Verify standalone Web reader
+
+on:
+  push:
+    paths: ['modules/web/**', 'modules/web-reader/**', '.github/workflows/web-reader.yml']
+  pull_request:
+    paths: ['modules/web/**', 'modules/web-reader/**', '.github/workflows/web-reader.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: modules/web-reader/go.mod
+          cache-dependency-path: modules/web-reader/go.sum
+      - run: pnpm --dir modules/web install --frozen-lockfile
+      - run: pnpm --dir modules/web build:standalone
+      - working-directory: modules/web-reader
+        run: |
+          go test ./...
+          go vet ./...
+          CGO_ENABLED=0 go build -trimpath .

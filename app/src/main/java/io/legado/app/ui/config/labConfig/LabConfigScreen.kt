@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
+import io.legado.app.domain.model.ReadingExperiment
+import io.legado.app.domain.model.settings.LabSettings
 import io.legado.app.domain.model.settings.EInkWaterRippleSpeed
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.adaptiveContentPadding
@@ -146,6 +148,46 @@ fun LabConfigScreen(
                         }
                     }
                 }
+                AnimatedVisibility(visible = settings.enabled) {
+                    SplicedColumnGroup(title = stringResource(R.string.experiment_group)) {
+                        SearchableSetting("lab.experiment_recap") {
+                            ExperimentSwitch(
+                                ReadingExperiment.Recap,
+                                R.string.experiment_recap,
+                                R.string.experiment_recap_description,
+                                settings,
+                                onIntent,
+                            )
+                        }
+                        SearchableSetting("lab.experiment_character") {
+                            ExperimentSwitch(
+                                ReadingExperiment.Character,
+                                R.string.experiment_character,
+                                R.string.experiment_character_description,
+                                settings,
+                                onIntent,
+                            )
+                        }
+                        SearchableSetting("lab.experiment_stage") {
+                            ExperimentSwitch(
+                                ReadingExperiment.Stage,
+                                R.string.experiment_stage,
+                                R.string.experiment_stage_description,
+                                settings,
+                                onIntent,
+                            )
+                        }
+                        SearchableSetting("lab.experiment_companion") {
+                            ExperimentSwitch(
+                                ReadingExperiment.Companion,
+                                R.string.experiment_companion,
+                                R.string.experiment_companion_description,
+                                settings,
+                                onIntent,
+                            )
+                        }
+                    }
+                }
                 SplicedColumnGroup(title = stringResource(R.string.lab_diagnostics)) {
                     SearchableSetting("lab.lab_page_estimate_diagnostics_title") {
                         ClickableSettingItem(
@@ -175,5 +217,21 @@ private fun HintText(textRes: Int) {
         style = LegadoTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun ExperimentSwitch(
+    experiment: ReadingExperiment,
+    title: Int,
+    description: Int,
+    settings: LabSettings,
+    onIntent: (LabConfigIntent) -> Unit,
+) {
+    SwitchSettingItem(
+        title = stringResource(title),
+        description = stringResource(description),
+        checked = settings.allows(experiment),
+        onCheckedChange = { onIntent(LabConfigIntent.SetReadingExperiment(experiment, it)) },
     )
 }

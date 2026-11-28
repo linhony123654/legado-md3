@@ -19,9 +19,13 @@ Design 3 风格重构版本。
 
 这个仓库基于 [HapeLee/legado-with-MD3](https://github.com/HapeLee/legado-with-MD3) 继续开发。项目沿用 [GPL-3.0 许可证](LICENSE)。
 
+移植版 1.1.2 基于上游 3.26.29，包含 3.26.30 的部分修复和交互改进。应用内检查更新使用本仓库的发布版本。
+
 - [S3、网盘书库与存储管理](docs/tutorial/cloud-storage.md) 包含 S3 容器设置、WebDAV 和 S3 的备份与章节缓存同步，以及网盘书籍导入。
+- [独立 Go 网页版阅读](modules/web-reader/README.md) 提供浏览器阅读、安卓书架同步和 S3 进度与章节缓存。
+- [云端进度](docs/tutorial/cloud-storage.md#云端阅读进度) 支持在 WebDAV 或 S3 续读，并回到历史位置。
 - [翻页动画](docs/guide/reading.md#翻页动画) 介绍水波纹和横向涟漪的单本及全局设置。
-- Material 主题的右侧操作菜单采用共用圆角浮层，支持长菜单滚动、图标和选中勾。
+- Material 主题的顶栏操作菜单与单选菜单共用圆角浮层，支持长菜单滚动、图标和选中勾。
 - [变更记录](CHANGELOG.md) 汇总当前移植分支的功能和修复。
 
 ## ✨ 分支特性

@@ -169,12 +169,8 @@ class ReadStyleConfigStore(private val readStyleRepository: ReadStyleRepository)
         index >= READ_STYLE_PRESET_COUNT && index < configList.size
 
     /** 备份要把排版引用到的背景图一起带走。 */
-    fun allPicBgStr(): List<String> = readStyleRepository.getAllPicBgStr(configsSnapshot())
-
-    /** 清掉没有任何排版引用的背景图，以及导入导出留下的缓存。 */
-    fun clearBgAndCache() {
-        readStyleRepository.clearBgAndCache(configsSnapshot())
-    }
+    fun allPicBgStr(): List<String> =
+        readStyleRepository.getAllPicBgStr(configsSnapshot() + shareConfigSnapshot())
 
     private fun resetAllLocked() {
         configList.clear()

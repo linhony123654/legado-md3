@@ -24,6 +24,12 @@ interface ReadRecordDao {
     @get:Query("select * from readRecordSession")
     val allSession: List<ReadRecordSession>
 
+    @Query("SELECT * FROM readRecordSession WHERE id > :after ORDER BY id LIMIT :limit")
+    suspend fun webHistoryAfter(after: Long, limit: Int): List<ReadRecordSession>
+
+    @Query("SELECT coalesce(max(id), 0) FROM readRecordSession")
+    suspend fun webHistoryLatestId(): Long
+
     @Query("SELECT sum(readTime) FROM readRecord")
     fun getTotalReadTime(): Flow<Long?>
 

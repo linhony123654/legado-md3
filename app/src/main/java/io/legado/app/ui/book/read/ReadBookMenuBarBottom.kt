@@ -216,6 +216,8 @@ internal fun MenuBottomBar(
             context,
             state.menuConfig.bottomBarButtons,
             state.menuConfig.readMenuCustomIcons,
+            state.inBookshelf,
+            state.isReadingProgressSyncConfigured,
             state.isLocalBook,
             state.isLocalTxt,
             state.bookSource,

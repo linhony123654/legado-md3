@@ -263,7 +263,7 @@ object BubblePackageManager {
         }
     }
 
-    private fun isPackageDirName(name: String): Boolean =
+    internal fun isPackageDirName(name: String): Boolean =
         name != BUILTIN_DIR_NAME &&
             name != "temp" &&
             name != "remote_cache" &&

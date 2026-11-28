@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Payment
 import androidx.compose.material.icons.filled.PlayArrow
@@ -54,6 +55,7 @@ internal data class ReadMenuButtonInfo(
 
 /** 旧版写死在顶栏上、后来才进池的那批按钮 id。 */
 internal val ReadBookTopBarOnlyActionIds = listOf(
+    CLOUD_PROGRESS_ACTION_ID,
     "download",
     "refresh",
     "change_source",
@@ -104,6 +106,7 @@ internal data class ReadMenuActionDef(
  * 顶栏/浮动图标/底栏的渲染过滤与「更多操作」的 `applicable` 都走这里。
  */
 internal fun isReadMenuActionApplicable(id: String, state: ReadBookUiState): Boolean = when (id) {
+    CLOUD_PROGRESS_ACTION_ID -> state.inBookshelf && state.isReadingProgressSyncConfigured
     "source_custom_button" -> !state.isLocalBook && state.bookSource?.customButton == true
     "change_source", "refresh", "download" -> !state.isLocalBook
     "source_login" -> !state.isLocalBook && !state.bookSource?.loginUrl.isNullOrBlank()
@@ -128,6 +131,11 @@ internal fun readMenuActionScopeLabelRes(id: String): Int? = when (id) {
 
 /** 顶栏专属按钮的图标与文案。 */
 internal fun topBarActionButtonInfos(context: Context): List<ReadMenuButtonInfo> = listOf(
+    ReadMenuButtonInfo(
+        CLOUD_PROGRESS_ACTION_ID,
+        Icons.Default.History,
+        context.getString(R.string.cloud_progress_title),
+    ),
     ReadMenuButtonInfo(
         "download",
         Icons.Default.CloudDownload,
@@ -320,6 +328,9 @@ internal fun buildTopBarActionDefs(
         )
     }
     return listOf(
+        def(CLOUD_PROGRESS_ACTION_ID) {
+            onIntent(ReadBookIntent.MenuCloudProgress)
+        },
         def("download") {
             onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.Download))
         },

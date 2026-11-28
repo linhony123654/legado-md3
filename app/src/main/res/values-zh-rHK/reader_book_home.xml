@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_book_home">書籍首頁</string>
+    <string name="reader_book_home_swipe">也可以左滑進入正文</string>
+    <string name="reader_book_home_resume_chapter">目前章節 · %1$s</string>
+    <string name="reader_book_home_expand">展開簡介</string>
+    <string name="reader_book_home_collapse">收起簡介</string>
+    <plurals name="reader_book_home_chapters">
+        <item quantity="other">共 %1$d 章</item>
+    </plurals>
+</resources>

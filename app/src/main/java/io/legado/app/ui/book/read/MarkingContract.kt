@@ -5,6 +5,7 @@ import androidx.compose.runtime.Stable
 import io.legado.app.data.entities.BookMarking
 import io.legado.app.data.entities.Bookmark
 import io.legado.app.data.entities.HighlightRule
+import io.legado.app.domain.model.CompanionNoteDraft
 import io.legado.app.domain.model.TextProcessStyle
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
@@ -24,6 +25,10 @@ data class MarkingUiState(
     val highlightRules: ImmutableList<HighlightRule> = persistentListOf(),
     /** 编辑模式异步加载标记期间的占位，避免 Sheet 先空再弹内容。 */
     val loading: Boolean = false,
+    val noteDraft: CompanionNoteDraft? = null,
+    val noteLoadFailed: Boolean = false,
+    val noteConflict: Boolean = false,
+    val savingNote: Boolean = false,
     /** True while the selection popup owns this editing session. */
     val inlineMode: Boolean = false,
     /** Inline menu preview; it is painted over the selection without repaginating the chapter. */

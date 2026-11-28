@@ -2,6 +2,7 @@ package io.legado.app.ui.book.read
 
 import android.content.Context
 import android.net.Uri
+import io.legado.app.R
 import io.legado.app.data.repository.ReadSettingsRepository
 import io.legado.app.help.coroutine.Coroutine
 import kotlinx.collections.immutable.toImmutableList
@@ -39,6 +40,7 @@ class ReadButtonConfigDelegate(
             preferenceName = TITLE_BAR_ACTION_PREFS,
             key = TITLE_BAR_ACTION_KEY,
             defaultEnabled = DEFAULT_TITLE_BAR_ACTION_IDS,
+            normalize = ::normalizeTitleBarActions,
         )
         host.updateMenuConfig {
             it.copy(
@@ -63,7 +65,7 @@ class ReadButtonConfigDelegate(
 
     /** 保存顶栏按钮的顺序与开关。 */
     fun saveTitleBarActions(items: List<ReadBookButtonConfigItem>) {
-        val normalized = normalizeButtonConfig(items)
+        val normalized = normalizeTitleBarActions(items)
         saveButtonConfig(TITLE_BAR_ACTION_PREFS, TITLE_BAR_ACTION_KEY, normalized)
         host.updateMenuConfig { it.copy(titleBarActions = normalized.toImmutableList()) }
     }
@@ -142,15 +144,15 @@ class ReadButtonConfigDelegate(
     private fun loadButtonConfig(
         preferenceName: String,
         key: String,
-        ids: List<String> = ReadMenuActionIds,
         defaultEnabled: Set<String> = DEFAULT_ENABLED_BUTTON_IDS,
+        normalize: (List<ReadBookButtonConfigItem>) -> List<ReadBookButtonConfigItem> = ::normalizeButtonConfig,
     ): List<ReadBookButtonConfigItem> {
         val prefs = context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
         val raw = prefs.getString(key, null)
             ?.split(";")
             ?.mapNotNull { token ->
                 val parts = token.split(",")
-                val id = parts.getOrNull(0)?.takeIf { it in ids }
+                val id = parts.getOrNull(0)?.takeIf { it in ReadMenuActionIds }
                 val enabled = parts.getOrNull(1)?.toBooleanStrictOrNull()
                 if (id != null && enabled != null) {
                     ReadBookButtonConfigItem(id, enabled)
@@ -161,9 +163,24 @@ class ReadButtonConfigDelegate(
             ?: emptyList()
 
         return if (raw.isEmpty()) {
-            ids.map { id -> ReadBookButtonConfigItem(id = id, enabled = id in defaultEnabled) }
+            ReadMenuActionIds.map { id -> ReadBookButtonConfigItem(id = id, enabled = id in defaultEnabled) }
         } else {
-            normalizeButtonConfig(raw, ids)
+            normalize(raw)
+        }
+    }
+
+    private fun normalizeTitleBarActions(items: List<ReadBookButtonConfigItem>): List<ReadBookButtonConfigItem> {
+        val normalized = normalizeButtonConfig(items)
+        if (items.any { it.id == CLOUD_PROGRESS_ACTION_ID }) return normalized
+
+        // 旧配置可能为本地书和在线书启用了不同的按钮，按各自的上限保留原来的入口。
+        val enabled = normalized.filter { it.enabled }
+        val hasSpace = listOf(R.string.only_local_books, R.string.only_online_books).all { excludedScope ->
+            enabled.count { readMenuActionScopeLabelRes(it.id) != excludedScope } < MAX_TITLE_BAR_ACTIONS
+        }
+        return normalized.toMutableList().apply {
+            removeAll { it.id == CLOUD_PROGRESS_ACTION_ID }
+            add(indexOfFirst { it.id == "download" }, ReadBookButtonConfigItem(CLOUD_PROGRESS_ACTION_ID, hasSpace))
         }
     }
 
@@ -181,18 +198,17 @@ class ReadButtonConfigDelegate(
 
     private fun normalizeButtonConfig(
         items: List<ReadBookButtonConfigItem>,
-        ids: List<String> = ReadMenuActionIds,
     ): List<ReadBookButtonConfigItem> {
         val seen = mutableSetOf<String>()
         val normalized = items.mapNotNull { item ->
             val id = item.id
-            if (id in ids && seen.add(id)) {
+            if (id in ReadMenuActionIds && seen.add(id)) {
                 ReadBookButtonConfigItem(id, item.enabled)
             } else {
                 null
             }
         }.toMutableList()
-        ids.forEach { id ->
+        ReadMenuActionIds.forEach { id ->
             if (seen.add(id)) {
                 normalized.add(ReadBookButtonConfigItem(id, false))
             }
@@ -216,10 +232,11 @@ class ReadButtonConfigDelegate(
         )
 
         /**
-         * 顶栏默认：下载、刷新、换源、更多菜单；
-         * 目录规则（仅 TXT）与字符编码只对本地书生效，所以本地书默认仍是旧版那套。
+         * 顶栏默认：云端进度、下载、刷新、换源、更多菜单；
+         * 目录规则（仅 TXT）与字符编码只对本地书生效。
          */
         val DEFAULT_TITLE_BAR_ACTION_IDS = setOf(
+            CLOUD_PROGRESS_ACTION_ID,
             "download",
             "refresh",
             "change_source",

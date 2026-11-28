@@ -35,6 +35,9 @@ class BookMarkingRepository(
         dao.upsert(bookMarking)
     }
 
+    override suspend fun replaceIfUnchanged(original: BookMarking, updated: BookMarking): Boolean =
+        withContext(Dispatchers.IO) { dao.replaceIfUnchanged(original, updated) }
+
     override suspend fun setEnabled(id: String, enabled: Boolean) = withContext(Dispatchers.IO) {
         dao.setEnabled(id, enabled)
     }

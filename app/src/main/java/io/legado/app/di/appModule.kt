@@ -1,5 +1,11 @@
 package io.legado.app.di
 
+import io.legado.app.data.repository.ReadingExperimentRepository
+import io.legado.app.domain.model.ReadingExperimentRequest
+import io.legado.app.domain.usecase.ReadingExperimentGeneration
+import io.legado.app.feature.readingexperiments.ReadingExperimentViewModel
+import io.legado.app.feature.reader.bookhome.ReaderBookHomeViewModel
+import android.content.Context
 import android.os.Build
 import io.legado.app.data.repository.manga.translation.MangaTranslationRepository
 import io.legado.app.domain.gateway.MangaTranslationGateway
@@ -33,6 +39,8 @@ import io.legado.app.data.repository.BookCacheMaintenanceRepository
 import io.legado.app.data.repository.BookCacheManageRepository
 import io.legado.app.data.repository.BookCacheCloudRepository
 import io.legado.app.data.repository.CloudStorageRepository
+import io.legado.app.data.repository.CloudManagerRepository
+import io.legado.app.data.repository.WebShelfRepository
 import io.legado.app.data.repository.S3BackupRepository
 import io.legado.app.data.repository.BookContentProcessRepository
 import io.legado.app.data.repository.BookDomainRepositoryImpl
@@ -90,6 +98,7 @@ import io.legado.app.data.repository.ReadRecordRepository
 import io.legado.app.data.repository.ReadSettingsRepository
 import io.legado.app.data.repository.ReadStyleConfigStore
 import io.legado.app.data.repository.ReadStyleRepository
+import io.legado.app.data.repository.ReadingAssetLibraryRepository
 import io.legado.app.data.repository.RemoteBookRepository
 import io.legado.app.data.repository.AppStorageRepository
 import io.legado.app.data.repository.ReplaceRuleRepository
@@ -112,7 +121,8 @@ import io.legado.app.data.repository.TranslationSettingsRepository
 import io.legado.app.data.repository.TxtTocRuleRepository
 import io.legado.app.data.repository.UploadRepository
 import io.legado.app.data.repository.WebDavBackupRepository
-import io.legado.app.data.repository.WebDavReadingProgressRepository
+import io.legado.app.data.repository.CloudReadingProgressRepository
+import io.legado.app.data.repository.ReadingProgressQueue
 import io.legado.app.data.repository.manga.DefaultMangaReaderSession
 import io.legado.app.data.repository.manga.MangaReaderActionRepository
 import io.legado.app.data.repository.manga.MangaExportRepository
@@ -270,6 +280,9 @@ import io.legado.app.ui.book.group.GroupViewModel
 import io.legado.app.ui.book.import.local.ImportBookViewModel
 import io.legado.app.ui.book.import.remote.RemoteBookViewModel
 import io.legado.app.feature.storage.StorageManagementViewModel
+import io.legado.app.feature.cloudmanager.CloudManagerViewModel
+import io.legado.app.feature.webshelf.WebShelfViewModel
+import io.legado.app.feature.readingassets.ReadingAssetLibraryViewModel
 import io.legado.app.ui.book.import.remote.ServerConfigViewModel
 import io.legado.app.ui.book.import.remote.ServersViewModel
 import io.legado.app.ui.book.info.BookInfoViewModel
@@ -469,6 +482,7 @@ val appModule = module {
     singleOf(::HighlightTagRuleRepository)
     singleOf(::ReadStyleRepository)
     singleOf(::ReadStyleConfigStore)
+    singleOf(::ReadingAssetLibraryRepository)
     singleOf(::ReadBookStyleConfigRepository)
     single<ReadStyleGateway> { get<ReadBookStyleConfigRepository>() }
     factoryOf(::MangaReaderDataRepository)
@@ -520,6 +534,8 @@ val appModule = module {
     singleOf(::WebDavBackupUseCase)
     singleOf(::CloudBackupUseCase)
     singleOf(::CloudStorageRepository)
+    singleOf(::CloudManagerRepository)
+    single { WebShelfRepository(get(), get()) }
     singleOf(::S3BackupRepository)
     single<S3BackupGateway> { get<S3BackupRepository>() }
     singleOf(::BookshelfManageScreenConfig)
@@ -533,20 +549,28 @@ val appModule = module {
     single<AiMemoryGateway> { AiMemoryRepository(get()) }
     single<AiPromptPresetGateway> { AiPromptPresetRepository(get()) }
     single<AiTextGateway> { AiTextRepositoryImpl() }
+    singleOf(::ReadingExperimentGeneration)
+    singleOf(::ReadingExperimentRepository)
+    viewModel { (request: ReadingExperimentRequest) ->
+        ReadingExperimentViewModel(get(), request, get())
+    }
+    viewModel { (bookUrl: String) -> ReaderBookHomeViewModel(get(), bookUrl) }
     single<AiToolGateway> {
         AiToolRepository(
-            get(),
-            get(),
-            get(),
-            get(),
-            get(),
-            get(),
-            get(),
-            get()
+            bookDao = get(),
+            bookChapterDao = get(),
+            bookmarkDao = get(),
+            readRecordDao = get(),
+            aiArtifactDao = get(),
+            aiMemoryGateway = get(),
+            bookKnowledgeGateway = get(),
+            privateAccessGateway = get(),
+            bookGroupDao = get(),
+            bookMarkingDao = get(),
         )
     }
     single<AppStartupGateway> { AppStartupRepository(get()) }
-    single<BackupRestoreGateway> { BackupRestoreRepository() }
+    single<BackupRestoreGateway> { BackupRestoreRepository(get(), get()) }
     single<BookCacheDownloadGateway> { CacheBookDownloadRepository(get()) }
     single<BookCacheCleanupGateway> { BookCacheCleanupRepository(get()) }
     single<BookCacheMaintenanceGateway> { BookCacheMaintenanceRepository(get(), get()) }
@@ -557,7 +581,8 @@ val appModule = module {
     single<LocalBookGateway> { LocalBookRepository(get()) }
     single<DatabaseMaintenanceGateway> { DatabaseMaintenanceRepository(get()) }
     single<WebDavBackupGateway> { WebDavBackupRepository() }
-    single<ReadingProgressGateway> { WebDavReadingProgressRepository() }
+    single { ReadingProgressQueue(get<Context>().noBackupFilesDir.resolve("reading-progress.json")) }
+    single<ReadingProgressGateway> { CloudReadingProgressRepository(get(), get(), get(), get()) }
     single<HomepageModulesGateway> { HomepageModulesRepository(get(), get()) }
     single<BookDomainRepository> { BookDomainRepositoryImpl(get(), get()) }
     single<BookContentProcessGateway> { BookContentProcessRepository(get()) }
@@ -718,6 +743,9 @@ val appModule = module {
     viewModelOf(::ImportBookViewModel)
     viewModelOf(::RemoteBookViewModel)
     viewModelOf(::StorageManagementViewModel)
+    viewModelOf(::CloudManagerViewModel)
+    viewModelOf(::WebShelfViewModel)
+    viewModelOf(::ReadingAssetLibraryViewModel)
     viewModelOf(::ServerConfigViewModel)
     viewModelOf(::ServersViewModel)
     viewModelOf(::BookInfoViewModel)

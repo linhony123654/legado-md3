@@ -53,7 +53,6 @@
     <string name="cloud_restore_fallback">无法读取云端备份\n%1$s\n要从本地备份恢复吗？</string>
     <string name="cloud_cache_configure">配置 S3 或 WebDAV 后可同步章节缓存</string>
     <string name="cloud_cache_only">仅云端</string>
-    <string name="cloud_cache_search">搜索仅云端书籍</string>
     <string name="cloud_cache_search_empty">没有符合条件的云端书籍</string>
     <string name="cloud_cache_loading">正在读取云端缓存…</string>
     <string name="cloud_cache_error">章节缓存同步失败：%1$s</string>

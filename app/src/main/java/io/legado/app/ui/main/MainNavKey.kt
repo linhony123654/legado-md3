@@ -1,6 +1,9 @@
 package io.legado.app.ui.main
 
+import io.legado.app.domain.model.ReadingExperimentRequest
 import androidx.navigation3.runtime.NavKey
+import io.legado.app.domain.model.ReadingAssetKind
+import io.legado.app.domain.model.ReadingAssetTarget
 import io.legado.app.ui.book.read.ReadAloudSubPage
 import io.legado.app.ui.login.SourceLoginType
 import io.legado.app.ui.replace.ReplaceEditRoute
@@ -10,7 +13,11 @@ import kotlinx.serialization.Serializable
 sealed interface MainRoute : NavKey
 
 @Serializable
-data class MainRouteToc(val bookUrl: String, val initialPage: Int = 0) : MainRoute
+data class MainRouteToc(
+    val bookUrl: String,
+    val initialPage: Int = 0,
+    val recapRequest: ReadingExperimentRequest? = null,
+) : MainRoute
 
 @Serializable
 data class MainRouteBookInfoEdit(val bookUrl: String) : MainRoute
@@ -105,6 +112,9 @@ data object MainRouteSettingsBackup : MainRoute
 data object MainRouteSettingsS3Containers : MainRoute
 
 @Serializable
+data object MainRouteWebShelf : MainRoute
+
+@Serializable
 data object MainRouteSettingsAi : MainRoute
 
 @Serializable
@@ -174,6 +184,26 @@ data object MainRouteBookCacheManage : MainRoute
 
 @Serializable
 data object MainRouteStorageManagement : MainRoute
+
+@Serializable
+data object MainRouteCloudManager : MainRoute
+
+@Serializable
+data class MainRouteReadingAssetLibrary(
+    val kind: ReadingAssetKind,
+    val target: ReadingAssetTarget? = null,
+) : MainRoute
+
+@Serializable
+internal data class MainRouteReadingExperiment(val request: ReadingExperimentRequest) : MainRoute
+
+@Serializable
+internal data class MainRouteReaderBookHome(
+    val bookUrl: String,
+    val fromReader: Boolean = false,
+    val inBookshelf: Boolean = true,
+    val sharedCoverKey: String? = null,
+) : MainRoute
 
 @Serializable
 data object MainRouteCacheMaintenance : MainRoute

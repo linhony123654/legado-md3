@@ -8,6 +8,7 @@ import API, {
 } from './api'
 import ajax from './axios'
 import { validatorHttpUrl } from '@/utils/utils'
+import { isStandaloneReader } from './standalone'
 
 import { createApp } from 'vue'
 import App from '@/App.vue'
@@ -49,6 +50,11 @@ const responseCheckInterceptor = (resp: AxiosResponse) => {
 }
 
 const axiosErrorInterceptor = (err: unknown) => {
+  if (isStandaloneReader) {
+    const status = (err as { response?: { status?: number } })?.response?.status
+    if (status === 401) location.reload()
+    throw err
+  }
   notification.error({
     message: '后端连接失败，请检查阅读WEB服务或者设置其它可用链接',
     grouping: true,
@@ -105,9 +111,15 @@ export const parseLeagdoHttpUrlWithDefault = (
 
 //export const useLeagdoRemoteUrlDialog = () => { }
 
-setApiEntryPoint(
-  ...parseLeagdoHttpUrlWithDefault(ajax.defaults.baseURL as string),
-)
+if (isStandaloneReader) {
+  setApiEntryPoint(new URL('/api/v1/', location.origin).href, location.origin)
+} else if (import.meta.env.DEV && import.meta.env.VITE_API) {
+  const socketUrl = new URL('/__device_socket__/', location.origin)
+  socketUrl.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  setApiEntryPoint(ajax.defaults.baseURL as string, socketUrl.href)
+} else {
+  setApiEntryPoint(...parseLeagdoHttpUrlWithDefault(ajax.defaults.baseURL as string))
+}
 
 export default API
 export * from './api'
