@@ -562,6 +562,11 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
         val mangaSettings by mangaSettingsGateway.settings.collectAsStateWithLifecycle(
             mangaSettingsGateway.currentSettings,
         )
+        val labSettingsGateway: io.legado.app.domain.gateway.LabSettingsGateway =
+            org.koin.compose.koinInject()
+        val labSettings by labSettingsGateway.settings.collectAsStateWithLifecycle(
+            labSettingsGateway.currentSettings,
+        )
 
         // 判据来自当前窗口，旋转 / 折叠展开 / 自由窗口改尺寸都会重组，见 AppAdaptiveNavigation。
         val baseAdaptiveEnvironment = currentMainAdaptiveLayoutEnvironment(
@@ -838,7 +843,8 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                     MainNavigator.onBackStackChanged()
                 }
         }
-        SharedTransitionLayout {
+        CompositionLocalProvider(LocalLabMotionSettings provides labSettings) {
+            SharedTransitionLayout {
             // 启动验证做成单独的 screen：门槛未过时完全不组合应用界面，
             // 因此验证页背后看不到书架/阅读界面，也没有可交互的入口
             PrivateAppStartGate {
@@ -887,7 +893,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             sceneDecoratorStrategies = navigationSceneDecorators,
                             transitionSpec = {
                                 navigationPreset(
-                                    navigationAnimationStyle, true, navigationLayoutDirection
+                                    navigationAnimationStyle, true, navigationLayoutDirection, labSettings = labSettings
                                 ) ?: if (targetState is ListDetailScene) {
                                     // 双栏自己演形变：左栏从占满窗口收到窗格宽度、右栏从右侧滑进来。
                                     // 场景级再滑一次会让左栏里的首页跟着从头滑入，看起来像换了页面。
@@ -922,7 +928,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             },
                             popTransitionSpec = {
                                 navigationPreset(
-                                    navigationAnimationStyle, false, navigationLayoutDirection
+                                    navigationAnimationStyle, false, navigationLayoutDirection, labSettings = labSettings
                                 ) ?: if (initialState is ListDetailScene) {
                                     // 返回时双栏要做「右栏滑出、左栏回满」的收拢动画，所以离场场景
                                     // 必须活到动画结束；淡出叠加在收拢之上，下方已经恢复成单栏的同一页面。
@@ -957,7 +963,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                             },
                             predictivePopTransitionSpec = { swipeEdge ->
                                 navigationPreset(
-                                    navigationAnimationStyle, false, navigationLayoutDirection, swipeEdge
+                                    navigationAnimationStyle, false, navigationLayoutDirection, swipeEdge, labSettings = labSettings
                                 ) ?: ((slideIntoContainer(
                                     towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                     animationSpec = tween(easing = FastOutSlowInEasing),
@@ -1005,6 +1011,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                 readAloudMorph = readAloudMorph.takeIf { useHomeCapsule },
                                 homePlaybackCapsuleEnabled = useHomeCapsule,
                                 capsuleAnchorPreview = capsuleAnchorPreview,
+                                labSettings = labSettings,
                             )
                         )
                     }
@@ -1110,6 +1117,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                 ) {
                     MainNavigator.navigateBack(this@MainActivity, backStack)
                 }
+            }
             }
         }
         TextSheetHost()

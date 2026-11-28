@@ -21,6 +21,9 @@ import io.legado.app.domain.model.settings.S3Container
 import io.legado.app.domain.model.settings.CoverSettings
 import io.legado.app.domain.model.settings.DownloadCacheSettings
 import io.legado.app.domain.model.settings.EInkWaterRippleSpeed
+import io.legado.app.domain.model.settings.LabAnimationSpeed
+import io.legado.app.domain.model.settings.LabBookTransitionStyle
+import io.legado.app.domain.model.settings.LabPageTransitionStyle
 import io.legado.app.domain.model.settings.LabSettings
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
 import io.legado.app.domain.model.settings.TextAnimationLevel
@@ -237,6 +240,16 @@ internal fun Preferences.toLabSettings(): LabSettings = LabSettings(
     eInkWaterRippleSpeed = EInkWaterRippleSpeed.fromStoredValue(
         compatDsString(PreferKey.labEInkWaterRippleSpeed)
     ),
+    bookTransitionStyle = LabBookTransitionStyle.fromStoredValue(
+        compatDsString(PreferKey.labBookTransitionStyle)
+    ),
+    pageTransitionStyle = LabPageTransitionStyle.fromStoredValue(
+        compatDsString(PreferKey.labPageTransitionStyle)
+    ),
+    animationSpeed = LabAnimationSpeed.fromStoredValue(
+        compatDsString(PreferKey.labAnimationSpeed)
+    ),
+    bookshelfCardMotion = compatDsBoolean(PreferKey.labBookshelfCardMotion) ?: false,
 )
 
 internal fun LabSettings.toPrefMap(): Map<String, Any?> = mapOf(
@@ -249,6 +262,10 @@ internal fun LabSettings.toPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.labEyeProtection to eyeProtection,
     PreferKey.labEInkWaterRipple to eInkWaterRipple,
     PreferKey.labEInkWaterRippleSpeed to eInkWaterRippleSpeed.storedValue,
+    PreferKey.labBookTransitionStyle to bookTransitionStyle.storedValue,
+    PreferKey.labPageTransitionStyle to pageTransitionStyle.storedValue,
+    PreferKey.labAnimationSpeed to animationSpeed.storedValue,
+    PreferKey.labBookshelfCardMotion to bookshelfCardMotion,
 )
 
 internal fun Preferences.toTranslationSettings(): TranslationSettings {

@@ -58,6 +58,14 @@ class LabConfigViewModel(
                         settings.copy(eInkWaterRipple = intent.value)
                     is LabConfigIntent.SetEInkWaterRippleSpeed ->
                         settings.copy(eInkWaterRippleSpeed = intent.value)
+                    is LabConfigIntent.SetBookTransitionStyle ->
+                        settings.copy(bookTransitionStyle = intent.value)
+                    is LabConfigIntent.SetPageTransitionStyle ->
+                        settings.copy(pageTransitionStyle = intent.value)
+                    is LabConfigIntent.SetAnimationSpeed ->
+                        settings.copy(animationSpeed = intent.value)
+                    is LabConfigIntent.SetBookshelfCardMotion ->
+                        settings.copy(bookshelfCardMotion = intent.value)
                     LabConfigIntent.ExportPageEstimateDiagnostics -> settings
                 }
             }

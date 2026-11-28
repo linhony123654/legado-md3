@@ -46,6 +46,8 @@ import androidx.navigation3.scene.SceneDecoratorStrategyScope
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigationevent.NavigationEvent
+import io.legado.app.domain.model.settings.LabPageTransitionStyle
+import io.legado.app.domain.model.settings.LabSettings
 import io.legado.app.domain.model.settings.NavigationAnimationStyle
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
@@ -68,7 +70,9 @@ internal fun AnimatedContentTransitionScope<Scene<NavKey>>.navigationPreset(
     forward: Boolean,
     layoutDirection: LayoutDirection,
     swipeEdge: Int? = null,
+    labSettings: LabSettings = LabSettings(),
 ): ContentTransform? {
+    labPageNavigationPreset(labSettings, forward, layoutDirection, swipeEdge)?.let { return it }
     if (initialState !is NavigationPageScene || targetState !is NavigationPageScene) return null
     val direction = if (layoutDirection == LayoutDirection.Rtl) -1 else 1
     return when (style) {
@@ -135,11 +139,23 @@ internal data class NavigationPageScene(
     private val displayLeft: FloatState,
 ) : Scene<NavKey> by scene {
     override val content: @Composable () -> Unit = {
+        val labSettings = LocalLabMotionSettings.current
+        val labPageStyle = labSettings.effectivePageTransitionStyle
         val style = LocalAppUiConfiguration.current.appShell.navigationAnimationStyle
-        val modifier = when (style) {
-            NavigationAnimationStyle.Default -> Modifier
-            NavigationAnimationStyle.Miuix -> Modifier.fillMaxSize().sidePushSurface(displayLeft)
-            NavigationAnimationStyle.Scale -> Modifier.fillMaxSize().scalePageCorners()
+        val modifier = when (labPageStyle) {
+            LabPageTransitionStyle.Depth3D -> Modifier
+                .fillMaxSize()
+                .sidePushSurface(displayLeft)
+                .labPageSurfaceDecoration(labSettings)
+            LabPageTransitionStyle.FluidSpring,
+            LabPageTransitionStyle.FloatSheet -> Modifier
+                .fillMaxSize()
+                .scalePageCorners()
+            LabPageTransitionStyle.FollowTheme -> when (style) {
+                NavigationAnimationStyle.Default -> Modifier
+                NavigationAnimationStyle.Miuix -> Modifier.fillMaxSize().sidePushSurface(displayLeft)
+                NavigationAnimationStyle.Scale -> Modifier.fillMaxSize().scalePageCorners()
+            }
         }
         Box(modifier, propagateMinConstraints = true) { scene.content() }
     }

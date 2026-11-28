@@ -45,8 +45,14 @@ fun Modifier.readerSharedBounds(
     displayCornerRadiusPx: Float,
     density: Float,
 ): Modifier {
+    val labSettings = LocalLabMotionSettings.current
+    val labMotionModifier = Modifier.labBookSurfaceMotion(
+        animatedVisibilityScope = animatedVisibilityScope,
+        sharedCoverKey = sharedCoverKey,
+        labSettings = labSettings,
+    )
     if (sharedTransitionScope == null || animatedVisibilityScope == null || sharedCoverKey == null) {
-        return this
+        return this.then(labMotionModifier)
     }
     val targetRadius = displayCornerRadiusPx / density
     val startRadius = sharedCoverSourceRadius(sharedCoverKey)?.value ?: targetRadius
@@ -59,7 +65,14 @@ fun Modifier.readerSharedBounds(
     // 值读进了重组：转场期间整个阅读页正文每帧重组一次，这就是「卡卡的」最直接的一处
     //（`PlayerMorphHost` 里对同一件事有同样的告诫）。
     val clipShape = remember(radiusState) { AnimatedCornerShape(radiusState::value) }
-    // 裁剪框的曲线用播放器那一份临界阻尼弹簧：一次到位、不回弹，收尾是硬边而不是「弹一下」。
+    val boundsSpring = remember(
+        labSettings.effectiveBookTransitionStyle,
+        labSettings.effectiveAnimationSpeed,
+    ) {
+        readerSharedBoundsSpringFor(labSettings)
+    }
+    val exitFadeMs = labSettings.effectiveAnimationSpeed.scaleMillis(600)
+    // 裁剪框的曲线默认使用临界阻尼弹簧；开启实验室动效后按所选风格与速度自适应。
     return this.then(with(sharedTransitionScope) {
         Modifier.sharedBounds(
             sharedContentState = rememberSharedContentState(sharedCoverKey),
@@ -68,15 +81,15 @@ fun Modifier.readerSharedBounds(
             // 展开的就成了淡出的一张纸而不是一块板。
             enter = fadeIn(animationSpec = tween(140)),
             // 返回书架时把正文压在封面之上：封面那一侧的 sharedBounds 用的是库默认 fadeIn()（spring），
-            // 几百毫秒就满了，而正文是自己的 600ms 淡出。overlay 里谁在上面谁决定观感——封面在上面
+            // 几百毫秒就满了，而正文是自己的淡出。overlay 里谁在上面谁决定观感——封面在上面
             // 就是「先闪出封面、再看着它缩小」，正文在上面才是打开动画的倒放（边缩小边让正文化掉、露出封面）。
-            exit = fadeOut(animationSpec = tween(600)),
-            boundsTransform = BoundsTransform { _, _ -> readerBoundsSpring },
+            exit = fadeOut(animationSpec = tween(exitFadeMs)),
+            boundsTransform = BoundsTransform { _, _ -> boundsSpring },
             resizeMode = ResizeMode.scaleToBounds(ContentScale.None, Alignment.TopStart),
             zIndexInOverlay = 1f,
             clipInOverlayDuringTransition = OverlayClip(clipShape),
         )
-    })
+    }).then(labMotionModifier)
 }
 
 /**

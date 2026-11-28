@@ -1,7 +1,9 @@
 package io.legado.app.ui.widget.components.card
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -97,6 +99,7 @@ private fun BaseCard(
     forcedBorderWidthExtra: Dp = 0.dp,
     alpha: Float = 1f,
     useItemBackground: Boolean = false,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val resolvedContainerColor = (containerColor ?: LegadoTheme.colorScheme.surfaceContainer)
@@ -121,12 +124,23 @@ private fun BaseCard(
         border
     }
     val clickableModifier = if (onClick != null || onLongClick != null) {
-        modifier
-            .clip(resolvedShape)
-            .combinedClickable(
-                onClick = { onClick?.invoke() },
-                onLongClick = onLongClick
-            )
+        if (interactionSource != null) {
+            modifier
+                .clip(resolvedShape)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    onClick = { onClick?.invoke() },
+                    onLongClick = onLongClick,
+                )
+        } else {
+            modifier
+                .clip(resolvedShape)
+                .combinedClickable(
+                    onClick = { onClick?.invoke() },
+                    onLongClick = onLongClick,
+                )
+        }
     } else {
         modifier
     }
@@ -196,6 +210,7 @@ fun NormalCard(
     forcedBorderColor: Color? = null,
     /** 见 [BaseCard.forcedBorderWidthExtra]：全局覆盖边框时在全局粗细之上再加粗 */
     forcedBorderWidthExtra: Dp = 0.dp,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     BaseCard(
@@ -211,6 +226,7 @@ fun NormalCard(
         forcedBorderWidthExtra = forcedBorderWidthExtra,
         alpha = 1f,
         useItemBackground = false,
+        interactionSource = interactionSource,
         content = content
     )
 }

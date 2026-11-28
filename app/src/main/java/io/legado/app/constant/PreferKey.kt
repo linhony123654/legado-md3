@@ -524,6 +524,10 @@ object PreferKey {
     const val labEyeProtection = "labEyeProtection"
     const val labEInkWaterRipple = "labEInkWaterRipple"
     const val labEInkWaterRippleSpeed = "labEInkWaterRippleSpeed"
+    const val labBookTransitionStyle = "labBookTransitionStyle"
+    const val labPageTransitionStyle = "labPageTransitionStyle"
+    const val labAnimationSpeed = "labAnimationSpeed"
+    const val labBookshelfCardMotion = "labBookshelfCardMotion"
 
     // Eye Protection
     const val eyeProtectionEnabled = "eyeProtectionEnabled"

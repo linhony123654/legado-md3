@@ -10,6 +10,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +60,7 @@ import io.legado.app.R
 import io.legado.app.constant.BookType
 import io.legado.app.domain.model.settings.BookshelfSettings
 import io.legado.app.ui.config.themeConfig.TagColorPair
+import io.legado.app.ui.main.labPressBounce
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.card.GlassCard
 import io.legado.app.ui.widget.components.card.NormalCard
@@ -93,12 +95,20 @@ fun BookshelfGridItem(
     onClick: () -> Unit,
     onLongClick: (() -> Unit)?
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .labPressBounce(interactionSource)
             .clip(RoundedCornerShape(4.dp))
             .then(if (isSelected) Modifier.background(LegadoTheme.colorScheme.secondaryContainer) else Modifier)
-            .combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                role = Role.Button,
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
             .bookshelfItemSemantics(accessibilityLabel ?: title, isSelected)
     ) {
         Column(
@@ -187,16 +197,19 @@ fun BookshelfListItem(
 ) {
     val cardColor =
         if (LegadoTheme.isDark) settings.bookshelfCardColorDark else settings.bookshelfCardColor
+    val interactionSource = remember { MutableInteractionSource() }
     Column {
         NormalCard(
             modifier = modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp)
+                .labPressBounce(interactionSource)
                 .bookshelfItemSemantics(accessibilityLabel ?: title, isSelected),
             cornerRadius = 8.dp,
             containerColor = if (isSelected) LegadoTheme.colorScheme.secondaryContainer else if (cardColor != 0) Color(
                 cardColor
             ) else LegadoTheme.colorScheme.cardContainer,
+            interactionSource = interactionSource,
             onClick = onClick,
             onLongClick = onLongClick
         ) {

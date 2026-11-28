@@ -51,6 +51,7 @@ import io.legado.app.core.ui.player.PlayerMorphHost
 import io.legado.app.domain.model.BookSearchScope
 import io.legado.app.domain.model.PlaybackCapsuleSource
 import io.legado.app.domain.model.PlaybackCapsuleState
+import io.legado.app.domain.model.settings.LabSettings
 import io.legado.app.domain.model.settings.AppUiConfiguration
 import io.legado.app.feature.reader.platform.ReaderPerfTrace
 import io.legado.app.model.AudioPlay
@@ -222,36 +223,26 @@ import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
-/** 全屏书页（阅读/漫画）走普通 nav3 场景：与文本阅读页同一段 600ms 交叉淡入淡出。 */
-private fun readerEntryMetadata(predictiveBackEnabled: Boolean) = metadata {
-    put(NavDisplay.TransitionKey) {
-        fadeIn(animationSpec = tween(600)) togetherWith fadeOut(animationSpec = tween(600))
-    }
-    put(NavDisplay.PopTransitionKey) {
-        fadeIn(animationSpec = tween(600)) togetherWith fadeOut(animationSpec = tween(600))
-    }
-    if (predictiveBackEnabled) {
-        put(NavDisplay.PredictivePopTransitionKey) { _ ->
-            fadeIn(animationSpec = tween(600)) togetherWith fadeOut(animationSpec = tween(600))
-        }
-    }
-}
+/** 全屏书页（阅读/漫画）走普通 nav3 场景：默认 600ms 交叉淡入淡出，启用实验室动效后按所选开合风格运行。 */
+private fun readerEntryMetadata(
+    predictiveBackEnabled: Boolean,
+    labSettings: LabSettings,
+) = computeBookTransitionMetadata(
+    predictiveBackEnabled = predictiveBackEnabled,
+    labSettings = labSettings,
+    isBookInfo = false,
+)
 
 
 /** 详情页更快一档：它是「打开一本书」的第二段，下面还压着阅读页。 */
-private fun bookInfoEntryMetadata(predictiveBackEnabled: Boolean) = metadata {
-    put(NavDisplay.TransitionKey) {
-        fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(300))
-    }
-    put(NavDisplay.PopTransitionKey) {
-        fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(300))
-    }
-    if (predictiveBackEnabled) {
-        put(NavDisplay.PredictivePopTransitionKey) { _ ->
-            fadeIn(animationSpec = tween(300)) togetherWith fadeOut(animationSpec = tween(300))
-        }
-    }
-}
+private fun bookInfoEntryMetadata(
+    predictiveBackEnabled: Boolean,
+    labSettings: LabSettings,
+) = computeBookTransitionMetadata(
+    predictiveBackEnabled = predictiveBackEnabled,
+    labSettings = labSettings,
+    isBookInfo = true,
+)
 
 /** Keep parent overlays composed while NavDisplay leaves animation to the search scene or player host. */
 private fun modalOverlayEntryMetadata(): Map<String, Any> =
@@ -323,6 +314,7 @@ fun MainActivity.mainEntryProvider(
     readAloudMorph: ReadAloudMorphState?,
     homePlaybackCapsuleEnabled: Boolean,
     capsuleAnchorPreview: io.legado.app.domain.model.PlaybackCapsuleState?,
+    labSettings: LabSettings = LabSettings(),
 ) = mainPaneEntryProvider(backStack, panesEnabled, navRouteTracker, navigateToRoute) {
     entry<MainRouteToc> { route ->
         // VM 提到 entry 里，是为了让「规则列表选好的规则」能从这里回灌（SaveTocRegex）。
@@ -958,7 +950,7 @@ fun MainActivity.mainEntryProvider(
     }
 
     entry<MainRouteReaderBookHome>(
-        metadata = bookInfoEntryMetadata(configuration.appShell.predictiveBackEnabled)
+        metadata = bookInfoEntryMetadata(configuration.appShell.predictiveBackEnabled, labSettings)
     ) { route ->
         PrivateReadGate(
             bookUrl = route.bookUrl,
@@ -1037,7 +1029,7 @@ fun MainActivity.mainEntryProvider(
     }
 
     entry<MainRouteReadBook>(
-        metadata = readerEntryMetadata(configuration.appShell.predictiveBackEnabled)
+        metadata = readerEntryMetadata(configuration.appShell.predictiveBackEnabled, labSettings)
     ) { route ->
         // A legacy reading intent can carry a book URL or request the last-read book.
         // Resolve it before composing the text reader so it never starts a manga as text.
@@ -1320,7 +1312,7 @@ fun MainActivity.mainEntryProvider(
     }
 
     entry<MainRouteReadManga>(
-        metadata = readerEntryMetadata(configuration.appShell.predictiveBackEnabled)
+        metadata = readerEntryMetadata(configuration.appShell.predictiveBackEnabled, labSettings)
     ) { route ->
         PrivateReadGate(
             bookUrl = route.bookUrl,
@@ -1654,7 +1646,7 @@ fun MainActivity.mainEntryProvider(
     }
 
     entry<MainRouteBookInfo>(
-        metadata = bookInfoEntryMetadata(configuration.appShell.predictiveBackEnabled)
+        metadata = bookInfoEntryMetadata(configuration.appShell.predictiveBackEnabled, labSettings)
     ) { route ->
         val bookInfoViewModel = koinViewModel<BookInfoViewModel>(key = "BookInfo:${route.bookUrl}")
         ConsumeBookPageResult(route, backStack.lastOrNull() == route, navRouteTracker) { result ->
