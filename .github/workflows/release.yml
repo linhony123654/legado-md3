@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   release:
-    if: github.actor == 'HapeLee' && github.ref == 'refs/heads/main'
+    if: github.actor == github.repository_owner && (github.ref == 'refs/heads/porting' || github.ref == 'refs/heads/main')
     uses: ./.github/workflows/auto-release.yml
     with:
       publish: true

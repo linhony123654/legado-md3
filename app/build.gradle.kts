@@ -375,6 +375,34 @@ dependencies {
 // 多个 fork 并发抢 CPU 时，动画协程赶不上断言（`progress` 停在起始值、`running=false`），
 // 同一套代码会在不同批次的类上随机报错。隔离与串行是这类用例成立的前提。
 tasks.withType<Test>().configureEach {
-    forkEvery = 1
-    maxParallelForks = 1
+    if (name != "testAppCoreDebugPureJvmUnitTest") {
+        forkEvery = 1
+        maxParallelForks = 1
+    }
+}
+
+// 日常开发快速回归入口：只跑不依赖 Robolectric 的纯 JVM 单测，开启并发 fork 显著缩短反馈时间。
+// 完整回归仍运行 testAppCoreDebugUnitTest 保持 Robolectric 串行隔离。
+val robolectricTestExcludes = file("src/test/java")
+    .walkTopDown()
+    .filter { it.isFile && (it.extension == "kt" || it.extension == "java") }
+    .filter { "RobolectricTestRunner" in it.readText() }
+    .map {
+        it.relativeTo(file("src/test/java"))
+            .invariantSeparatorsPath
+            .substringBeforeLast('.') + "*.class"
+    }
+    .toList()
+
+afterEvaluate {
+    val baseTestTask = tasks.named<Test>("testAppCoreDebugUnitTest")
+    tasks.register<Test>("testAppCoreDebugPureJvmUnitTest") {
+        group = "verification"
+        description = "Runs pure-JVM appCoreDebug unit tests in parallel (excludes Robolectric suites)."
+        testClassesDirs = baseTestTask.get().testClassesDirs
+        classpath = baseTestTask.get().classpath
+        exclude(robolectricTestExcludes)
+        forkEvery = 0
+        maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceAtLeast(1)
+    }
 }

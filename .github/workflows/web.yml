@@ -3,7 +3,7 @@ name: Build Web
 on:
   push:
     branches:
-      # 本仓库默认分支是 main；原写 master 导致下面的「自动提交产物」步骤从未触发过。
+      - porting
       - main
     paths:
       - '**/modules/web/**'
@@ -55,7 +55,8 @@ jobs:
       - name: Build and move files
         working-directory: modules/web
         run: |
-          pnpm i
+          pnpm i --frozen-lockfile
+          pnpm test
           pnpm build
           version="v$(date -d "8 hour" -u +3.%y.%m%d%H)"
           echo "APP_VER=$version" >> $GITHUB_ENV

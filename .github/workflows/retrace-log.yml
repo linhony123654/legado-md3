@@ -72,6 +72,7 @@ jobs:
           
       - name: Download Mapping File
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ inputs.version }}
           PRODUCT: ${{ inputs.product }}
         run: |
@@ -82,7 +83,7 @@ jobs:
 
           # 双包发布后每个产品各有一份 mapping，不能像以前那样随便取第一个
           gh release download "$VERSION" \
-            --repo "HapeLee/legado-with-MD3" \
+            --repo "${{ github.repository }}" \
             --pattern "mapping-${PRODUCT}.txt" \
             --dir logs || true
 
@@ -90,7 +91,7 @@ jobs:
           if [ ! -f "logs/mapping-${PRODUCT}.txt" ] && [ "$PRODUCT" = "comic" ]; then
             echo "未找到 mapping-comic.txt，尝试改名前的 mapping-full.txt"
             gh release download "$VERSION" \
-              --repo "HapeLee/legado-with-MD3" \
+              --repo "${{ github.repository }}" \
               --pattern "mapping-full.txt" \
               --dir logs || true
             if [ -f "logs/mapping-full.txt" ]; then
@@ -103,7 +104,7 @@ jobs:
           else
             # 双包之前的 Release 只有一个 mapping.txt
             gh release download "$VERSION" \
-              --repo "HapeLee/legado-with-MD3" \
+              --repo "${{ github.repository }}" \
               --pattern "mapping.txt" \
               --dir logs || true
           fi

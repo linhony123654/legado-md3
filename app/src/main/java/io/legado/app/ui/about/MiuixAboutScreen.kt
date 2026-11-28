@@ -394,9 +394,16 @@ private fun AboutContent(
                             onClick = { onIntent(AboutIntent.CheckUpdate) },
                         )
                         ArrowPreference(
-                            title = stringResource(R.string.contributors),
+                            title = stringResource(R.string.about_open_project_homepage),
                             endActions = {
                                 ValueText("GitHub")
+                            },
+                            onClick = { onIntent(AboutIntent.OpenUrl("https://github.com/linhony123654/legado-md3")) },
+                        )
+                        ArrowPreference(
+                            title = stringResource(R.string.contributors),
+                            endActions = {
+                                ValueText("Upstream")
                             },
                             onClick = { onIntent(AboutIntent.OpenUrl("https://github.com/HapeLee/legado-with-MD3")) },
                         )

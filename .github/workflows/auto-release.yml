@@ -3,6 +3,7 @@ name: Auto Build
 on:
   push:
     branches:
+      - porting
       - main
     paths:
       - '**'
@@ -15,7 +16,7 @@ on:
       - '**/modules/web/**'
   workflow_run:
     workflows: [Build Web]
-    branches: [master]
+    branches: [porting, main]
     types:
       - completed
   workflow_dispatch:
@@ -106,8 +107,8 @@ jobs:
                 LAST_TAG_FOR_LOG=$(nearest_tag any)
             fi
           
-          elif [[ ("${{ github.event_name }}" == "push" || "${{ inputs.publish }}" == "true") && "${{ github.ref }}" == "refs/heads/main" ]]; then
-            # 标记为测试版 (VERSION_SUFFIX=1 或其他/空)，且在 main 分支推送
+          elif [[ ("${{ github.event_name }}" == "push" || "${{ inputs.publish }}" == "true") && ("${{ github.ref }}" == "refs/heads/porting" || "${{ github.ref }}" == "refs/heads/main") ]]; then
+            # 标记为测试版 (VERSION_SUFFIX=1 或其他/空)，且在主分支推送
           
             # 查找匹配当前 CURRENT_VERSION 的上一个 BETA TAG (e.g., 3.26.4-beta.X)
             # 用 -v:refname 按版本号排序，保证 beta.10 > beta.9，也不受提交时间影响
@@ -183,19 +184,27 @@ jobs:
           echo "清空18PlusList.txt"
           echo "">$GITHUB_WORKSPACE/app/src/main/assets/18PlusList.txt
       - name: Release Apk Sign
-        # fork PR 不提供签名 secrets；维护者推送 PR 时 actor 仍可能是 HapeLee。
-        # 外部 PR 只验证 Release/R8；同仓 PR 和受信任的原有构建保持签名行为。
-        if: ${{ github.actor == 'HapeLee' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        # fork PR 不提供签名 secrets；未配置签名 Secrets 时降级为验证未签名 Release/R8 构建而不失败。
+        if: ${{ github.actor == github.repository_owner && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "${{ secrets.SIGNING_KEY }}" | base64 -d >"$GITHUB_WORKSPACE/app/my-release-key.jks"
+          if [[ -z "${SIGNING_KEY}" || -z "${KEYSTORE_PASSWORD}" || -z "${KEY_ALIAS}" || -z "${KEY_PASSWORD}" ]]; then
+            echo "::notice::Signing secrets not configured; continuing with unsigned Release/R8 build verification."
+            exit 0
+          fi
+          echo "${SIGNING_KEY}" | base64 -d >"$GITHUB_WORKSPACE/app/my-release-key.jks"
 
           {
             echo ""
             echo "RELEASE_STORE_FILE=my-release-key.jks"
-            echo "RELEASE_STORE_PASSWORD=${{ secrets.KEYSTORE_PASSWORD }}"
-            echo "RELEASE_KEY_ALIAS=${{ secrets.KEY_ALIAS }}"
-            echo "RELEASE_KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}"
+            echo "RELEASE_STORE_PASSWORD=${KEYSTORE_PASSWORD}"
+            echo "RELEASE_KEY_ALIAS=${KEY_ALIAS}"
+            echo "RELEASE_KEY_PASSWORD=${KEY_PASSWORD}"
           } >> "$GITHUB_WORKSPACE/gradle.properties"
 
       - name: Remove Aliyun mirrors (unreliable in CI)
@@ -287,14 +296,64 @@ jobs:
         if: matrix.type == 'release'
         uses: actions/upload-artifact@v4
         with:
-          name: release-metadata
+          name: release-metadata-${{ env.product }}
           if-no-files-found: error
           path: release-metadata.env
 
+  build_go_tools:
+    needs: prepare
+    if: inputs.publish && github.actor == github.repository_owner && (github.ref == 'refs/heads/porting' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: modules/web-reader/go.mod
+      - name: Build standalone Vue assets
+        run: |
+          pnpm --dir modules/web install --frozen-lockfile
+          pnpm --dir modules/web test
+          pnpm --dir modules/web build:standalone
+      - name: Cross-compile web-reader and cloud-manager
+        env:
+          VERSIONL: ${{ needs.prepare.outputs.versionL }}
+        run: |
+          mkdir -p go-release
+          for target in "linux amd64" "linux arm64" "darwin arm64" "windows amd64"; do
+            set -- $target
+            GOOS="$1"
+            GOARCH="$2"
+            EXT=""
+            [[ "$GOOS" == "windows" ]] && EXT=".exe"
+            for svc in web-reader cloud-manager; do
+              BIN="legado-${svc}${EXT}"
+              (cd "modules/${svc}" && CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags="-s -w" -o "../../go-release/${BIN}" .)
+              if [[ "$GOOS" == "windows" ]]; then
+                (cd go-release && zip -q "legado-${svc}-${VERSIONL}-${GOOS}-${GOARCH}.zip" "${BIN}" && rm -f "${BIN}")
+              else
+                tar -czf "go-release/legado-${svc}-${VERSIONL}-${GOOS}-${GOARCH}.tar.gz" -C go-release "${BIN}"
+                rm -f "go-release/${BIN}"
+              fi
+            done
+          done
+          ls -lh go-release
+      - name: Upload Go Tools Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-tools-release
+          if-no-files-found: error
+          path: go-release/*
+
   create_release:
-    needs: [ prepare, build ]
+    needs: [ prepare, build, build_go_tools ]
     # 只有 Release APK workflow 调用时才发布；普通 Auto Build 仍然只构建产物。
-    if: inputs.publish && github.actor == 'HapeLee' && github.ref == 'refs/heads/main'
+    if: inputs.publish && github.actor == github.repository_owner && (github.ref == 'refs/heads/porting' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -309,6 +368,14 @@ jobs:
           pattern: '*-apk-app*-release'
           path: artifacts
           merge-multiple: true
+
+      # 1.5 下载 Go 自托管服务多平台发布包
+      - name: 下载 Go 工具 Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: go-tools-release
+          path: go-tools
+        continue-on-error: true
 
       # 2. 下载 mapping 文件；两个产品的 mapping.txt 同名，保留 artifact 目录以免互相覆盖
       - name: 下载 Mapping Artifacts
@@ -390,15 +457,13 @@ jobs:
             echo "release_body<<EOF"
             if [[ "$IS_RELEASE" != "true" ]]; then
                 echo "**此版本为测试版，会存在不稳定问题。**"
-                echo "### [发布页](https://t.me/materado)"
-                echo "### [反馈群组](https://t.me/+Yn1_v5PZqddmMjQ1)"
                 echo ""
             fi
             echo "### 下载哪个包"
             echo ""
             echo "- legado-${VERSIONL}-core-*.apk：基础包，不含本地推理运行时；云端 OCR、AI 识图/翻译可用。"
             echo "- legado-${VERSIONL}-comic-*.apk：漫画增强版，内置本地 OCR、擦字与气泡检测，体积明显更大。"
-            echo "- 原 full 版用户：产品标记已从 full 改为 comic，应用内更新不会跨包升级，请手动下载一次 comic 包，之后恢复正常更新。"
+            echo "- legado-web-reader-${VERSIONL}-* / legado-cloud-manager-${VERSIONL}-*：自托管网页阅读与云端文件管理服务多平台二进制包。"
             echo ""
             echo "### 更新内容"
             echo ""
@@ -438,6 +503,7 @@ jobs:
           files: |
             artifacts/legado-${{ needs.prepare.outputs.versionL }}*.apk
             artifacts/mapping-*.txt
+            go-tools/legado-*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -506,8 +572,8 @@ jobs:
               "TELEGRAM_CHAT_ID": chat_id,
           }.items() if not value]
           if missing:
-              print(f"缺少 Telegram Secret: {', '.join(missing)}")
-              sys.exit(1)
+              print(f"未配置 Telegram Secret（{', '.join(missing)}），跳过 Telegram 频道通知。")
+              sys.exit(0)
 
           def to_plain_text(text):
               lines = []

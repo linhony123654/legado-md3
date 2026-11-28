@@ -3,8 +3,8 @@ name: Verify
 on:
   push:
     branches:
+      - porting
       - main
-      - master
     paths-ignore:
       - '**/modules/web/**'
   pull_request:

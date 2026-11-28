@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<issues format="6" by="lint 9.4.1" type="baseline" client="gradle" dependencies="true" name="AGP (9.4.1)" variant="all" version="9.4.1">
+<issues format="6" by="lint 9.5.1" type="baseline" client="gradle" dependencies="true" name="AGP (9.5.1)" variant="all" version="9.5.1">
 
     <issue
         id="EmptySuperCall"
@@ -19,7 +19,7 @@
         errorLine2="              ~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/changecover/ChangeCoverViewModel.kt"
-            line="182"
+            line="311"
             column="15"/>
     </issue>
 
@@ -63,7 +63,7 @@
         errorLine2="              ~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/read/ReadBookViewModel.kt"
-            line="2729"
+            line="2705"
             column="15"/>
     </issue>
 
@@ -129,7 +129,7 @@
         errorLine2="                                    ^">
         <location
             file="src/main/java/io/legado/app/ui/book/read/sheet/PhotoSheet.kt"
-            line="66"
+            line="87"
             column="37"/>
     </issue>
 
@@ -162,7 +162,7 @@
         errorLine2="                                ^">
         <location
             file="src/main/java/io/legado/app/ui/main/home/HomeScreen.kt"
-            line="689"
+            line="697"
             column="33"/>
     </issue>
 
@@ -195,7 +195,7 @@
         errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/searchContent/SearchContentScreen.kt"
-            line="515"
+            line="524"
             column="32"/>
     </issue>
 
@@ -283,7 +283,7 @@
         errorLine2="                                                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/config/ai/AiProviderEditScreen.kt"
-            line="134"
+            line="136"
             column="59"/>
     </issue>
 
@@ -305,7 +305,7 @@
         errorLine2="                                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/main/MainActivity.kt"
-            line="484"
+            line="498"
             column="61"/>
     </issue>
 
@@ -316,8 +316,19 @@
         errorLine2="                                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/main/MainActivity.kt"
-            line="507"
+            line="521"
             column="54"/>
+    </issue>
+
+    <issue
+        id="MissingExplicitUriGrant"
+        message="This intent attaches a URI but is missing `FLAG_GRANT_READ_URI_PERMISSION`; the receiving app will not be granted access to the URI on Android 18 and higher"
+        errorLine1="            val intent = Intent(Intent.ACTION_SEND)"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/utils/ContextExtensions.kt"
+            line="356"
+            column="26"/>
     </issue>
 
     <issue
@@ -406,6 +417,44 @@
             file="src/main/java/io/legado/app/ui/widget/components/effect/BgEffectModifier.kt"
             line="164"
             column="34"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="            Class.forName(EPDC_DEVICE_CLASS)"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/help/eink/SmartOsPageTurnEffect.kt"
+            line="24"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="PrivateApi"
+        message="Accessing internal APIs via reflection is not supported and may not work on all devices or in the future"
+        errorLine1="            val get = Class.forName(&quot;android.os.SystemProperties&quot;)"
+        errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/help/eink/SmartOsPageTurnEffect.kt"
+            line="77"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="TextConcatSpace"
+        message="Missing space between &quot;小时内累计运行已满上限&quot; on the previous line and &quot;或当前不允许后台启动，服务将退出&quot; here? Resulting string is &quot;小时内累计运行已满上限或当前不允许后台启动，服务将退出&quot;."
+        errorLine1="                    &quot;或当前不允许后台启动，服务将退出&quot;"
+        errorLine2="                     ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/base/BaseService.kt"
+            line="200"
+            column="22"/>
+        <location
+            file="src/main/java/io/legado/app/base/BaseService.kt"
+            line="199"
+            column="40"
+            message="Previous text here"/>
     </issue>
 
     <issue
@@ -503,7 +552,7 @@
         errorLine2="                  ~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/help/book/BookHelp.kt"
-            line="996"
+            line="1223"
             column="19"/>
     </issue>
 
@@ -514,7 +563,7 @@
         errorLine2="                  ~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/help/book/BookHelp.kt"
-            line="1005"
+            line="1232"
             column="19"/>
     </issue>
 
@@ -679,7 +728,7 @@
         errorLine2="                                                                       ~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/video/VideoPlayerScreen.kt"
-            line="395"
+            line="419"
             column="72"/>
     </issue>
 
@@ -690,46 +739,24 @@
         errorLine2="     ~~~~~~~~~~~">
         <location
             file="src/main/AndroidManifest.xml"
-            line="32"
+            line="34"
             column="6"/>
     </issue>
 
     <issue
         id="AndroidGradlePluginVersion"
-        message="A newer version of com.android.application than 9.4.1 is available: 9.5.0"
-        errorLine1="agp = &quot;9.4.1&quot;"
+        message="A newer version of com.android.application than 9.5.1 is available: 9.5.3"
+        errorLine1="agp = &quot;9.5.1&quot;"
         errorLine2="      ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="27"
-            column="7"/>
-    </issue>
-
-    <issue
-        id="AndroidGradlePluginVersion"
-        message="A newer version of com.android.library than 9.4.1 is available: 9.5.0"
-        errorLine1="agp = &quot;9.4.1&quot;"
-        errorLine2="      ~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="27"
-            column="7"/>
-    </issue>
-
-    <issue
-        id="AndroidGradlePluginVersion"
-        message="A newer version of com.android.test than 9.4.1 is available: 9.5.0"
-        errorLine1="agp = &quot;9.4.1&quot;"
-        errorLine2="      ~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="27"
+            line="29"
             column="7"/>
     </issue>
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.animation:animation than 1.13.0-beta01 is available: 1.13.0-beta02"
+        message="A newer version of androidx.compose.animation:animation than 1.13.0-beta01 is available: 1.13.0"
         errorLine1="composeTrain = &quot;1.13.0-beta01&quot;"
         errorLine2="               ~~~~~~~~~~~~~~~">
         <location
@@ -740,7 +767,7 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.foundation:foundation-layout than 1.13.0-beta01 is available: 1.13.0-beta02"
+        message="A newer version of androidx.compose.foundation:foundation-layout than 1.13.0-beta01 is available: 1.13.0"
         errorLine1="composeTrain = &quot;1.13.0-beta01&quot;"
         errorLine2="               ~~~~~~~~~~~~~~~">
         <location
@@ -751,7 +778,7 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.material:material than 1.13.0-beta01 is available: 1.13.0-beta02"
+        message="A newer version of androidx.compose.material:material than 1.13.0-beta01 is available: 1.13.0"
         errorLine1="composeTrain = &quot;1.13.0-beta01&quot;"
         errorLine2="               ~~~~~~~~~~~~~~~">
         <location
@@ -762,7 +789,7 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.material:material-ripple than 1.13.0-beta01 is available: 1.13.0-beta02"
+        message="A newer version of androidx.compose.material:material-ripple than 1.13.0-beta01 is available: 1.13.0"
         errorLine1="composeTrain = &quot;1.13.0-beta01&quot;"
         errorLine2="               ~~~~~~~~~~~~~~~">
         <location
@@ -773,7 +800,7 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.runtime:runtime than 1.13.0-beta01 is available: 1.13.0-beta02"
+        message="A newer version of androidx.compose.runtime:runtime than 1.13.0-beta01 is available: 1.13.0"
         errorLine1="composeTrain = &quot;1.13.0-beta01&quot;"
         errorLine2="               ~~~~~~~~~~~~~~~">
         <location
@@ -784,7 +811,7 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.ui:ui than 1.13.0-beta01 is available: 1.13.0-beta02"
+        message="A newer version of androidx.compose.ui:ui than 1.13.0-beta01 is available: 1.13.0"
         errorLine1="composeTrain = &quot;1.13.0-beta01&quot;"
         errorLine2="               ~~~~~~~~~~~~~~~">
         <location
@@ -795,7 +822,7 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.ui:ui-test-junit4 than 1.13.0-beta01 is available: 1.13.0-beta02"
+        message="A newer version of androidx.compose.ui:ui-test-junit4 than 1.13.0-beta01 is available: 1.13.0"
         errorLine1="composeTrain = &quot;1.13.0-beta01&quot;"
         errorLine2="               ~~~~~~~~~~~~~~~">
         <location
@@ -806,7 +833,7 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.ui:ui-test-manifest than 1.13.0-beta01 is available: 1.13.0-beta02"
+        message="A newer version of androidx.compose.ui:ui-test-manifest than 1.13.0-beta01 is available: 1.13.0"
         errorLine1="composeTrain = &quot;1.13.0-beta01&quot;"
         errorLine2="               ~~~~~~~~~~~~~~~">
         <location
@@ -817,7 +844,7 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.ui:ui-text than 1.13.0-beta01 is available: 1.13.0-beta02"
+        message="A newer version of androidx.compose.ui:ui-text than 1.13.0-beta01 is available: 1.13.0"
         errorLine1="composeTrain = &quot;1.13.0-beta01&quot;"
         errorLine2="               ~~~~~~~~~~~~~~~">
         <location
@@ -828,7 +855,7 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.ui:ui-tooling than 1.13.0-beta01 is available: 1.13.0-beta02"
+        message="A newer version of androidx.compose.ui:ui-tooling than 1.13.0-beta01 is available: 1.13.0"
         errorLine1="composeTrain = &quot;1.13.0-beta01&quot;"
         errorLine2="               ~~~~~~~~~~~~~~~">
         <location
@@ -839,7 +866,7 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.ui:ui-tooling-preview than 1.13.0-beta01 is available: 1.13.0-beta02"
+        message="A newer version of androidx.compose.ui:ui-tooling-preview than 1.13.0-beta01 is available: 1.13.0"
         errorLine1="composeTrain = &quot;1.13.0-beta01&quot;"
         errorLine2="               ~~~~~~~~~~~~~~~">
         <location
@@ -850,7 +877,7 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.ui:ui-util than 1.13.0-beta01 is available: 1.13.0-beta02"
+        message="A newer version of androidx.compose.ui:ui-util than 1.13.0-beta01 is available: 1.13.0"
         errorLine1="composeTrain = &quot;1.13.0-beta01&quot;"
         errorLine2="               ~~~~~~~~~~~~~~~">
         <location
@@ -872,6 +899,17 @@
 
     <issue
         id="GradleDependency"
+        message="A newer version of androidx.compose:compose-bom than 2026.09.00 is available: 2026.11.01"
+        errorLine1="composeBom = &quot;2026.09.00&quot;"
+        errorLine2="             ~~~~~~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="17"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
         message="A newer version of androidx.datastore:datastore-preferences than 1.2.1 is available: 1.3.0"
         errorLine1="datastorePreferences = &quot;1.2.1&quot;"
         errorLine2="                       ~~~~~~~">
@@ -883,13 +921,13 @@
 
     <issue
         id="GradleDependency"
-        message="A newer version of org.jetbrains.kotlin:kotlin-stdlib than 2.4.20 is available: 2.4.21"
-        errorLine1="kotlin = &quot;2.4.20&quot;"
-        errorLine2="         ~~~~~~~~">
+        message="A newer version of org.jetbrains.kotlinx:kotlinx-serialization-json than 1.11.0 is available: 1.13.0"
+        errorLine1="kotlinxSerialization = &quot;1.11.0&quot;"
+        errorLine2="                       ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="21"
-            column="10"/>
+            line="23"
+            column="24"/>
     </issue>
 
     <issue
@@ -899,18 +937,18 @@
         errorLine2="       ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="34"
+            line="36"
             column="8"/>
     </issue>
 
     <issue
         id="GradleDependency"
-        message="A newer version of com.google.firebase:firebase-bom than 34.6.0 is available: 35.1.0"
+        message="A newer version of com.google.firebase:firebase-bom than 34.6.0 is available: 35.2.0"
         errorLine1="firebaseBom = &quot;34.6.0&quot;"
         errorLine2="              ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="35"
+            line="37"
             column="15"/>
     </issue>
 
@@ -921,18 +959,84 @@
         errorLine2="           ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="37"
+            line="39"
             column="12"/>
     </issue>
 
     <issue
         id="GradleDependency"
-        message="A newer version of androidx.compose.material3:material3 than 1.5.0-beta01 is available: 1.5.0-beta02"
+        message="A newer version of androidx.lifecycle:lifecycle-common-java8 than 2.11.0 is available: 2.11.1"
+        errorLine1="lifecycle = &quot;2.11.0&quot;"
+        errorLine2="            ~~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="42"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.lifecycle:lifecycle-service than 2.11.0 is available: 2.11.1"
+        errorLine1="lifecycle = &quot;2.11.0&quot;"
+        errorLine2="            ~~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="42"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.lifecycle:lifecycle-viewmodel-compose than 2.11.0 is available: 2.11.1"
+        errorLine1="lifecycleViewmodelCompose = &quot;2.11.0&quot;"
+        errorLine2="                            ~~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="54"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.lifecycle:lifecycle-viewmodel-navigation3 than 2.11.0 is available: 2.11.1"
+        errorLine1="lifecycleViewmodelCompose = &quot;2.11.0&quot;"
+        errorLine2="                            ~~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="54"
+            column="29"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.navigation3:navigation3-runtime than 1.2.0 is available: 1.2.2"
+        errorLine1="navigation3 = &quot;1.2.0&quot;"
+        errorLine2="              ~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="56"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.navigation3:navigation3-ui than 1.2.0 is available: 1.2.2"
+        errorLine1="navigation3 = &quot;1.2.0&quot;"
+        errorLine2="              ~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="56"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="GradleDependency"
+        message="A newer version of androidx.compose.material3:material3 than 1.5.0-beta01 is available: 1.5.0"
         errorLine1="material3 = &quot;1.5.0-beta01&quot;"
         errorLine2="            ~~~~~~~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="60"
+            line="62"
             column="13"/>
     </issue>
 
@@ -943,7 +1047,7 @@
         errorLine2="         ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="64"
+            line="66"
             column="10"/>
     </issue>
 
@@ -954,7 +1058,7 @@
         errorLine2="         ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="64"
+            line="66"
             column="10"/>
     </issue>
 
@@ -965,7 +1069,7 @@
         errorLine2="         ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="64"
+            line="66"
             column="10"/>
     </issue>
 
@@ -976,7 +1080,7 @@
         errorLine2="         ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="64"
+            line="66"
             column="10"/>
     </issue>
 
@@ -987,7 +1091,7 @@
         errorLine2="         ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="64"
+            line="66"
             column="10"/>
     </issue>
 
@@ -998,30 +1102,8 @@
         errorLine2="                    ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="65"
-            column="21"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
-        message="A newer version of androidx.palette:palette than 1.0.0 is available: 1.1.0"
-        errorLine1="palette = &quot;1.0.0&quot;"
-        errorLine2="          ~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
             line="67"
-            column="11"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
-        message="A newer version of androidx.webkit:webkit than 1.17.0 is available: 1.18.0"
-        errorLine1="webkit = &quot;1.17.0&quot;"
-        errorLine2="         ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="89"
-            column="10"/>
+            column="21"/>
     </issue>
 
     <issue
@@ -1031,19 +1113,8 @@
         errorLine2="             ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="90"
+            line="92"
             column="14"/>
-    </issue>
-
-    <issue
-        id="GradleDependency"
-        message="A newer version of androidx.benchmark:benchmark-macro-junit4 than 1.4.1 is available: 1.5.0"
-        errorLine1="benchmarkMacroJunit4 = &quot;1.4.1&quot;"
-        errorLine2="                       ~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="106"
-            column="24"/>
     </issue>
 
     <issue
@@ -1053,74 +1124,19 @@
         errorLine2="                                                                                      ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="117"
+            line="121"
             column="87"/>
     </issue>
 
     <issue
         id="GradleDependency"
-        message="A newer version of com.google.gms.google-services than 4.4.4 is available: 4.5.0"
+        message="A newer version of com.google.gms.google-services than 4.4.4 is available: 4.6.0"
         errorLine1="google-services = { id = &quot;com.google.gms.google-services&quot;, version = &quot;4.4.4&quot; }"
         errorLine2="                                                                     ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="296"
+            line="304"
             column="70"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of com.microsoft.onnxruntime:onnxruntime-android than 1.28.0 is available: 1.31.1"
-        errorLine1="onnxruntime = &quot;1.28.0&quot;"
-        errorLine2="              ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="3"
-            column="15"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of org.jetbrains.kotlin.plugin.compose than 2.4.20 is available: 2.4.21"
-        errorLine1="kotlin = &quot;2.4.20&quot;"
-        errorLine2="         ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="21"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of org.jetbrains.kotlin.plugin.parcelize than 2.4.20 is available: 2.4.21"
-        errorLine1="kotlin = &quot;2.4.20&quot;"
-        errorLine2="         ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="21"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of org.jetbrains.kotlin.plugin.serialization than 2.4.20 is available: 2.4.21"
-        errorLine1="kotlin = &quot;2.4.20&quot;"
-        errorLine2="         ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="21"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of org.jetbrains.kotlinx:kotlinx-serialization-json than 1.11.0 is available: 1.12.0"
-        errorLine1="kotlinxSerialization = &quot;1.11.0&quot;"
-        errorLine2="                       ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="22"
-            column="24"/>
     </issue>
 
     <issue
@@ -1130,8 +1146,41 @@
         errorLine2="             ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="39"
+            line="41"
             column="14"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of com.github.bumptech.glide:ksp than 5.0.9 is available: 5.0.10"
+        errorLine1="glide = &quot;5.0.9&quot;"
+        errorLine2="        ~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="43"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of com.github.bumptech.glide:okhttp3-integration than 5.0.9 is available: 5.0.10"
+        errorLine1="glide = &quot;5.0.9&quot;"
+        errorLine2="        ~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="43"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of com.github.bumptech.glide:recyclerview-integration than 5.0.9 is available: 5.0.10"
+        errorLine1="glide = &quot;5.0.9&quot;"
+        errorLine2="        ~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="43"
+            column="9"/>
     </issue>
 
     <issue
@@ -1141,74 +1190,8 @@
         errorLine2="       ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="42"
-            column="8"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of io.ktor:ktor-serialization-gson than 3.6.0 is available: 3.6.1"
-        errorLine1="ktor = &quot;3.6.0&quot;"
-        errorLine2="       ~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
             line="44"
             column="8"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of io.ktor:ktor-server-cio than 3.6.0 is available: 3.6.1"
-        errorLine1="ktor = &quot;3.6.0&quot;"
-        errorLine2="       ~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="44"
-            column="8"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of io.ktor:ktor-server-content-negotiation than 3.6.0 is available: 3.6.1"
-        errorLine1="ktor = &quot;3.6.0&quot;"
-        errorLine2="       ~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="44"
-            column="8"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of io.ktor:ktor-server-core than 3.6.0 is available: 3.6.1"
-        errorLine1="ktor = &quot;3.6.0&quot;"
-        errorLine2="       ~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="44"
-            column="8"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of io.ktor:ktor-server-websockets than 3.6.0 is available: 3.6.1"
-        errorLine1="ktor = &quot;3.6.0&quot;"
-        errorLine2="       ~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="44"
-            column="8"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of org.jetbrains:markdown-jvm than 0.7.12 is available: 0.7.18"
-        errorLine1="intellijMarkdown = &quot;0.7.12&quot;"
-        errorLine2="                   ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="47"
-            column="20"/>
     </issue>
 
     <issue
@@ -1218,30 +1201,19 @@
         errorLine2="        ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="48"
+            line="50"
             column="9"/>
     </issue>
 
     <issue
         id="NewerVersionAvailable"
-        message="A newer version of com.squareup.okhttp3:okhttp than 5.5.0 is available: 5.5.1"
-        errorLine1="okhttp = &quot;5.5.0&quot;"
-        errorLine2="         ~~~~~~~">
+        message="A newer version of com.materialkolor:material-kolor-material3 than 6.0.0 is available: 6.1.0"
+        errorLine1="materialKolor = &quot;6.0.0&quot;"
+        errorLine2="                ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="66"
-            column="10"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of com.google.protobuf:protobuf-javalite than 4.26.1 is available: 4.36.2"
-        errorLine1="protobufJavalite = &quot;4.26.1&quot;"
-        errorLine2="                   ~~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="69"
-            column="20"/>
+            line="64"
+            column="17"/>
     </issue>
 
     <issue
@@ -1251,19 +1223,8 @@
         errorLine2="         ~~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="73"
+            line="75"
             column="10"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of org.mozilla:rhino than 1.8.1 is available: 1.9.2"
-        errorLine1="rhino = &quot;1.8.1&quot;"
-        errorLine2="        ~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="77"
-            column="9"/>
     </issue>
 
     <issue
@@ -1273,19 +1234,8 @@
         errorLine2="            ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="92"
+            line="94"
             column="13"/>
-    </issue>
-
-    <issue
-        id="NewerVersionAvailable"
-        message="A newer version of dev.chrisbanes.haze:haze than 2.0.1 is available: 2.1.0"
-        errorLine1="haze = &quot;2.0.1&quot;"
-        errorLine2="       ~~~~~~~">
-        <location
-            file="../gradle/libs.versions.toml"
-            line="98"
-            column="8"/>
     </issue>
 
     <issue
@@ -1295,8 +1245,52 @@
         errorLine2="       ~~~~~~~">
         <location
             file="../gradle/libs.versions.toml"
-            line="98"
+            line="100"
             column="8"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of top.yukonga.miuix.kmp:miuix-blur than 0.9.5-beta01-1789b704d499-SNAPSHOT is available: 0.9.5-rc02"
+        errorLine1="miuix = &quot;0.9.5-beta01-1789b704d499-SNAPSHOT&quot;"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="103"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of top.yukonga.miuix.kmp:miuix-glass than 0.9.5-beta01-1789b704d499-SNAPSHOT is available: 0.9.5-rc02"
+        errorLine1="miuix = &quot;0.9.5-beta01-1789b704d499-SNAPSHOT&quot;"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="103"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of top.yukonga.miuix.kmp:miuix-icons than 0.9.5-beta01-1789b704d499-SNAPSHOT is available: 0.9.5-rc02"
+        errorLine1="miuix = &quot;0.9.5-beta01-1789b704d499-SNAPSHOT&quot;"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="103"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="NewerVersionAvailable"
+        message="A newer version of io.github.feice11:mochi-compose than 0.2.1-legado.a4e08482fc02 is available: 0.3.0"
+        errorLine1="mochi = &quot;0.2.1-legado.a4e08482fc02&quot;"
+        errorLine2="        ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="../gradle/libs.versions.toml"
+            line="104"
+            column="9"/>
     </issue>
 
     <issue
@@ -1317,7 +1311,7 @@
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/read/ReadBookController.kt"
-            line="3352"
+            line="3550"
             column="20"/>
     </issue>
 
@@ -1328,8 +1322,30 @@
         errorLine2="                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/read/ReadBookController.kt"
-            line="3355"
+            line="3553"
             column="20"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),"
+        errorLine2="                                                     ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/feature/cloudmanager/CloudManagerViewModel.kt"
+            line="83"
+            column="54"/>
+    </issue>
+
+    <issue
+        id="VisibleForTests"
+        message="This method should only be accessed from tests or within private scope"
+        errorLine1="    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),"
+        errorLine2="                                                     ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/feature/cloudmanager/CloudManagerViewModel.kt"
+            line="83"
+            column="54"/>
     </issue>
 
     <issue
@@ -1383,7 +1399,7 @@
         errorLine2="                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/bookmark/AllBookmarkScreen.kt"
-            line="99"
+            line="103"
             column="37"/>
     </issue>
 
@@ -1394,7 +1410,7 @@
         errorLine2="                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/config/backupConfig/BackupConfigScreen.kt"
-            line="124"
+            line="149"
             column="25"/>
     </issue>
 
@@ -1405,7 +1421,7 @@
         errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/config/backupConfig/BackupConfigScreen.kt"
-            line="125"
+            line="150"
             column="26"/>
     </issue>
 
@@ -1416,7 +1432,7 @@
         errorLine2="                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/changeSource/ChangeSourceSheet.kt"
-            line="162"
+            line="165"
             column="39"/>
     </issue>
 
@@ -1438,7 +1454,7 @@
         errorLine2="                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/main/MainNavGraph.kt"
-            line="1667"
+            line="1849"
             column="52"/>
     </issue>
 
@@ -1449,30 +1465,19 @@
         errorLine2="                                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/readRecord/ReadRecordScreen.kt"
-            line="197"
+            line="204"
             column="52"/>
     </issue>
 
     <issue
         id="LocalContextGetResourceValueCall"
         message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes"
-        errorLine1="                        snackbarHostState.showSnackbar(context.getString(R.string.drag_disabled_in_sort_mode))"
-        errorLine2="                                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        errorLine1="                            snackbarHostState.showSnackbar(context.getString(R.string.drag_disabled_in_sort_mode))"
+        errorLine2="                                                           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/replace/ReplaceRuleScreen.kt"
-            line="381"
-            column="56"/>
-    </issue>
-
-    <issue
-        id="LocalContextGetResourceValueCall"
-        message="Querying resource values using LocalContext.current is not configuration-aware and may return stale values if the Configuration changes"
-        errorLine1="                        snackbarHostState.showSnackbar(context.getString(R.string.drag_disabled_in_sort_mode))"
-        errorLine2="                                                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/io/legado/app/ui/replace/ReplaceRuleScreen.kt"
-            line="391"
-            column="56"/>
+            line="396"
+            column="60"/>
     </issue>
 
     <issue
@@ -1511,6 +1516,28 @@
     <issue
         id="ModifierFactoryExtensionFunction"
         message="Modifier factory functions should be extensions on Modifier"
+        errorLine1="internal fun couiFloatingCapsule("
+        errorLine2="             ~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/ui/widget/components/coui/CouiFloatingCapsule.kt"
+            line="53"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="ModifierFactoryExtensionFunction"
+        message="Modifier factory functions should be extensions on Modifier"
+        errorLine1="internal fun mochiOverlayContentModifier(onDismiss: () -> Unit, title: String? = null): Modifier {"
+        errorLine2="             ~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/ui/widget/components/mochi/MochiOverlayAccessibility.kt"
+            line="49"
+            column="14"/>
+    </issue>
+
+    <issue
+        id="ModifierFactoryExtensionFunction"
+        message="Modifier factory functions should be extensions on Modifier"
         errorLine1="private fun swipeActionsSemantics("
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~">
         <location
@@ -1537,7 +1564,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/alert/AppAlertDialog.kt"
-            line="172"
+            line="352"
             column="5"/>
     </issue>
 
@@ -1614,7 +1641,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/tabRow/CardTabRow.kt"
-            line="41"
+            line="63"
             column="5"/>
     </issue>
 
@@ -1625,7 +1652,7 @@
         errorLine2="    ~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/readaloud/cast/CastPoolWidgets.kt"
-            line="417"
+            line="422"
             column="5"/>
     </issue>
 
@@ -1636,7 +1663,7 @@
         errorLine2="    ~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/readaloud/cast/CastPoolWidgets.kt"
-            line="558"
+            line="573"
             column="5"/>
     </issue>
 
@@ -1647,7 +1674,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/readaloud/casting/CastRoleEditing.kt"
-            line="61"
+            line="62"
             column="5"/>
     </issue>
 
@@ -1658,7 +1685,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/image/cover/CoilBookCover.kt"
-            line="280"
+            line="286"
             column="5"/>
     </issue>
 
@@ -1669,7 +1696,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/image/cover/CoilBookCover.kt"
-            line="280"
+            line="286"
             column="5"/>
     </issue>
 
@@ -1680,7 +1707,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/explore/ExploreKindMultiTypeItem.kt"
-            line="54"
+            line="61"
             column="5"/>
     </issue>
 
@@ -1691,7 +1718,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/explore/ExploreShowScreen.kt"
-            line="527"
+            line="511"
             column="5"/>
     </issue>
 
@@ -1702,7 +1729,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/explore/ExploreShowScreen.kt"
-            line="552"
+            line="536"
             column="5"/>
     </issue>
 
@@ -1713,7 +1740,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/read/sheet/GlobalThemePage.kt"
-            line="477"
+            line="478"
             column="5"/>
     </issue>
 
@@ -1790,7 +1817,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/readaloud/ReadAloudBarCapsule.kt"
-            line="128"
+            line="140"
             column="5"/>
     </issue>
 
@@ -1801,7 +1828,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/readaloud/ReadAloudBarCapsule.kt"
-            line="391"
+            line="425"
             column="5"/>
     </issue>
 
@@ -1834,7 +1861,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/read/ReadBookMenuBarTitle.kt"
-            line="377"
+            line="380"
             column="5"/>
     </issue>
 
@@ -1845,7 +1872,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/read/ReadBookMenuBarTitle.kt"
-            line="414"
+            line="417"
             column="5"/>
     </issue>
 
@@ -1867,7 +1894,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/readRecord/ReadRecordScreen.kt"
-            line="1153"
+            line="1208"
             column="5"/>
     </issue>
 
@@ -1878,7 +1905,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/readRecord/ReadRecordScreen.kt"
-            line="1265"
+            line="1319"
             column="5"/>
     </issue>
 
@@ -1889,7 +1916,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/readRecord/ReadRecordScreen.kt"
-            line="1418"
+            line="1470"
             column="5"/>
     </issue>
 
@@ -1911,7 +1938,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt"
-            line="215"
+            line="221"
             column="5"/>
     </issue>
 
@@ -1944,7 +1971,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/menuItem/RoundDropdownMenuItem.kt"
-            line="48"
+            line="58"
             column="5"/>
     </issue>
 
@@ -1955,7 +1982,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/rss/article/RssArticlesCompose.kt"
-            line="100"
+            line="102"
             column="5"/>
     </issue>
 
@@ -2010,7 +2037,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/read/sheet/TextProcessingSheet.kt"
-            line="363"
+            line="360"
             column="5"/>
     </issue>
 
@@ -2043,7 +2070,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/settingItem/TinySettingItems.kt"
-            line="102"
+            line="110"
             column="5"/>
     </issue>
 
@@ -2054,7 +2081,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/settingItem/TinySettingItems.kt"
-            line="231"
+            line="246"
             column="5"/>
     </issue>
 
@@ -2065,7 +2092,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/settingItem/TinySettingItems.kt"
-            line="306"
+            line="312"
             column="5"/>
     </issue>
 
@@ -2076,7 +2103,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/settingItem/TinySettingItems.kt"
-            line="393"
+            line="399"
             column="5"/>
     </issue>
 
@@ -2087,7 +2114,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/settingItem/TinySettingItems.kt"
-            line="425"
+            line="431"
             column="5"/>
     </issue>
 
@@ -2098,7 +2125,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/settingItem/TinySettingItems.kt"
-            line="456"
+            line="462"
             column="5"/>
     </issue>
 
@@ -2109,7 +2136,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/settingItem/TinySettingItems.kt"
-            line="495"
+            line="501"
             column="5"/>
     </issue>
 
@@ -2120,7 +2147,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/settingItem/TinySettingItems.kt"
-            line="626"
+            line="647"
             column="5"/>
     </issue>
 
@@ -2131,7 +2158,7 @@
         errorLine2="    ~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/widget/components/settingItem/TinySettingItems.kt"
-            line="718"
+            line="739"
             column="5"/>
     </issue>
 
@@ -2279,13 +2306,24 @@
     </issue>
 
     <issue
+        id="SwitchIntDef"
+        message="Switch statement on an `int` with known associated constant missing case `Player.STATE_BUFFERING`, `Player.STATE_IDLE`"
+        errorLine1="        when (playbackState) {"
+        errorLine2="        ~~~~">
+        <location
+            file="src/main/java/io/legado/app/service/AudioPlayService.kt"
+            line="406"
+            column="9"/>
+    </issue>
+
+    <issue
         id="UnusedContentLambdaTargetStateParameter"
         message="Target state parameter `_` is not used"
         errorLine1="        ) { _ ->"
         errorLine2="            ~">
         <location
             file="src/main/java/io/legado/app/ui/main/homepage/HomepageModuleManageSheet.kt"
-            line="251"
+            line="253"
             column="13"/>
     </issue>
 
@@ -2340,7 +2378,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rHK/strings.xml"
-            line="1477"
+            line="1486"
             column="13"/>
     </issue>
 
@@ -2351,7 +2389,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rTW/strings.xml"
-            line="1481"
+            line="1490"
             column="13"/>
     </issue>
 
@@ -2362,7 +2400,7 @@
         errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rCN/strings.xml"
-            line="2100"
+            line="2167"
             column="13"/>
     </issue>
 
@@ -2598,6 +2636,39 @@
     </issue>
 
     <issue
+        id="LogNotTimber"
+        message="Using &apos;Log&apos; instead of &apos;Timber&apos;"
+        errorLine1="            .onFailure { Log.w(TAG, &quot;Failed to request water ripple effect&quot;, it) }"
+        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/help/eink/SmartOsPageTurnEffect.kt"
+            line="51"
+            column="26"/>
+    </issue>
+
+    <issue
+        id="LogNotTimber"
+        message="Using &apos;Log&apos; instead of &apos;Timber&apos;"
+        errorLine1="            Log.e(&quot;TocViewModel&quot;, &quot;目录数据流失败&quot;, cause)"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/ui/book/toc/TocViewModel.kt"
+            line="655"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="PluralsCandidate"
+        message="Formatting %d followed by words (&quot;characters&quot;): This should probably be a plural rather than a string"
+        errorLine1="    &lt;string name=&quot;cloud_setup_export_password_summary&quot;>This package contains cloud credentials. Set a password of %1$d to %2$d characters to open it on another device.&lt;/string>"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/cloud_setup.xml"
+            line="10"
+            column="5"/>
+    </issue>
+
+    <issue
         id="PluralsCandidate"
         message="Formatting %d followed by words (&quot;characters&quot;): This should probably be a plural rather than a string"
         errorLine1="    &lt;string name=&quot;manga_translation_ai_request&quot;>%1$s · %2$d characters received&lt;/string>"
@@ -2643,12 +2714,23 @@
 
     <issue
         id="PluralsCandidate"
+        message="Formatting %d followed by words (&quot;results&quot;): This should probably be a plural rather than a string"
+        errorLine1="    &lt;string name=&quot;settings_search_count&quot;>%1$d results&lt;/string>"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/settings_search.xml"
+            line="7"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="PluralsCandidate"
         message="Formatting %d followed by words (&quot;chapters&quot;): This should probably be a plural rather than a string"
         errorLine1="    &lt;string name=&quot;all_chapter_num&quot;>%d chapters&lt;/string>"
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="216"
+            line="225"
             column="5"/>
     </issue>
 
@@ -2659,7 +2741,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="386"
+            line="395"
             column="5"/>
     </issue>
 
@@ -2670,7 +2752,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="442"
+            line="451"
             column="5"/>
     </issue>
 
@@ -2681,7 +2763,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="457"
+            line="466"
             column="5"/>
     </issue>
 
@@ -2692,7 +2774,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="463"
+            line="472"
             column="5"/>
     </issue>
 
@@ -2703,7 +2785,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="464"
+            line="473"
             column="5"/>
     </issue>
 
@@ -2714,7 +2796,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="490"
+            line="498"
             column="5"/>
     </issue>
 
@@ -2725,7 +2807,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="491"
+            line="499"
             column="5"/>
     </issue>
 
@@ -2736,7 +2818,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="495"
+            line="503"
             column="5"/>
     </issue>
 
@@ -2747,7 +2829,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="809"
+            line="865"
             column="5"/>
     </issue>
 
@@ -2758,7 +2840,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1413"
+            line="1471"
             column="5"/>
     </issue>
 
@@ -2769,7 +2851,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1617"
+            line="1675"
             column="5"/>
     </issue>
 
@@ -2780,7 +2862,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1618"
+            line="1676"
             column="5"/>
     </issue>
 
@@ -2791,7 +2873,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1624"
+            line="1682"
             column="5"/>
     </issue>
 
@@ -2802,7 +2884,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1737"
+            line="1800"
             column="5"/>
     </issue>
 
@@ -2813,7 +2895,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1778"
+            line="1841"
             column="5"/>
     </issue>
 
@@ -2824,7 +2906,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1788"
+            line="1851"
             column="5"/>
     </issue>
 
@@ -2835,7 +2917,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1791"
+            line="1854"
             column="5"/>
     </issue>
 
@@ -2846,7 +2928,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1792"
+            line="1855"
             column="5"/>
     </issue>
 
@@ -2857,7 +2939,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1848"
+            line="1911"
             column="5"/>
     </issue>
 
@@ -2868,7 +2950,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1859"
+            line="1922"
             column="5"/>
     </issue>
 
@@ -2879,7 +2961,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1860"
+            line="1923"
             column="5"/>
     </issue>
 
@@ -2890,7 +2972,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1935"
+            line="1998"
             column="5"/>
     </issue>
 
@@ -2901,7 +2983,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1952"
+            line="2015"
             column="5"/>
     </issue>
 
@@ -2912,7 +2994,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1953"
+            line="2016"
             column="5"/>
     </issue>
 
@@ -2923,7 +3005,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1956"
+            line="2019"
             column="5"/>
     </issue>
 
@@ -2934,7 +3016,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1962"
+            line="2025"
             column="5"/>
     </issue>
 
@@ -2945,7 +3027,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1964"
+            line="2027"
             column="5"/>
     </issue>
 
@@ -2956,7 +3038,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1965"
+            line="2028"
             column="5"/>
     </issue>
 
@@ -2967,7 +3049,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="1998"
+            line="2064"
             column="5"/>
     </issue>
 
@@ -2978,7 +3060,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2030"
+            line="2096"
             column="5"/>
     </issue>
 
@@ -2989,7 +3071,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2157"
+            line="2224"
             column="5"/>
     </issue>
 
@@ -3000,7 +3082,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2158"
+            line="2225"
             column="5"/>
     </issue>
 
@@ -3011,7 +3093,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2182"
+            line="2249"
             column="5"/>
     </issue>
 
@@ -3022,7 +3104,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2302"
+            line="2370"
             column="5"/>
     </issue>
 
@@ -3033,7 +3115,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2365"
+            line="2465"
             column="5"/>
     </issue>
 
@@ -3044,7 +3126,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2414"
+            line="2514"
             column="5"/>
     </issue>
 
@@ -3055,7 +3137,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2432"
+            line="2532"
             column="5"/>
     </issue>
 
@@ -3066,7 +3148,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2460"
+            line="2560"
             column="5"/>
     </issue>
 
@@ -3077,7 +3159,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2475"
+            line="2575"
             column="5"/>
     </issue>
 
@@ -3088,7 +3170,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2534"
+            line="2634"
             column="5"/>
     </issue>
 
@@ -3099,7 +3181,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2583"
+            line="2691"
             column="5"/>
     </issue>
 
@@ -3110,7 +3192,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2675"
+            line="2783"
             column="5"/>
     </issue>
 
@@ -3121,7 +3203,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2748"
+            line="2856"
             column="5"/>
     </issue>
 
@@ -3132,7 +3214,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2825"
+            line="2936"
             column="5"/>
     </issue>
 
@@ -3143,7 +3225,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2867"
+            line="2978"
             column="5"/>
     </issue>
 
@@ -3154,7 +3236,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2872"
+            line="2983"
             column="5"/>
     </issue>
 
@@ -3165,7 +3247,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2882"
+            line="2993"
             column="5"/>
     </issue>
 
@@ -3176,7 +3258,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2906"
+            line="3017"
             column="5"/>
     </issue>
 
@@ -3187,7 +3269,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2913"
+            line="3024"
             column="5"/>
     </issue>
 
@@ -3198,7 +3280,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2917"
+            line="3028"
             column="5"/>
     </issue>
 
@@ -3209,7 +3291,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2931"
+            line="3042"
             column="5"/>
     </issue>
 
@@ -3220,7 +3302,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2932"
+            line="3043"
             column="5"/>
     </issue>
 
@@ -3231,7 +3313,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2936"
+            line="3047"
             column="5"/>
     </issue>
 
@@ -3242,7 +3324,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2945"
+            line="3061"
             column="5"/>
     </issue>
 
@@ -3253,7 +3335,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2952"
+            line="3068"
             column="5"/>
     </issue>
 
@@ -3264,7 +3346,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3139"
+            line="3257"
             column="5"/>
     </issue>
 
@@ -3275,7 +3357,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3146"
+            line="3264"
             column="5"/>
     </issue>
 
@@ -3286,7 +3368,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3167"
+            line="3285"
             column="5"/>
     </issue>
 
@@ -3297,7 +3379,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3191"
+            line="3309"
             column="5"/>
     </issue>
 
@@ -3308,7 +3390,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3196"
+            line="3314"
             column="5"/>
     </issue>
 
@@ -3319,7 +3401,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3199"
+            line="3317"
             column="5"/>
     </issue>
 
@@ -3330,7 +3412,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3207"
+            line="3325"
             column="5"/>
     </issue>
 
@@ -3341,7 +3423,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3223"
+            line="3341"
             column="5"/>
     </issue>
 
@@ -3352,7 +3434,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3225"
+            line="3343"
             column="5"/>
     </issue>
 
@@ -3363,7 +3445,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3235"
+            line="3353"
             column="5"/>
     </issue>
 
@@ -3374,7 +3456,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3237"
+            line="3355"
             column="5"/>
     </issue>
 
@@ -3385,7 +3467,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3268"
+            line="3386"
             column="5"/>
     </issue>
 
@@ -3396,7 +3478,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3272"
+            line="3390"
             column="5"/>
     </issue>
 
@@ -3407,7 +3489,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3275"
+            line="3393"
             column="5"/>
     </issue>
 
@@ -3418,7 +3500,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3295"
+            line="3413"
             column="5"/>
     </issue>
 
@@ -3429,7 +3511,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3376"
+            line="3494"
             column="5"/>
     </issue>
 
@@ -3440,7 +3522,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3387"
+            line="3505"
             column="5"/>
     </issue>
 
@@ -3451,7 +3533,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3392"
+            line="3510"
             column="5"/>
     </issue>
 
@@ -3462,7 +3544,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3394"
+            line="3512"
             column="5"/>
     </issue>
 
@@ -3473,7 +3555,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3483"
+            line="3601"
             column="5"/>
     </issue>
 
@@ -3484,7 +3566,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3485"
+            line="3603"
             column="5"/>
     </issue>
 
@@ -3495,7 +3577,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3530"
+            line="3648"
             column="5"/>
     </issue>
 
@@ -3506,7 +3588,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3531"
+            line="3649"
             column="5"/>
     </issue>
 
@@ -3517,7 +3599,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3532"
+            line="3650"
             column="5"/>
     </issue>
 
@@ -3528,18 +3610,18 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3533"
+            line="3651"
             column="5"/>
     </issue>
 
     <issue
         id="PluralsCandidate"
         message="Formatting %d followed by words (&quot;books&quot;): This should probably be a plural rather than a string"
-        errorLine1="    &lt;string name=&quot;cache_maintenance_result_delete_skipped&quot;>%1$d books skipped: downloading or reading&lt;/string>"
-        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        errorLine1="    &lt;string name=&quot;cache_maintenance_result_delete_skipped&quot;>%1$d books not processed: downloading, reading, or chapter list unavailable&lt;/string>"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3534"
+            line="3652"
             column="5"/>
     </issue>
 
@@ -3550,7 +3632,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3535"
+            line="3654"
             column="5"/>
     </issue>
 
@@ -3561,7 +3643,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3539"
+            line="3667"
             column="5"/>
     </issue>
 
@@ -3572,7 +3654,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3545"
+            line="3673"
             column="5"/>
     </issue>
 
@@ -3583,7 +3665,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3621"
+            line="3749"
             column="5"/>
     </issue>
 
@@ -3594,7 +3676,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3622"
+            line="3750"
             column="5"/>
     </issue>
 
@@ -3605,7 +3687,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3624"
+            line="3752"
             column="5"/>
     </issue>
 
@@ -3616,7 +3698,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3627"
+            line="3755"
             column="5"/>
     </issue>
 
@@ -3627,7 +3709,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3628"
+            line="3756"
             column="5"/>
     </issue>
 
@@ -3638,7 +3720,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3652"
+            line="3780"
             column="5"/>
     </issue>
 
@@ -3649,7 +3731,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3653"
+            line="3781"
             column="5"/>
     </issue>
 
@@ -3660,7 +3742,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3668"
+            line="3796"
             column="5"/>
     </issue>
 
@@ -3671,7 +3753,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3802"
+            line="3930"
             column="5"/>
     </issue>
 
@@ -3682,7 +3764,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3814"
+            line="3942"
             column="5"/>
     </issue>
 
@@ -3693,7 +3775,29 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3870"
+            line="3998"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="PluralsCandidate"
+        message="Formatting %d followed by words (&quot;sentences&quot;): This should probably be a plural rather than a string"
+        errorLine1="    &lt;string name=&quot;read_aloud_audio_download_partial&quot;>%1$d/%2$d sentences downloaded&lt;/string>"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="4000"
+            column="5"/>
+    </issue>
+
+    <issue
+        id="PluralsCandidate"
+        message="Formatting %d followed by words (&quot;sentences&quot;): This should probably be a plural rather than a string"
+        errorLine1="    &lt;string name=&quot;read_aloud_audio_download_unverified&quot;>%1$d sentences saved. Run the download again to verify the chapter.&lt;/string>"
+        errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="4001"
             column="5"/>
     </issue>
 
@@ -3704,7 +3808,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3875"
+            line="4005"
             column="5"/>
     </issue>
 
@@ -3715,7 +3819,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3877"
+            line="4007"
             column="5"/>
     </issue>
 
@@ -3726,7 +3830,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3878"
+            line="4008"
             column="5"/>
     </issue>
 
@@ -3737,7 +3841,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3882"
+            line="4014"
             column="5"/>
     </issue>
 
@@ -3748,7 +3852,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3884"
+            line="4016"
             column="5"/>
     </issue>
 
@@ -3759,7 +3863,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3886"
+            line="4018"
             column="5"/>
     </issue>
 
@@ -3770,7 +3874,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3889"
+            line="4021"
             column="5"/>
     </issue>
 
@@ -3781,7 +3885,7 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3890"
+            line="4022"
             column="5"/>
     </issue>
 
@@ -3792,11 +3896,11 @@
         errorLine2="    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rCN/strings.xml"
-            line="2277"
+            line="2344"
             column="5"/>
         <location
             file="src/main/res/values/strings.xml"
-            line="2220"
+            line="2287"
             column="5"
             message="Conflicting number of arguments (1) here"/>
     </issue>
@@ -3843,6 +3947,17 @@
             file="src/main/java/io/legado/app/ui/rss/read/RssReadWebController.kt"
             line="422"
             column="13"/>
+    </issue>
+
+    <issue
+        id="Recycle"
+        message="This `InputStream` should be freed up after use with `#close()`"
+        errorLine1="                context.contentResolver.openInputStream(uri) ?: throw FileNotFoundException(uri.toString())"
+        errorLine2="                                        ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/help/storage/Restore.kt"
+            line="103"
+            column="41"/>
     </issue>
 
     <issue
@@ -4075,12 +4190,12 @@
     <issue
         id="AutoboxingStateCreation"
         message="Prefer `mutableLongStateOf` instead of `mutableStateOf`"
-        errorLine1="    var selectedGroupId by remember { mutableStateOf(BookGroup.IdAll) }"
-        errorLine2="                                      ~~~~~~~~~~~~~~">
+        errorLine1="    var selectedGroupId by rememberSaveable { mutableStateOf(BookGroup.IdAll) }"
+        errorLine2="                                              ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/cache/manage/BookCacheManageScreen.kt"
-            line="114"
-            column="39"/>
+            line="155"
+            column="47"/>
     </issue>
 
     <issue
@@ -4090,7 +4205,7 @@
         errorLine2="                                               ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/read/sheet/GlobalThemePage.kt"
-            line="261"
+            line="264"
             column="48"/>
     </issue>
 
@@ -4112,7 +4227,7 @@
         errorLine2="                                         ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/readRecord/ReadRecordScreen.kt"
-            line="205"
+            line="212"
             column="42"/>
     </issue>
 
@@ -4200,7 +4315,7 @@
         errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rCN/strings.xml"
-            line="914"
+            line="970"
             column="34"/>
     </issue>
 
@@ -4211,8 +4326,30 @@
         errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="945"
+            line="1001"
             column="34"/>
+    </issue>
+
+    <issue
+        id="TypographyDashes"
+        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
+        errorLine1="    &lt;string name=&quot;check_source_thread_count&quot;>校验并发数（1-64）&lt;/string>"
+        errorLine2="                                             ~~~~~~~~~~~">
+        <location
+            file="src/main/res/values-zh-rHK/strings.xml"
+            line="1109"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="TypographyDashes"
+        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
+        errorLine1="    &lt;string name=&quot;check_source_thread_count&quot;>校驗並發數（1-64）&lt;/string>"
+        errorLine2="                                             ~~~~~~~~~~~">
+        <location
+            file="src/main/res/values-zh-rTW/strings.xml"
+            line="1112"
+            column="46"/>
     </issue>
 
     <issue
@@ -4222,7 +4359,7 @@
         errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rHK/strings.xml"
-            line="1229"
+            line="1233"
             column="53"/>
     </issue>
 
@@ -4233,8 +4370,30 @@
         errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rTW/strings.xml"
-            line="1232"
+            line="1236"
             column="53"/>
+    </issue>
+
+    <issue
+        id="TypographyDashes"
+        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
+        errorLine1="    &lt;string name=&quot;check_source_thread_count&quot;>校验并发数（1-64）&lt;/string>"
+        errorLine2="                                             ~~~~~~~~~~~">
+        <location
+            file="src/main/res/values-zh-rCN/strings.xml"
+            line="1367"
+            column="46"/>
+    </issue>
+
+    <issue
+        id="TypographyDashes"
+        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
+        errorLine1="    &lt;string name=&quot;check_source_thread_count&quot;>Check concurrency (1-64)&lt;/string>"
+        errorLine2="                                             ~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values/strings.xml"
+            line="1408"
+            column="46"/>
     </issue>
 
     <issue
@@ -4244,7 +4403,7 @@
         errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rTW/strings.xml"
-            line="1683"
+            line="1699"
             column="34"/>
     </issue>
 
@@ -4255,7 +4414,18 @@
         errorLine2="                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rHK/strings.xml"
-            line="2054"
+            line="2075"
+            column="48"/>
+    </issue>
+
+    <issue
+        id="TypographyDashes"
+        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
+        errorLine1="    &lt;string name=&quot;llm_temperature_description&quot;>允許範圍：0-2。越接近 0 越嚴格；越接近 2 越具創造力。&lt;/string>"
+        errorLine2="                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/res/values-zh-rTW/strings.xml"
+            line="2174"
             column="48"/>
     </issue>
 
@@ -4266,19 +4436,8 @@
         errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rCN/strings.xml"
-            line="2116"
+            line="2183"
             column="53"/>
-    </issue>
-
-    <issue
-        id="TypographyDashes"
-        message="Replace &quot;-&quot; with an &quot;en dash&quot; character (–, &amp;#8211;) ?"
-        errorLine1="    &lt;string name=&quot;llm_temperature_description&quot;>允許範圍：0-2。越接近 0 越嚴格；越接近 2 越具創造力。&lt;/string>"
-        errorLine2="                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
-        <location
-            file="src/main/res/values-zh-rTW/strings.xml"
-            line="2154"
-            column="48"/>
     </issue>
 
     <issue
@@ -4288,7 +4447,7 @@
         errorLine2="                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2174"
+            line="2241"
             column="53"/>
     </issue>
 
@@ -4299,7 +4458,7 @@
         errorLine2="                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="2212"
+            line="2279"
             column="48"/>
     </issue>
 
@@ -4310,7 +4469,7 @@
         errorLine2="                                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rCN/strings.xml"
-            line="2269"
+            line="2336"
             column="48"/>
     </issue>
 
@@ -4321,7 +4480,7 @@
         errorLine2="                                 ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rHK/strings.xml"
-            line="2355"
+            line="2383"
             column="34"/>
     </issue>
 
@@ -4332,7 +4491,7 @@
         errorLine2="                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values-zh-rCN/strings.xml"
-            line="3977"
+            line="4112"
             column="37"/>
     </issue>
 
@@ -4343,7 +4502,7 @@
         errorLine2="                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/res/values/strings.xml"
-            line="3980"
+            line="4115"
             column="37"/>
     </issue>
 
@@ -4559,7 +4718,7 @@
         errorLine2="                                                            ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/config/backupConfig/BackupConfigViewModel.kt"
-            line="303"
+            line="405"
             column="61"/>
     </issue>
 
@@ -4636,7 +4795,7 @@
         errorLine2="                          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/config/bubble/BubbleConfigScreen.kt"
-            line="546"
+            line="558"
             column="27"/>
     </issue>
 
@@ -4647,7 +4806,7 @@
         errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/config/bubble/BubbleConfigScreen.kt"
-            line="562"
+            line="574"
             column="30"/>
     </issue>
 
@@ -4896,11 +5055,22 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="        val lastPathSegment = Uri.parse(url).lastPathSegment.orEmpty()"
+        errorLine2="                              ~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/help/exoplayer/ExoPlayerHelper.kt"
+            line="45"
+            column="31"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
         errorLine1="                res = res.withUri(Uri.parse(url))"
         errorLine2="                                  ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/help/exoplayer/ExoPlayerHelper.kt"
-            line="76"
+            line="84"
             column="35"/>
     </issue>
 
@@ -4983,13 +5153,24 @@
 
     <issue
         id="UseKtx"
+        message="Use the KTX extension function `Canvas.withScale` instead?"
+        errorLine1="            val underlayState = canvas.save()"
+        errorLine2="                                ~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/feature/reader/platform/ioscurl/IosCurlCanvasRenderer.kt"
+            line="77"
+            column="33"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
         message="Use the KTX function `createBitmap` instead?"
-        errorLine1="            val bitmap = Bitmap.createBitmap(current.width, current.height, Bitmap.Config.ARGB_8888)"
-        errorLine2="                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
+        errorLine1="                val bitmap = Bitmap.createBitmap(current.width, current.height, Bitmap.Config.ARGB_8888)"
+        errorLine2="                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/feature/reader/components/ioscurl/IosCurlPageStack.kt"
-            line="148"
-            column="26"/>
+            line="282"
+            column="30"/>
     </issue>
 
     <issue
@@ -5197,7 +5378,7 @@
         errorLine2="                                                                    ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/manga/MangaReaderScreen.kt"
-            line="2245"
+            line="2246"
             column="69"/>
     </issue>
 
@@ -5208,7 +5389,7 @@
         errorLine2="                                                                ~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/manga/MangaReaderScreen.kt"
-            line="2293"
+            line="2294"
             column="65"/>
     </issue>
 
@@ -5219,7 +5400,7 @@
         errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/manga/MangaReaderScreen.kt"
-            line="2355"
+            line="2356"
             column="29"/>
     </issue>
 
@@ -5230,7 +5411,7 @@
         errorLine2="                                       ~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/manga/MangaReaderScreen.kt"
-            line="2403"
+            line="2404"
             column="40"/>
     </issue>
 
@@ -5298,6 +5479,17 @@
             file="src/main/java/io/legado/app/data/repository/manga/translation/MangaVerticalGlyphs.kt"
             line="47"
             column="5"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="                val uri = Uri.parse(bookUrl)"
+        errorLine2="                          ~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/model/localBook/MarkdownFile.kt"
+            line="133"
+            column="27"/>
     </issue>
 
     <issue
@@ -5450,7 +5642,7 @@
         errorLine2="                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/read/ReadBookRouteScreen.kt"
-            line="610"
+            line="620"
             column="29"/>
     </issue>
 
@@ -5461,7 +5653,7 @@
         errorLine2="                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/data/repository/ReadBookStyleConfigRepository.kt"
-            line="499"
+            line="496"
             column="23"/>
     </issue>
 
@@ -5472,7 +5664,7 @@
         errorLine2="                            ~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/read/ReadBookViewModel.kt"
-            line="2768"
+            line="2744"
             column="29"/>
     </issue>
 
@@ -5483,7 +5675,7 @@
         errorLine2="        ^">
         <location
             file="src/main/java/io/legado/app/ui/book/read/ReadButtonConfigDelegate.kt"
-            line="176"
+            line="193"
             column="9"/>
     </issue>
 
@@ -5505,7 +5697,7 @@
         errorLine2="                              ~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt"
-            line="2943"
+            line="3077"
             column="31"/>
     </issue>
 
@@ -5516,7 +5708,7 @@
         errorLine2="            ~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt"
-            line="3308"
+            line="3517"
             column="13"/>
     </issue>
 
@@ -5527,7 +5719,7 @@
         errorLine2="    ~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt"
-            line="3394"
+            line="3603"
             column="5"/>
     </issue>
 
@@ -5538,7 +5730,7 @@
         errorLine2="            ~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/feature/reader/ReaderCanvasSurface.kt"
-            line="3496"
+            line="3705"
             column="13"/>
     </issue>
 
@@ -5589,12 +5781,89 @@
     <issue
         id="UseKtx"
         message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="            val uri = Uri.parse(value)"
+        errorLine2="                      ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/help/storage/ReadingAssetBackup.kt"
+            line="46"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="    val uri = Uri.parse(value)"
+        errorLine2="              ~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/help/storage/ReadingAssetBackup.kt"
+            line="130"
+            column="15"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="            val folder = scanFontFiles(context, Uri.parse(customFolder)).folder as? FontFolderRead.Loaded"
+        errorLine2="                                                ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/data/repository/ReadingAssetLibraryRepository.kt"
+            line="63"
+            column="49"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="        val uri = Uri.parse(uriString)"
+        errorLine2="                  ~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/data/repository/ReadingAssetLibraryRepository.kt"
+            line="73"
+            column="19"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="            val uri = Uri.parse(path)"
+        errorLine2="                      ~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/data/repository/ReadingAssetLibraryRepository.kt"
+            line="146"
+            column="23"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
         errorLine1="                    Uri.parse(&quot;content://downloads/public_downloads&quot;),"
         errorLine2="                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/utils/RealPathUtil.kt"
             line="44"
             column="21"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="            Uri.parse(book.bookUrl).lastPathSegment?.substringAfterLast(&apos;/&apos;) ?: &quot;${book.name}.txt&quot;"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/model/remote/RemoteBookS3.kt"
+            line="67"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        message="Use the KTX extension function `String.toUri` instead?"
+        errorLine1="        val localUri = Uri.parse(book.bookUrl)"
+        errorLine2="                       ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="src/main/java/io/legado/app/model/remote/RemoteBookS3.kt"
+            line="70"
+            column="24"/>
     </issue>
 
     <issue
@@ -5637,7 +5906,7 @@
         errorLine2="                                      ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/login/SourceLoginSheets.kt"
-            line="356"
+            line="365"
             column="39"/>
     </issue>
 
@@ -5648,7 +5917,7 @@
         errorLine2="                                      ~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/login/SourceLoginSheets.kt"
-            line="356"
+            line="365"
             column="39"/>
     </issue>
 
@@ -5670,7 +5939,7 @@
         errorLine2="                  ~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/theme/ThemeComponents.kt"
-            line="57"
+            line="78"
             column="19"/>
     </issue>
 
@@ -5681,7 +5950,7 @@
         errorLine2="                  ~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/config/themeConfig/ThemeConfigViewModel.kt"
-            line="483"
+            line="489"
             column="19"/>
     </issue>
 
@@ -5791,7 +6060,7 @@
         errorLine2="                               ~~~~~~~~~~~~~~~~~~~~~~~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/video/VideoPlayerScreen.kt"
-            line="621"
+            line="645"
             column="32"/>
     </issue>
 
@@ -5879,7 +6148,7 @@
         errorLine2="                    ^">
         <location
             file="src/main/java/io/legado/app/ui/book/info/BookInfoScreen.kt"
-            line="1859"
+            line="1928"
             column="21"/>
     </issue>
 
@@ -5890,7 +6159,7 @@
         errorLine2="                                               ^">
         <location
             file="src/main/java/io/legado/app/ui/book/info/BookInfoScreen.kt"
-            line="1859"
+            line="1928"
             column="48"/>
     </issue>
 
@@ -5956,7 +6225,7 @@
         errorLine2="                                      ~~~~">
         <location
             file="src/main/java/io/legado/app/ui/book/read/ReadBookController.kt"
-            line="2030"
+            line="2058"
             column="39"/>
     </issue>
 

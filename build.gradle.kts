@@ -145,7 +145,9 @@ abstract class VerifyConfigArchitectureTask : DefaultTask() {
                 violations += "$displayPath: 新增了 ${preferenceCalls - allowedCalls} 个旧偏好调用"
             }
 
-            if (relativePath.startsWith("io/legado/app/ui/") &&
+            val isPresentationLayer = relativePath.startsWith("io/legado/app/ui/") ||
+                relativePath.startsWith("io/legado/app/feature/")
+            if (isPresentationLayer &&
                 file.name.contains("ViewModel")
             ) {
                 val daoDependencies = daoImport.findAll(text).count() +
@@ -158,14 +160,14 @@ abstract class VerifyConfigArchitectureTask : DefaultTask() {
                 }
             }
 
-            if (relativePath.startsWith("io/legado/app/ui/") &&
+            if (isPresentationLayer &&
                 !file.name.contains("ViewModel")
             ) {
                 val daoDependencies = daoImport.findAll(text).count() +
                     appDbDaoAccess.findAll(text).count()
                 val allowedDaoDependencies = uiDaoAccessBaseline[relativePath] ?: 0
                 if (daoDependencies > allowedDaoDependencies) {
-                    violations += "$displayPath: UI 层新增了 ${daoDependencies - allowedDaoDependencies} 个 DAO 直连"
+                    violations += "$displayPath: UI/Feature 层新增了 ${daoDependencies - allowedDaoDependencies} 个 DAO 直连"
                 } else if (daoDependencies < allowedDaoDependencies) {
                     violations += "$displayPath: 已减少 DAO 直连，请将基线从 $allowedDaoDependencies 下调到 $daoDependencies"
                 }
@@ -185,13 +187,6 @@ abstract class VerifyConfigArchitectureTask : DefaultTask() {
         check(violations.isEmpty()) {
             violations.joinToString(prefix = "配置架构护栏失败:\n", separator = "\n")
         }
-    }
-}
-
-buildscript {
-    extra.apply {
-        set("compile_sdk_version", 36)
-        set("build_tool_version", "34.0.0")
     }
 }
 
@@ -217,7 +212,7 @@ val verifyConfigArchitecture = tasks.register<VerifyConfigArchitectureTask>(
     "verifyConfigArchitecture"
 ) {
     group = "verification"
-    description = "禁止配置架构回退、UI 层(ViewModel 及其它)新增 DAO 直连和新增旧偏好调用"
+    description = "禁止配置架构回退、UI/Feature 层(ViewModel 及其它)新增 DAO 直连和新增旧偏好调用"
     sourceRoot.set(layout.projectDirectory.dir("app/src/main/java"))
     legacyPreferenceCallBaseline.set(
         mapOf(

@@ -26,9 +26,10 @@ jobs:
           go-version-file: modules/web-reader/go.mod
           cache-dependency-path: modules/web-reader/go.sum
       - run: pnpm --dir modules/web install --frozen-lockfile
+      - run: pnpm --dir modules/web test
       - run: pnpm --dir modules/web build:standalone
       - working-directory: modules/web-reader
         run: |
-          go test ./...
+          go test -race ./...
           go vet ./...
           CGO_ENABLED=0 go build -trimpath .
