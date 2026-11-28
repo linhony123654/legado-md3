@@ -19,6 +19,7 @@ internal class ReadingProgressCloudFile<T>(
     private val path: String,
     private val decode: (String) -> T,
     private val encode: (T) -> String,
+    private val allowWeakEtag: Boolean = false,
 ) {
     suspend fun read(): T? = readVersion()?.contents
 
@@ -26,10 +27,15 @@ internal class ReadingProgressCloudFile<T>(
         beforeWrite: suspend (T?) -> Unit = {},
         change: suspend (T?) -> Pair<T?, R>,
     ): R {
+        var unconditionalFallback = false
         repeat(5) {
             val stored = readVersion()
-            val condition = if (stored == null) CloudWriteCondition.Absent
-                else CloudWriteCondition.Matches(strongVersion(stored))
+            val condition = when {
+                unconditionalFallback && allowWeakEtag -> null
+                stored == null -> CloudWriteCondition.Absent
+                else -> strongVersionOrNull(stored)?.let { CloudWriteCondition.Matches(it) }
+                    ?: if (allowWeakEtag) null else throw ProgressVersionException()
+            }
             val (replacement, result) = change(stored?.contents)
             if (replacement == null || replacement == stored?.contents) return result
             val data = encode(replacement).encodeToByteArray()
@@ -37,12 +43,18 @@ internal class ReadingProgressCloudFile<T>(
             beforeWrite(stored?.contents)
             try {
                 backend.put(path, data.toRequestBody(contentType), condition)
-                if (stored == null) strongVersion(readVersion())
+                if (stored == null && !allowWeakEtag) strongVersion(readVersion())
                 return result
             } catch (error: CloudHttpException) {
                 when (error.status) {
                     409, 412 -> Unit
-                    405, 428, 501 -> throw ProgressVersionException()
+                    405, 428, 501 -> {
+                        if (allowWeakEtag && condition != null) {
+                            unconditionalFallback = true
+                        } else {
+                            throw ProgressVersionException()
+                        }
+                    }
                     else -> throw error
                 }
             }
@@ -53,9 +65,11 @@ internal class ReadingProgressCloudFile<T>(
     private suspend fun readVersion(): CloudRead<T>? =
         backend.read(path) { decode(it.readUtf8(maxBytes)) }
 
-    private fun strongVersion(stored: CloudRead<T>?): String =
+    private fun strongVersionOrNull(stored: CloudRead<T>?): String? =
         stored?.etag?.takeIf { it.length > 2 && it.startsWith('"') && it.endsWith('"') }
-            ?: throw ProgressVersionException()
+
+    private fun strongVersion(stored: CloudRead<T>?): String =
+        strongVersionOrNull(stored) ?: throw ProgressVersionException()
 
     companion object {
         private const val maxBytes = 256L * 1024

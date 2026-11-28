@@ -9,6 +9,8 @@
     <string name="s3_no_container">Select an enabled container</string>
     <string name="s3_auto_switch">Switch containers automatically</string>
     <string name="s3_auto_switch_summary">Use another enabled container when the backup exceeds the default container’s capacity.</string>
+    <string name="webdav_weak_etag_compat">Compatible with weak/missing ETag WebDAV</string>
+    <string name="webdav_weak_etag_compat_summary">Allow progress and cache sync on WebDAV servers without strong ETags (e.g., Alist/Nextcloud). Concurrent writes may overwrite each other.</string>
     <string name="s3_container_add">Add S3 container</string>
     <string name="s3_container_edit">Edit S3 container</string>
     <string name="s3_container_delete">Remove S3 container</string>

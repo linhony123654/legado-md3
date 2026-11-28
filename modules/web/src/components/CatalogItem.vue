@@ -3,7 +3,7 @@
     <div
       v-for="cata in catas"
       class="cata-text"
-      :key="cata.url"
+      :key="`${cata.index}-${cata.url}`"
       :class="{ selected: isSelected(cata.index) }"
       @click="gotoChapter(cata)"
     >

@@ -31,18 +31,33 @@ export type Position = Checkpoint & {
 
 type Envelope<T> = { isSuccess: boolean; errorMsg?: string; data: T }
 
+class StandaloneHttpError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
+class StandaloneLogicalError extends Error {
+  constructor(message: string) {
+    super(message)
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch('/api/v1/' + path, init)
   if (response.status === 401) location.reload()
   if (!response.ok) {
-    throw new Error(response.status === 409 ? '书架已在另一设备修改，请刷新后重试' : '连接阅读服务失败')
+    throw new StandaloneHttpError(
+      response.status === 409 ? '书架已在另一设备修改，请刷新后重试' : '连接阅读服务失败',
+      response.status,
+    )
   }
   return response.json() as Promise<T>
 }
 
 async function envelope<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await request<Envelope<T>>(path, init)
-  if (!response.isSuccess) throw new Error(response.errorMsg || '无法读取数据')
+  if (!response.isSuccess) throw new StandaloneLogicalError(response.errorMsg || '无法读取数据')
   return response.data
 }
 
@@ -94,14 +109,26 @@ async function deliverShelfChanges(): Promise<ShelfSnapshot | undefined> {
     }
     if (result.conflicts.length) ElMessage.warning('待同步的书架改动有冲突，请检查后重试')
     return result
-  } catch {
-    // The queued changes survive a disconnected browser and retry on reconnect.
+  } catch (error) {
+    if (error instanceof StandaloneHttpError && error.status === 400) {
+      for (const { key, body } of queued) {
+        if (localStorage.getItem(key) === body) localStorage.removeItem(key)
+      }
+      ElMessage.warning('部分离线书架改动格式无效，已自动清理')
+    }
+    // Network/transient failures survive a disconnected browser and retry on reconnect.
   }
 }
 
 const pendingPrefix = 'legado.go.position.'
 type PendingPosition = BookProgress & { url: string; generation: string }
 const sending = new Set<string>()
+const positionListeners = new Set<(url: string, saved: Position) => void>()
+
+export function onStandalonePositionSaved(listener: (url: string, saved: Position) => void): () => void {
+  positionListeners.add(listener)
+  return () => positionListeners.delete(listener)
+}
 
 export function queuePosition(position: PendingPosition) {
   const key = pendingPrefix + position.url
@@ -115,7 +142,7 @@ export function queuePosition(position: PendingPosition) {
     }
     void sendPosition(key)
   } catch {
-    void envelope('saveBookProgress', jsonRequest(position)).catch(() => {})
+    void envelope<Position>('saveBookProgress', jsonRequest(position)).catch(() => {})
   }
 }
 
@@ -126,7 +153,7 @@ async function sendPosition(key: string) {
   sending.add(key)
   let success = false
   try {
-    await envelope('saveBookProgress', {
+    const saved = await envelope<Position>('saveBookProgress', {
       method: 'POST',
       body: payload,
       keepalive: true,
@@ -134,8 +161,19 @@ async function sendPosition(key: string) {
     })
     success = true
     if (localStorage.getItem(key) === payload) localStorage.removeItem(key)
-  } catch {
-    // Keep the entry until a later connection can deliver it to the server.
+    if (saved) {
+      const bookUrl = key.slice(pendingPrefix.length)
+      positionListeners.forEach(fn => fn(bookUrl, saved))
+      if (saved.catalogueConflict) {
+        ElMessage.warning('云端目录与当前书源不一致，进度暂保存在本机')
+      }
+    }
+  } catch (error) {
+    if (error instanceof StandaloneLogicalError || (error instanceof StandaloneHttpError && error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429)) {
+      if (localStorage.getItem(key) === payload) localStorage.removeItem(key)
+      ElMessage.warning(error.message || '阅读进度保存被服务端拒绝')
+    }
+    // Network/transient errors keep the entry until a later connection can deliver it.
   } finally {
     sending.delete(key)
   }

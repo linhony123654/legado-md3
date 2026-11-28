@@ -228,6 +228,28 @@ class ReadingProgressRepositoryTest {
     }
 
     @Test
+    fun weakEtagCompatibilityModeAllowsSyncWhenWebDavOmitsOrWeakensEtags() = runBlocking {
+        val settings = settings(CloudStorageType.WEBDAV)
+        settings.update { it.copy(cloud = it.cloud.copy(allowWeakWebDavEtag = true)) }
+        val (a, _) = device("a", settings)
+        cloud.omitEtags = true
+        cloud.allowUnconditionalWrites = true
+        record(a, 4)
+
+        a.flush()
+
+        assertNull(a.observe(book.name, book.author).first().pending)
+        assertEquals(progress(4), a.getProgress(book.name, book.author))
+
+        cloud.seed(legacyPath, Json.encodeToString(ReadingProgress.serializer(), progress(4)), weak = true)
+        record(a, 5)
+        a.flush()
+
+        assertNull(a.observe(book.name, book.author).first().pending)
+        assertEquals(progress(5), a.getProgress(book.name, book.author))
+    }
+
+    @Test
     fun aResumeCandidateBecomesStaleAfterOverwritingOrChangingTargets() = runBlocking {
         val settings = settings(CloudStorageType.S3)
         val (a, _) = device("a", settings)
@@ -291,6 +313,7 @@ class ReadingProgressRepositoryTest {
         @Volatile var beforeNextWrite: (() -> Unit)? = null
         @Volatile var failHistoryWrites = false
         @Volatile var omitEtags = false
+        @Volatile var allowUnconditionalWrites = false
         private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/") { handle(it) }
             start()
@@ -337,7 +360,8 @@ class ReadingProgressRepositoryTest {
                         }
                         val match = it.requestHeaders.getFirst("If-Match")
                         val absent = it.requestHeaders.getFirst("If-None-Match") == "*"
-                        if ((current == null && absent) || (current != null && current.etag == match)) {
+                        val unconditional = allowUnconditionalWrites && match == null && !absent
+                        if (unconditional || (current == null && absent) || (current != null && current.etag == match)) {
                             documents[path] = Entry(body, "\"test-${++version}\"")
                             it.sendResponseHeaders(201, -1)
                         } else {

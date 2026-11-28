@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Intent
 import androidx.core.net.toUri
 import androidx.documentfile.provider.DocumentFile
+import coil3.SingletonImageLoader
+import com.bumptech.glide.Glide
 import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.coil.MangaPreviewCache
@@ -62,7 +64,13 @@ internal class AppStorageRepository(
         val externalCache = application.externalCacheDir?.canonicalFile?.toPath()
         val chapters = File(BookHelp.cachePath).canonicalFile.toPath()
         val roots = listOfNotNull(root, external, externalCache).distinct()
-        val network = listOf("http_cache", "manga_cache", "manga_previews").map { cache.resolve(it) }
+        val network = listOf(
+            "http_cache",
+            "manga_cache",
+            "manga_previews",
+            "image_manager_disk_cache",
+            "image_cache",
+        ).map { cache.resolve(it) }
         val appSettings = listOf("databases", "shared_prefs", "files/datastore").map { root.resolve(it) }
         val (sizes, incomplete) = inspectAppStorage(
             roots, chapters, network, listOfNotNull(cache, externalCache, root.resolve("code_cache")), appSettings,
@@ -80,6 +88,8 @@ internal class AppStorageRepository(
         okHttpClient.cache?.evictAll()
         okHttpClientManga.cache?.evictAll()
         MangaPreviewCache.clear()
+        runCatching { Glide.get(application).clearDiskCache() }
+        runCatching { SingletonImageLoader.get(application).diskCache?.clear() }
     }
 
     suspend fun setBookFolder(value: String?) = withContext(IO) {

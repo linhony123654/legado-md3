@@ -84,8 +84,9 @@ class BookCacheCloudRepository(
             val chapters = database.bookChapterDao.getChapterList(bookUrl)
             if (chapters.isEmpty()) throw IOException("This book has no chapter list")
             withStaging { temp ->
+                val allowWeakEtag = allowWeakWebDavEtag()
                 val before = index(backend)
-                conditionFor(before)
+                conditionFor(before, allowWeakEtag)
                 val previous = entryFor(before, book)
                 val oldArchive = previous?.let { downloadArchive(backend, it, temp) }
                 val zip = File(temp, "upload.zip")
@@ -95,13 +96,14 @@ class BookCacheCloudRepository(
                 val entry = book.toCloudCache(manifest, fileName)
                 val manifestName = checkNotNull(entry.manifestFileName)
                 try {
-                    backend.put(objectPath(fileName), zip.asRequestBody(ZIP), CloudWriteCondition.Absent)
+                    val createCondition = if (allowWeakEtag) null else CloudWriteCondition.Absent
+                    backend.put(objectPath(fileName), zip.asRequestBody(ZIP), createCondition)
                     backend.put(
                         objectPath(manifestName),
                         chapterCacheJson.encodeToString(manifest).toRequestBody(JSON),
-                        CloudWriteCondition.Absent,
+                        createCondition,
                     )
-                    publish(backend, entry, previous, before)
+                    publish(backend, entry, previous, before, allowWeakEtag)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: IOException) {
@@ -130,9 +132,16 @@ class BookCacheCloudRepository(
                 val book = existing ?: archive.manifest.book()
                 val remoteChapters = archive.manifest.chapters.associateBy { it.url }
                 val localChapters = database.bookChapterDao.getChapterList(book.bookUrl)
-                val chapters = localChapters.ifEmpty {
+                val localUrls = localChapters.mapTo(hashSetOf()) { it.url }
+                val localIndices = localChapters.mapTo(hashSetOf()) { it.index }
+                val missingChapters = if (localChapters.isEmpty()) {
                     remoteChapters.values.sortedBy { it.index }.map { it.chapter(book.bookUrl) }
+                } else {
+                    remoteChapters.values.sortedBy { it.index }
+                        .filter { it.url !in localUrls && it.index !in localIndices }
+                        .map { it.chapter(book.bookUrl) }
                 }
+                val chapters = if (localChapters.isEmpty()) missingChapters else localChapters + missingChapters
                 val cacheDirectory = File(BookHelp.cachePath, book.getFolderName())
                 var matched = 0
                 val images = linkedMapOf<String, File>()
@@ -154,14 +163,26 @@ class BookCacheCloudRepository(
                 }
                 if (matched == 0) throw IOException("The cloud package has no matching cached chapters")
                 for ((name, file) in images) copyCacheFileIfMissing(file, File(cacheDirectory, "images/$name"))
-                if (localChapters.isEmpty()) {
+                if (missingChapters.isNotEmpty()) {
                     database.withTransaction {
                         val latestBook = database.bookDao.getBook(book.bookUrl)
                         if (latestBook == null) database.bookDao.insert(book)
-                        if ((latestBook == null || latestBook.origin == book.origin) &&
-                            database.bookChapterDao.getChapterCount(book.bookUrl) == 0
-                        ) {
-                            database.bookChapterDao.insert(*chapters.toTypedArray())
+                        if (latestBook == null || latestBook.origin == book.origin) {
+                            if (localChapters.isEmpty()) {
+                                if (database.bookChapterDao.getChapterCount(book.bookUrl) == 0) {
+                                    database.bookChapterDao.insert(*missingChapters.toTypedArray())
+                                }
+                            } else {
+                                val currentChapters = database.bookChapterDao.getChapterList(book.bookUrl)
+                                val currentUrls = currentChapters.mapTo(hashSetOf()) { it.url }
+                                val currentIndices = currentChapters.mapTo(hashSetOf()) { it.index }
+                                val toInsert = missingChapters.filter {
+                                    it.url !in currentUrls && it.index !in currentIndices
+                                }
+                                if (toInsert.isNotEmpty()) {
+                                    database.bookChapterDao.insert(*toInsert.toTypedArray())
+                                }
+                            }
                         }
                     }
                 }
@@ -196,14 +217,16 @@ class BookCacheCloudRepository(
         value: CloudCachedBook,
         previous: CloudCachedBook?,
         initial: CloudRead<ChapterCacheIndex>?,
+        allowWeakEtag: Boolean,
     ) {
         var base = initial
+        var unconditionalFallback = false
         repeat(5) {
             val items = base?.contents?.items.orEmpty()
             val current = items.filter { it.matchesSource(value.bookUrl, value.origin) }.maxByOrNull { it.updatedAt }
             if (current?.zipFileName == value.zipFileName) return
             if (current != previous) throw IOException("This book changed in the cloud. Refresh and upload again.")
-            val condition = conditionFor(base)
+            val condition = if (unconditionalFallback && allowWeakEtag) null else conditionFor(base, allowWeakEtag)
             val merged = items.filterNot { it.matchesSource(value.bookUrl, value.origin) } + value
             val body = chapterCacheJson.encodeToString(ChapterCacheIndex(items = merged)).toByteArray()
             if (body.size > MAX_INDEX_BYTES) throw IOException("Cloud cache index is too large")
@@ -211,6 +234,11 @@ class BookCacheCloudRepository(
                 backend.put(INDEX, body.toRequestBody(JSON), condition)
                 return
             } catch (error: CloudHttpException) {
+                if (allowWeakEtag && condition != null && error.status in setOf(405, 428, 501)) {
+                    unconditionalFallback = true
+                    base = index(backend)
+                    return@repeat
+                }
                 if (error.status != 412 && error.status != 409) throw error
                 base = index(backend)
             }
@@ -218,11 +246,17 @@ class BookCacheCloudRepository(
         throw IOException("Cloud cache index changed repeatedly. Retry the upload.")
     }
 
-    private fun conditionFor(index: CloudRead<ChapterCacheIndex>?): CloudWriteCondition {
+    private fun allowWeakWebDavEtag(): Boolean {
+        val cloud = settings.currentSettings.cloud
+        return cloud.type == CloudStorageType.WEBDAV && cloud.allowWeakWebDavEtag
+    }
+
+    private fun conditionFor(index: CloudRead<ChapterCacheIndex>?, allowWeakEtag: Boolean): CloudWriteCondition? {
         if (index == null) return CloudWriteCondition.Absent
         val etag = index.etag?.takeIf { it.startsWith('"') && it.endsWith('"') }
-            ?: throw IOException("Cloud storage did not supply a strong ETag for the cache index")
-        return CloudWriteCondition.Matches(etag)
+        if (etag != null) return CloudWriteCondition.Matches(etag)
+        if (allowWeakEtag) return null
+        throw IOException("Cloud storage did not supply a strong ETag for the cache index")
     }
 
     private suspend fun reconcileUpload(

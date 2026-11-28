@@ -53,6 +53,9 @@ func newManager(store objectStore, libraries []library, token string) *manager {
 
 func (m *manager) handler(assets fs.FS) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
 	if assets != nil {
 		static := http.FileServerFS(assets)
 		mux.Handle("GET /{$}", static)

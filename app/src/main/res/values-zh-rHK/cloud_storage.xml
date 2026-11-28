@@ -9,6 +9,8 @@
     <string name="s3_no_container">請選擇已啟用的容器</string>
     <string name="s3_auto_switch">自動切換 S3 容器</string>
     <string name="s3_auto_switch_summary">預設容器容量不足時，自動使用其他已啟用的容器備份。</string>
+    <string name="webdav_weak_etag_compat">相容弱 ETag / 無 ETag 的 WebDAV 服務</string>
+    <string name="webdav_weak_etag_compat_summary">開啟後可在 Alist、群暉、Nextcloud 等不返回強 ETag 的 WebDAV 上同步進度與快取，多裝置同時寫入可能發生覆蓋。</string>
     <string name="s3_container_add">新增 S3 容器</string>
     <string name="s3_container_edit">編輯 S3 容器</string>
     <string name="s3_container_delete">刪除 S3 容器</string>

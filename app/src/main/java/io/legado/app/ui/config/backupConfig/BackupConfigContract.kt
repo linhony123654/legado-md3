@@ -57,6 +57,7 @@ sealed interface BackupConfigDialog {
 sealed interface BackupConfigIntent {
     data class SetCloudStorageType(val value: CloudStorageType) : BackupConfigIntent
     data class SetS3AutoSwitch(val value: Boolean) : BackupConfigIntent
+    data class SetAllowWeakWebDavEtag(val value: Boolean) : BackupConfigIntent
     data class SetWebDavUrl(val value: String) : BackupConfigIntent
     data class SetWebDavDir(val value: String) : BackupConfigIntent
     data class SetWebDavDeviceName(val value: String) : BackupConfigIntent

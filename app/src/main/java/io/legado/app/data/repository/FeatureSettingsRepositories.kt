@@ -309,6 +309,7 @@ internal fun BackupSettings.toPrefMap(): Map<String, Any?> = mapOf(
         mapOf("default" to cloud.defaultContainerId, "cache" to cloud.cacheContainerId),
     ),
     PreferKey.autoSwitchS3Container to cloud.autoSwitch,
+    PreferKey.allowWeakWebDavEtag to cloud.allowWeakWebDavEtag,
     PreferKey.cloudManagerConnection to cloudManager?.let { cloudSettingsJson.encodeToString(it) },
 )
 
@@ -328,6 +329,7 @@ private fun Preferences.toCloudStorageSettings(): CloudStorageSettings {
         defaultContainerId = selected["default"],
         cacheContainerId = selected["cache"],
         autoSwitch = compatDsBoolean(PreferKey.autoSwitchS3Container) ?: true,
+        allowWeakWebDavEtag = compatDsBoolean(PreferKey.allowWeakWebDavEtag) ?: false,
     )
 }
 

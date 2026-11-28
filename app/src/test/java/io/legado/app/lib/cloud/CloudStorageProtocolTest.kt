@@ -91,8 +91,8 @@ class CloudStorageProtocolTest {
             assertTrue(exchange.requestURI.query.contains("delimiter=/"))
             exchange.reply(200, """
                 <ListBucketResult><EncodingType>url</EncodingType>
-                    <Contents><Key>legado%2Fnovels%2FA%2BB.txt</Key><Size>8</Size></Contents>
-                    <CommonPrefixes><Prefix>legado%2Fnovels%2F%E4%B9%A6%20%E5%BA%93%2F</Prefix></CommonPrefixes>
+                    <Contents><Key>legado%2Fnovels%2FA%2BB+v2.txt</Key><Size>8</Size><LastModified>Tue, 24 Nov 2026 08:00:00 GMT</LastModified></Contents>
+                    <CommonPrefixes><Prefix>legado%2Fnovels%2F%E4%B9%A6+%E5%BA%93%2F</Prefix></CommonPrefixes>
                     <IsTruncated>false</IsTruncated>
                 </ListBucketResult>
             """.trimIndent())
@@ -100,12 +100,46 @@ class CloudStorageProtocolTest {
             val client = S3CloudStorageBackend(S3Container(
                 endpoint = endpoint, bucket = "bucket", accessKey = "key", secretKey = "secret",
             ))
+            val listed = client.listObjects(prefix = "novels/", directChildren = true)
+            assertEquals(listOf("novels/A+B v2.txt", "novels/书 库/"), listed.map { it.key })
+            assertEquals(listOf(false, true), listed.map { it.isDirectory })
+            assertTrue(listed[0].lastModified > 0L)
+        }
+    }
+
+    @Test
+    fun webDavCreatesNestedDirectoriesAndUsesUtf8Credentials() = runBlocking {
+        val calls = CopyOnWriteArrayList<String>()
+        var authHeader: String? = null
+        withServer({ exchange ->
+            val method = exchange.requestMethod
+            val path = exchange.requestURI.path
+            authHeader = exchange.requestHeaders.getFirst("Authorization")
+            calls += "$method $path"
+            exchange.requestBody.use { it.readBytes() }
+            when {
+                method == "PUT" && calls.count { it == "PUT $path" } == 1 -> exchange.reply(404)
+                method == "PUT" -> exchange.reply(201)
+                method == "MKCOL" && path == "/dav/legado/" -> exchange.reply(403)
+                method == "MKCOL" -> exchange.reply(201)
+                else -> exchange.reply(404)
+            }
+        }) { endpoint ->
+            val client = WebDavCloudStorageBackend("$endpoint/dav/legado/".toHttpUrl(), "用户", "密码")
+            client.put("a/b/file.json", "{}".toRequestBody())
             assertEquals(
                 listOf(
-                    S3Object("novels/A+B.txt", 8, 0),
-                    S3Object("novels/书 库/", 0, 0, isDirectory = true),
+                    "PUT /dav/legado/a/b/file.json",
+                    "MKCOL /dav/legado/",
+                    "MKCOL /dav/legado/a/",
+                    "MKCOL /dav/legado/a/b/",
+                    "PUT /dav/legado/a/b/file.json",
                 ),
-                client.listObjects(prefix = "novels/", directChildren = true),
+                calls,
+            )
+            assertEquals(
+                okhttp3.Credentials.basic("用户", "密码", java.nio.charset.StandardCharsets.UTF_8),
+                authHeader,
             )
         }
     }

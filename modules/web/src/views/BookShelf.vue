@@ -15,6 +15,7 @@
           @keyup.enter="searchBook"
         >
           <template v-if="isStandaloneReader" #suffix>
+            <button v-if="searchWord || isSearching" class="shelf-search" type="button" @click="clearSearch">清空</button>
             <button class="shelf-search" type="button" @click="searchBook">搜索</button>
           </template>
         </el-input>
@@ -92,6 +93,7 @@
       </p>
       <book-items
         :books="books"
+        :shelfUrls="shelfUrls"
         @bookClick="handleBookClick"
         :isSearch="isSearching"
       ></book-items>
@@ -133,6 +135,7 @@ const { showLoading, closeLoading, loadingWrapper, isLoading } = useLoading(
 // 书架书籍和在线书籍搜索
 const books = shallowRef<Book[] | SeachBook[]>([])
 const shelf = computed(() => store.shelf)
+const shelfUrls = computed(() => new Set(shelf.value.map(book => book.bookUrl)))
 const groups = ref<ShelfRecord[]>([])
 const activeGroup = ref('')
 const selectedGroup = computed(() => groups.value.find(record => record.id === activeGroup.value))
@@ -162,11 +165,18 @@ async function refreshStandAloneShelf() {
     groups.value = snapshot.records.filter(record => record.group && !record.deleted)
       .sort((a, b) => (a.group?.order || 0) - (b.group?.order || 0))
     if (activeGroup.value && !selectedGroup.value) activeGroup.value = ''
-    await store.loadBookShelf()
+    await store.loadBookShelf(true)
     shelfError.value = ''
   } catch {
     shelfError.value = '书架连接暂时不可用'
   }
+}
+
+function clearSearch() {
+  searchWord.value = ''
+  isSearching.value = false
+  store.clearSearchBooks()
+  closeLoading()
 }
 
 async function importSources(event: Event) {

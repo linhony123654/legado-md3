@@ -91,6 +91,17 @@ class RemoteBookRepository(
     }
 
     suspend fun uploadBook(book: Book) {
+        val currentServerId = AppConfigStore.getLong(PreferKey.remoteServerId)
+            ?: AppConst.DEFAULT_WEBDAV_ID
+        val server = if (currentServerId != AppConst.DEFAULT_WEBDAV_ID) {
+            appDb.serverDao.get(currentServerId)
+        } else null
+        if (server?.type == Server.TYPE.S3) {
+            val manager = openLibrary(server) ?: throw NoStackTraceException("未配置S3书库")
+            manager.upload(book)
+            book.lastCheckTime = System.currentTimeMillis()
+            return
+        }
         val webDav = getWebDav(book) ?: throw NoStackTraceException("未配置webDav")
         webDav.upload(book)
         book.lastCheckTime = System.currentTimeMillis()
@@ -117,7 +128,9 @@ class RemoteBookRepository(
         require(folder.isEmpty() || folder.split('/').none { segment ->
             segment.isEmpty() || segment == "." || segment == ".." || segment.any { it == '\\' || it.isISOControl() }
         }) { "Invalid S3 library folder" }
-        return container.copy(prefix = folder)
+        val base = container.prefix.trim().trim('/')
+        val merged = listOf(base, folder).filter(String::isNotEmpty).joinToString("/")
+        return container.copy(prefix = merged)
     }
 
     suspend fun loadBooks(

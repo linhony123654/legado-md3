@@ -14,7 +14,12 @@ import kotlinx.serialization.json.put
 import java.io.IOException
 
 /** The flat payload and escaped URL are also read by older WebDAV clients. */
-internal class WebDavReadingProgressFile(backend: CloudStorageBackend, name: String, author: String) {
+internal class WebDavReadingProgressFile(
+    backend: CloudStorageBackend,
+    name: String,
+    author: String,
+    allowWeakEtag: Boolean = false,
+) {
     private val file = ReadingProgressCloudFile(
         backend,
         "bookProgress/${AppWebDav.getProgressFileName(name, author)}",
@@ -41,6 +46,7 @@ internal class WebDavReadingProgressFile(backend: CloudStorageBackend, name: Str
                 head.generation?.let { put("legadoGeneration", it) }
             }.toString()
         },
+        allowWeakEtag = allowWeakEtag,
     )
 
     suspend fun head(): ReadingProgressCheckpoint? = file.read()

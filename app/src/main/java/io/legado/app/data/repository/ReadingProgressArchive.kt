@@ -9,7 +9,10 @@ import kotlinx.serialization.json.Json
 import okio.ByteString.Companion.encodeUtf8
 import java.io.IOException
 
-internal class ReadingProgressArchive(private val backend: CloudStorageBackend) {
+internal class ReadingProgressArchive(
+    private val backend: CloudStorageBackend,
+    private val allowWeakEtag: Boolean = false,
+) {
     suspend fun head(name: String, author: String): ReadingProgressCheckpoint? =
         file(name, author).read()?.latest
 
@@ -69,6 +72,7 @@ internal class ReadingProgressArchive(private val backend: CloudStorageBackend) 
             }
         },
         encode = { json.encodeToString(it) },
+        allowWeakEtag = allowWeakEtag,
     )
 
     @Serializable

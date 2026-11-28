@@ -8,6 +8,7 @@ import okhttp3.HttpUrl
 import okhttp3.Request
 import okhttp3.RequestBody
 import java.io.InputStream
+import java.nio.charset.StandardCharsets
 
 internal class WebDavCloudStorageBackend(
     private val root: HttpUrl,
@@ -15,7 +16,7 @@ internal class WebDavCloudStorageBackend(
     password: String,
     private val encodedPaths: Boolean = false,
 ) : CloudStorageBackend {
-    private val auth = Credentials.basic(account, password)
+    private val auth = Credentials.basic(account, password, StandardCharsets.UTF_8)
 
     override suspend fun <T> read(path: String, decode: suspend (InputStream) -> T): CloudRead<T>? =
         withContext(IO) {
@@ -37,9 +38,15 @@ internal class WebDavCloudStorageBackend(
             }
         }
         if (result) return
-        val directory = target.newBuilder().removePathSegment(target.pathSize - 1).addPathSegment("").build()
         createDirectory(root)
-        if (directory != root) createDirectory(directory)
+        val segments = path.split('/').dropLast(1)
+        if (segments.isNotEmpty()) {
+            val builder = root.newBuilder()
+            segments.forEach { segment ->
+                if (encodedPaths) builder.addEncodedPathSegment(segment) else builder.addPathSegment(segment)
+                createDirectory(builder.build().newBuilder().addPathSegment("").build())
+            }
+        }
         executeWebDavRequest(upload).use { it.checkStatus("WebDAV") }
     }
 
@@ -51,8 +58,12 @@ internal class WebDavCloudStorageBackend(
 
     private suspend fun createDirectory(url: HttpUrl) {
         executeWebDavRequest(request(url).method("MKCOL", null).build()).use {
-            if (it.code != 405) it.checkStatus("WebDAV")
+            if (it.code !in existingDirectoryStatuses) it.checkStatus("WebDAV")
         }
+    }
+
+    private companion object {
+        val existingDirectoryStatuses = setOf(301, 403, 405, 409)
     }
 
     private fun request(url: HttpUrl) = Request.Builder().url(url).header("Authorization", auth)

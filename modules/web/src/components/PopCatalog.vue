@@ -31,7 +31,7 @@ const store = useBookStore()
 const { catalog, popCataVisible, miniInterface } = storeToRefs(store)
 
 //主题
-const isNight = computed(() => store.theme)
+const isNight = computed(() => store.isNight)
 const theme = computed(() => store.theme)
 const popupTheme = computed(() => {
   return {

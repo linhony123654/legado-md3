@@ -106,6 +106,9 @@ func (s *ReaderServer) session(w http.ResponseWriter, r *http.Request) {
 
 func (s *ReaderServer) handler(assets fs.FS) http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	})
 	mux.HandleFunc("POST /session", s.session)
 	handle := func(pattern string, fn http.HandlerFunc) { mux.HandleFunc(pattern, fn) }
 	handle("GET "+apiPrefix+"/shelf", s.shelf)
@@ -214,6 +217,7 @@ type WebBook struct {
 	Index       int    `json:"durChapterIndex"`
 	Offset      int    `json:"durChapterPos"`
 	LastRead    int64  `json:"durChapterTime"`
+	ChapterTitle string `json:"durChapterTitle,omitempty"`
 	RespondTime *int   `json:"respondTime,omitempty"`
 	Shelved     bool   `json:"shelved"`
 	Revision    int64  `json:"revision"`
@@ -222,7 +226,7 @@ type WebBook struct {
 func toWebBook(book Book, progress Progress) WebBook {
 	book.Intro = strings.TrimSpace(plainHTML(book.Intro))
 	return WebBook{Book: book, ID: book.id(), OriginalURL: book.BookURL,
-		Index: progress.Index, Offset: progress.Offset, LastRead: progress.Time}
+		Index: progress.Index, Offset: progress.Offset, LastRead: progress.Time, ChapterTitle: progress.Title}
 }
 
 func (s *ReaderServer) bookshelf(w http.ResponseWriter, r *http.Request) {

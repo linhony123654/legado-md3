@@ -50,6 +50,7 @@ data class CloudStorageSettings(
     val defaultContainerId: String? = null,
     val cacheContainerId: String? = null,
     val autoSwitch: Boolean = true,
+    val allowWeakWebDavEtag: Boolean = false,
 ) {
     val defaultContainer: S3Container?
         get() = containers.firstOrNull { it.enabled && it.id == defaultContainerId }

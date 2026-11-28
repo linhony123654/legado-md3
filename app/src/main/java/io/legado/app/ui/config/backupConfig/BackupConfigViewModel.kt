@@ -62,6 +62,8 @@ class BackupConfigViewModel(
                 update { it.copy(cloud = it.cloud.copy(type = intent.value)) }
             is BackupConfigIntent.SetS3AutoSwitch ->
                 update { it.copy(cloud = it.cloud.copy(autoSwitch = intent.value)) }
+            is BackupConfigIntent.SetAllowWeakWebDavEtag ->
+                update { it.copy(cloud = it.cloud.copy(allowWeakWebDavEtag = intent.value)) }
             is BackupConfigIntent.SetWebDavUrl -> update { it.copy(webDavUrl = intent.value) }
             is BackupConfigIntent.SetWebDavDir -> update { it.copy(webDavDir = intent.value) }
             is BackupConfigIntent.SetWebDavDeviceName ->

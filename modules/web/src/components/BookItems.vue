@@ -28,9 +28,16 @@
               {{ book.author }}
             </div>
             <div class="tags" v-if="isSearch">
+              <el-tag v-if="isStandaloneReader && isInShelf(book)" type="success" size="small">
+                已在书架
+              </el-tag>
+              <el-tag v-if="isStandaloneReader && book.originName" type="info" size="small">
+                {{ book.originName }}
+              </el-tag>
               <el-tag
-                v-for="tag in book.kind?.split(',').slice(0, 2)"
+                v-for="tag in book.kind?.split(',').filter(Boolean).slice(0, 2)"
                 :key="tag"
+                size="small"
               >
                 {{ tag }}
               </el-tag>
@@ -63,7 +70,10 @@ import { isStandaloneReader } from '@/api/standalone'
 const props = defineProps<{
   books: Array<Book | SeachBook>
   isSearch: boolean
+  shelfUrls?: Set<string>
 }>()
+
+const isInShelf = (book: Book | SeachBook) => props.shelfUrls?.has(book.bookUrl) ?? false
 
 const emit = defineEmits(['bookClick'])
 const handleClick = (book: Book | SeachBook) => emit('bookClick', book)

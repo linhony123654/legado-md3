@@ -3,6 +3,7 @@ package io.legado.app.data.repository
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import io.legado.app.domain.model.ReadingProgress
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,7 @@ internal class ReadingProgressQueue(
 ) {
     private val store = DataStoreFactory.create(
         serializer = QueueSerializer,
+        corruptionHandler = ReplaceFileCorruptionHandler { emptyMap() },
         scope = scope,
         produceFile = { file },
     )

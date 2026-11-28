@@ -476,10 +476,11 @@ const toChapterPos = (pos: number) => {
   })
 }
 
-// 60秒保存一次进度
+// 60秒保存一次进度（trailing=true 确保滚动停止后也能落盘）
 const saveBookProgressThrottle = useThrottleFn(
   () => store.saveBookProgress(),
   60000,
+  true,
 )
 
 const onReadedLengthChange = (index: number, pos: number) => {

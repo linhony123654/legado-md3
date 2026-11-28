@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import API, { progressWriter } from '@api'
 import { readingPosition } from '@/utils/chapterProgress'
-import { isStandaloneReader, queuePosition } from '@/api/standalone'
+import { isStandaloneReader, onStandalonePositionSaved, queuePosition } from '@/api/standalone'
 import type {
   BaseBook,
   Book,
@@ -29,6 +29,7 @@ const default_config: webReadConfig = {
   },
 }
 let webReadConfigLoadedDate: Date | undefined
+let standalonePositionListenerBound = false
 
 export const useBookStore = defineStore('book', {
   state: () => {
@@ -63,7 +64,7 @@ export const useBookStore = defineStore('book', {
   },
   actions: {
     /** 从后端加载书架书籍，优先返回内存缓存 */
-    async loadBookShelf(): Promise<Book[]> {
+    async loadBookShelf(force = false): Promise<Book[]> {
       const fetchBookshellf_promise = API.getBookShelf().then(resp => {
         const { isSuccess, data, errorMsg } = resp.data
         if (isSuccess === true) {
@@ -89,8 +90,9 @@ export const useBookStore = defineStore('book', {
         return this.shelf
       })
 
-      if (this.shelf.length > 0) {
-        // bookshelf data fetched before:do not await
+      if (!force && this.shelf.length > 0) {
+        // bookshelf data fetched before: swallow background refresh errors to avoid unhandled rejections
+        void fetchBookshellf_promise.catch(() => {})
         return this.shelf
       } else {
         return await fetchBookshellf_promise
@@ -175,6 +177,12 @@ export const useBookStore = defineStore('book', {
     },
     async setSearchBooks(books: SeachBook[]) {
       books.forEach(book => {
+        const alreadyInResults = this.searchBooks.some(item => item.bookUrl === book.bookUrl)
+        if (alreadyInResults) return
+        if (isStandaloneReader) {
+          this.searchBooks.push(book)
+          return
+        }
         const isSeachBook = this.shelf.every(
           item => item.bookUrl !== book.bookUrl,
         )
@@ -190,15 +198,26 @@ export const useBookStore = defineStore('book', {
     async saveBookProgress(leavingPage = false) {
       const position = this.bookProgress
       if (!position) return
+      const { url, ...progress } = position
+      const book = this.shelf.find(item => item.bookUrl === url)
+      if (book) {
+        Object.assign(book, progress)
+        this.shelf = [...this.shelf].sort((a, b) => (b.durChapterTime || 0) - (a.durChapterTime || 0))
+      }
       if (isStandaloneReader) {
+        if (!standalonePositionListenerBound) {
+          standalonePositionListenerBound = true
+          onStandalonePositionSaved((savedUrl, saved) => {
+            if (this.readingBook.bookUrl === savedUrl && saved.generation !== undefined) {
+              this.readingBook.generation = saved.generation
+            }
+          })
+        }
         queuePosition({ ...position, generation: this.readingBook.generation || '' })
         return
       }
       if (!progressWriter || !this.progressSession) return
       const ordered = progressWriter.stamp(position, this.progressSession)
-      const { url, ...progress } = position
-      const book = this.shelf.find(item => item.bookUrl === url)
-      if (book) Object.assign(book, progress)
       if (leavingPage) {
         await API.saveBookProgressWithBeacon(ordered)
         return

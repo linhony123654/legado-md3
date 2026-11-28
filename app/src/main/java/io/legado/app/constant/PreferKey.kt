@@ -92,6 +92,7 @@ object PreferKey {
     const val s3ContainerSelections = "s3ContainerSelections"
     const val cloudManagerConnection = "cloudManagerConnection"
     const val autoSwitchS3Container = "autoSwitchS3Container"
+    const val allowWeakWebDavEtag = "allowWeakWebDavEtag"
     const val webDavDir = "webDavDir"
     const val webServiceAutoStart = "webServiceAutoStart"
     const val enableCustomExport = "enableCustomExport"

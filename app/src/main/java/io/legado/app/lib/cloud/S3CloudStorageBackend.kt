@@ -9,6 +9,8 @@ import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
+import okio.Buffer
 import okio.HashingSink
 import okio.blackholeSink
 import okio.buffer
@@ -17,7 +19,10 @@ import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 import java.io.IOException
 import java.io.InputStream
+import java.net.URLDecoder
 import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 internal data class S3Object(
     val key: String,
@@ -36,11 +41,17 @@ internal class S3CloudStorageBackend(
         listPage(config.prefix, null, null, maxKeys = 1)
     }
 
-    suspend fun listObjects(prefix: String = "", directChildren: Boolean = false): List<S3Object> {
+    suspend fun listObjects(
+        prefix: String = "",
+        directChildren: Boolean = false,
+        maxPages: Int = MAX_LIST_PAGES,
+    ): List<S3Object> {
         val result = mutableListOf<S3Object>()
         val tokens = hashSetOf<String>()
         var token: String? = null
+        var pages = 0
         do {
+            if (++pages > maxPages) throw IOException("S3 listing exceeded maximum page limit ($maxPages)")
             val page = listPage(config.prefix + prefix, token, if (directChildren) "/" else null)
             result += page.objects
             token = page.next
@@ -72,16 +83,23 @@ internal class S3CloudStorageBackend(
     override suspend fun put(path: String, body: RequestBody, condition: CloudWriteCondition?) {
         withContext(IO) {
             val context = currentCoroutineContext()
+            val uploadBody = if (body.isOneShot()) {
+                val buffered = Buffer()
+                body.writeTo(buffered)
+                buffered.readByteArray().toRequestBody(body.contentType())
+            } else {
+                body
+            }
             val hashing = HashingSink.sha256(blackholeSink())
-            hashing.buffer().use(body::writeTo)
+            hashing.buffer().use(uploadBody::writeTo)
             context.ensureActive()
             val request = Request.Builder()
-                .url(config.url(config.prefix + path)).put(body).withCondition(condition).build()
+                .url(config.url(config.prefix + path)).put(uploadBody).withCondition(condition).build()
             client.cloudCall(signed(request, hashing.hash.hex())).use { it.checkStatus("S3") }
         }
     }
 
-    override suspend fun delete(path: String) {
+    override suspend fun delete(path: String) = withContext(IO) {
         val request = signed(Request.Builder().url(config.url(config.prefix + path)).delete().build())
         client.cloudCall(request).use { it.checkStatus("S3") }
     }
@@ -104,7 +122,7 @@ internal class S3CloudStorageBackend(
                     ?: throw IOException("Invalid S3 listing response")
                 val encoded = root.field("EncodingType") == "url"
                 fun relativeKey(rawKey: String): String {
-                    val key = if (encoded) java.net.URLDecoder.decode(rawKey.replace("+", "%2B"), "UTF-8") else rawKey
+                    val key = if (encoded) URLDecoder.decode(rawKey, "UTF-8") else rawKey
                     if (!key.startsWith(prefix)) throw IOException("S3 listing returned an unrelated object")
                     return key.removePrefix(config.prefix)
                 }
@@ -112,7 +130,7 @@ internal class S3CloudStorageBackend(
                     val rawKey = it.field("Key") ?: throw IOException("S3 object has no key")
                     val size = it.field("Size")?.toLongOrNull()?.takeIf { length -> length >= 0 }
                         ?: throw IOException("S3 object has invalid size")
-                    val modified = it.field("LastModified")?.let { value -> Instant.parse(value).toEpochMilli() } ?: 0L
+                    val modified = it.field("LastModified")?.let(::parseLastModified) ?: 0L
                     S3Object(relativeKey(rawKey), size, modified)
                 }
                 val folders = root.children().filter { delimiter != null && it.tagName().substringAfter(':') == "CommonPrefixes" }
@@ -131,8 +149,19 @@ internal class S3CloudStorageBackend(
     private fun signed(request: Request, payloadHash: String = S3Signer.emptyPayloadHash): Request =
         S3Signer.sign(request, config, payloadHash)
 
+    private fun parseLastModified(value: String): Long =
+        runCatching { Instant.parse(value).toEpochMilli() }.getOrElse {
+            runCatching {
+                ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
+            }.getOrDefault(0L)
+        }
+
     private fun Element.field(name: String): String? =
         children().firstOrNull { it.tagName().substringAfter(':') == name }?.wholeText()
 
     private data class Page(val objects: List<S3Object>, val next: String?)
+
+    private companion object {
+        const val MAX_LIST_PAGES = 1000
+    }
 }

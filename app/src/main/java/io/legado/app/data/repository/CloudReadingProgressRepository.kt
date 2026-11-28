@@ -335,10 +335,16 @@ internal class CloudReadingProgressRepository(
 
     private fun archive(config: BackupSettings) = ReadingProgressArchive(
         storage.progressBackend(config) ?: throw IOException("Configure cloud storage first"),
+        allowWeakEtag = config.cloud.type == CloudStorageType.WEBDAV && config.cloud.allowWeakWebDavEtag,
     )
 
     private fun legacyFile(config: BackupSettings, name: String, author: String) =
-        WebDavReadingProgressFile(storage.legacyProgressBackend(config), name, author)
+        WebDavReadingProgressFile(
+            storage.legacyProgressBackend(config),
+            name,
+            author,
+            allowWeakEtag = config.cloud.allowWeakWebDavEtag,
+        )
 
     private fun destination(config: BackupSettings): String? {
         if (!config.syncBookProgress) return null

@@ -13,21 +13,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,7 +45,13 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.AppTextField
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
+import io.legado.app.ui.widget.components.button.PrimaryButton
+import io.legado.app.ui.widget.components.card.NormalCard
+import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenu
+import io.legado.app.ui.widget.components.menuItem.RoundDropdownMenuItem
+import io.legado.app.ui.widget.components.progressIndicator.AppLinearProgressIndicator
 import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
+import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.widget.components.topbar.GlassTopAppBar
 import io.legado.app.ui.widget.components.topbar.TopBarNavigationButton
 import org.koin.androidx.compose.koinViewModel
@@ -97,13 +97,13 @@ private fun S3ContainerManageScreen(
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
-                Text(
+                AppText(
                     stringResource(R.string.s3_container_manage_summary),
                     style = LegadoTheme.typography.bodySmall,
                     color = LegadoTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
                 )
-                if (state.isWorking) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (state.isWorking) AppLinearProgressIndicator(Modifier.fillMaxWidth())
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
@@ -115,14 +115,12 @@ private fun S3ContainerManageScreen(
                         )
                     }
                 }
-                Button(
+                PrimaryButton(
                     onClick = { onIntent(S3ManageIntent.OpenEditor()) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 48.dp),
                     enabled = !state.isWorking,
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Text(stringResource(R.string.s3_container_add))
-                }
+                    text = stringResource(R.string.s3_container_add),
+                )
             }
         }
     }
@@ -150,11 +148,10 @@ private fun S3ContainerCard(
     onIntent: (S3ManageIntent) -> Unit,
 ) {
     var showMenu by remember { mutableStateOf(false) }
-    Card(
-        onClick = { onIntent(S3ManageIntent.OpenEditor(item.id)) },
-        enabled = actionsEnabled,
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = LegadoTheme.colorScheme.surfaceContainer),
+    NormalCard(
+        onClick = if (actionsEnabled) ({ onIntent(S3ManageIntent.OpenEditor(item.id)) }) else null,
+        cornerRadius = 16.dp,
+        containerColor = LegadoTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -163,7 +160,7 @@ private fun S3ContainerCard(
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 val name = if (isDefault) stringResource(R.string.s3_default_name, item.displayName) else item.displayName
-                Text(name, style = LegadoTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                AppText(name, style = LegadoTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val location = listOf(item.bucket, item.prefix).filter(String::isNotBlank).joinToString("/")
                 val used = formatStorage(item.usedBytes)
                 val capacityText = if (item.capacityBytes == 0L) stringResource(R.string.s3_capacity_unlimited, used) else {
@@ -177,9 +174,9 @@ private fun S3ContainerCard(
                 }
                 val stateText = stringResource(if (item.enabled) R.string.s3_enabled else R.string.s3_disabled)
                 val detailColor = LegadoTheme.colorScheme.onSurfaceVariant
-                Text(location, style = LegadoTheme.typography.bodySmall, color = detailColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(capacityText, style = LegadoTheme.typography.bodySmall, color = detailColor)
-                Text(
+                AppText(location, style = LegadoTheme.typography.bodySmall, color = detailColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                AppText(capacityText, style = LegadoTheme.typography.bodySmall, color = detailColor)
+                AppText(
                     if (isCache) stringResource(R.string.s3_cache_state, stateText) else stateText,
                     style = LegadoTheme.typography.bodySmall,
                     color = detailColor,
@@ -189,7 +186,7 @@ private fun S3ContainerCard(
                 IconButton(onClick = { showMenu = true }, enabled = actionsEnabled) {
                     Icon(Icons.Filled.MoreVert, stringResource(R.string.s3_container_actions, item.displayName))
                 }
-                DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                RoundDropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) { dismiss ->
                     val menuActions = listOf(
                         R.string.s3_container_edit to S3ManageIntent.OpenEditor(item.id),
                         R.string.s3_test_connection to S3ManageIntent.Test(item.id),
@@ -204,14 +201,11 @@ private fun S3ContainerCard(
                         R.string.s3_container_delete to S3ManageIntent.AskToDelete(item.id),
                     )
                     menuActions.forEach { (label, intent) ->
-                        DropdownMenuItem(
-                            text = {
-                                if (label == R.string.s3_container_delete) {
-                                    Text(stringResource(label), color = LegadoTheme.colorScheme.error)
-                                } else Text(stringResource(label))
-                            },
+                        RoundDropdownMenuItem(
+                            text = stringResource(label),
+                            color = if (label == R.string.s3_container_delete) LegadoTheme.colorScheme.error else androidx.compose.ui.graphics.Color.Unspecified,
                             onClick = {
-                                showMenu = false
+                                dismiss()
                                 onIntent(intent)
                             },
                         )
@@ -233,7 +227,10 @@ private fun S3Editor(draft: S3ContainerDraft, working: Boolean, onIntent: (S3Man
         onDismissRequest = { onIntent(S3ManageIntent.Dismiss) },
         title = stringResource(if (container.id.isBlank()) R.string.s3_container_add else R.string.s3_container_edit),
         content = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 S3Field(R.string.s3_container_name, container.name) { value -> edit { copy(name = value) } }
                 S3Field(R.string.s3_endpoint, container.endpoint, KeyboardType.Uri) { value -> edit { copy(endpoint = value) } }
                 S3Field(R.string.s3_bucket, container.bucket) { value -> edit { copy(bucket = value) } }
@@ -258,7 +255,7 @@ private fun S3Editor(draft: S3ContainerDraft, working: Boolean, onIntent: (S3Man
                     onCheckedChange = { value -> edit { copy(pathStyle = value) } },
                 )
                 draft.error?.let {
-                    Text(
+                    AppText(
                         stringResource(R.string.s3_action_failed, it),
                         style = LegadoTheme.typography.bodySmall,
                         color = LegadoTheme.colorScheme.error,
@@ -268,6 +265,11 @@ private fun S3Editor(draft: S3ContainerDraft, working: Boolean, onIntent: (S3Man
         },
         confirmText = stringResource(R.string.save),
         confirmEnabled = !working && container.endpoint.isNotBlank() &&
+            (container.bucket.isNotBlank() || runCatching {
+                io.legado.app.lib.cloud.S3Config.parseAddress(
+                    container.endpoint, container.bucket, container.region, container.pathStyle,
+                )
+            }.isSuccess) &&
             container.accessKey.isNotBlank() && container.secretKey.isNotBlank(),
         onConfirm = { onIntent(S3ManageIntent.Save) },
         dismissText = stringResource(R.string.cancel),

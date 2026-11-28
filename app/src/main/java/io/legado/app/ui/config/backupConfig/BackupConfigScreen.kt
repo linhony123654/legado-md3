@@ -260,6 +260,12 @@ fun BackupConfigScreen(
                                 onClick = { onIntent(BackupConfigIntent.TestWebDav) },
                             )
                         }
+                        SwitchSettingItem(
+                            title = stringResource(R.string.webdav_weak_etag_compat),
+                            description = stringResource(R.string.webdav_weak_etag_compat_summary),
+                            checked = settings.cloud.allowWeakWebDavEtag,
+                            onCheckedChange = { onIntent(BackupConfigIntent.SetAllowWeakWebDavEtag(it)) },
+                        )
                     } else {
                         ClickableSettingItem(
                             title = stringResource(R.string.s3_container_manage),
