@@ -1,4 +1,5 @@
 import type { Book, BookProgress, SeachBook } from '@/book'
+import type { webReadConfig } from '@/web'
 
 export const isStandaloneReader = import.meta.env.MODE === 'standalone'
 
@@ -7,6 +8,59 @@ export type StandaloneBook = Book & {
   groups?: string[]
   revision: number
   shelved: boolean
+}
+
+export type StandaloneSource = {
+  id: string
+  name: string
+  enabled: boolean
+  hasExplore?: boolean
+}
+
+export type SourceImportReport = {
+  imported: number
+  skipped: number
+  errors?: string[]
+}
+
+export type ReadingMark = {
+  id?: string
+  time?: number
+  bookName?: string
+  bookAuthor?: string
+  bookUrl?: string
+  chapterIndex?: number
+  chapterName?: string
+  chapterPos?: number
+  bookText?: string
+  content?: string
+  anchorJson?: string
+  styleJson?: string
+  note?: string
+  enabled?: boolean
+  createdAt?: number
+  updatedAt?: number
+}
+
+export type ReadingMarkChange = {
+  key: string
+  bookId: string
+  revision: string
+  mark?: ReadingMark | null
+}
+
+export type ReadingMarkRecord = {
+  key: string
+  bookId: string
+  revision: string
+  version: number
+  mark?: ReadingMark | null
+}
+
+export type ReadingMarksReply = {
+  records: ReadingMarkRecord[]
+  conflicts: string[]
+  next?: string | null
 }
 
 type SharedBook = Pick<StandaloneBook, 'bookUrl' | 'origin' | 'tocUrl' | 'name' | 'author' | 'coverUrl' | 'intro' | 'kind' | 'originName' | 'groups'>
@@ -72,10 +126,33 @@ export const standalone = {
   search: (key: string) => envelope<SeachBook[]>('searchBook?' + query('key', key)),
   book: (id: string) => envelope<StandaloneBook>('book?' + query('url', id)),
   progress: (id: string) => envelope<Position>('progress?' + query('url', id)),
+  overwriteProgress: (position: BookProgress & { url: string }) =>
+    envelope<Position>('progress/overwrite', jsonRequest(position)),
+  clearHistory: (id: string) => envelope<boolean>('progress/clearHistory', jsonRequest({ url: id })),
   refresh: (id: string) => envelope<unknown[]>('refreshToc?' + query('url', id)),
   shelf: () => request<ShelfSnapshot>('shelf'),
   changeShelf,
-  importSources: (sources: unknown) => envelope<number>('saveBookSources', jsonRequest(sources)),
+  importSources: (sources: unknown) => envelope<SourceImportReport | number>('saveBookSources', jsonRequest(sources)),
+  sources: () => envelope<StandaloneSource[]>('getBookSources'),
+  toggleSource: (id: string, enabled: boolean) => envelope<boolean>('bookSource/toggle', jsonRequest({ id, enabled })),
+  deleteSource: (id: string) => envelope<boolean>('bookSource?' + query('id', id), { method: 'DELETE' }),
+  exportSourcesUrl: () => '/api/v1/exportBookSources',
+  changeSourceSearch: (id: string) => envelope<StandaloneBook[]>('changeSource?' + query('url', id)),
+  changeSourceApply: (oldId: string, newId: string) =>
+    envelope<StandaloneBook>('changeSource', jsonRequest({ oldId, newId })),
+  getReadConfig: () => envelope<webReadConfig | null>('readConfig'),
+  saveReadConfig: (config: webReadConfig) => envelope<boolean>('readConfig', jsonRequest(config)),
+  listMarks: (bookId: string) => request<ReadingMarksReply>('reading-marks/android/sync?' + query('bookId', bookId)),
+  syncMarks: (changes: ReadingMarkChange[]) =>
+    request<ReadingMarksReply>('reading-marks/android/sync', jsonRequest({ changes })),
+  recordWebSession: (bookId: string, startMs: number, endMs: number, chapter: number) =>
+    fetch('/api/v1/reading-stats/web/session', {
+      method: 'POST',
+      keepalive: true,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bookId, startMs, endMs, chapter }),
+    }).catch(() => {}),
+  logout: () => fetch('/logout', { method: 'POST' }).finally(() => location.reload()),
 }
 
 const shelfQueue = 'legado.go.shelf.'
@@ -121,7 +198,7 @@ async function deliverShelfChanges(): Promise<ShelfSnapshot | undefined> {
 }
 
 const pendingPrefix = 'legado.go.position.'
-type PendingPosition = BookProgress & { url: string; generation: string }
+type PendingPosition = BookProgress & { url: string; generation: string; force?: boolean }
 const sending = new Set<string>()
 const positionListeners = new Set<(url: string, saved: Position) => void>()
 
@@ -135,7 +212,7 @@ export function queuePosition(position: PendingPosition) {
   try {
     const current = localStorage.getItem(key)
     const previous: PendingPosition | null = current ? JSON.parse(current) : null
-    if (!previous || previous.generation !== position.generation ||
+    if (position.force || !previous || previous.generation !== position.generation ||
       previous.durChapterIndex < position.durChapterIndex ||
       previous.durChapterIndex === position.durChapterIndex && previous.durChapterPos <= position.durChapterPos) {
       localStorage.setItem(key, JSON.stringify(position))

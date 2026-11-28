@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -200,6 +201,13 @@ func (s *ReaderServer) handler(assets fs.FS) http.Handler {
 	handle := func(pattern string, fn http.HandlerFunc) { mux.HandleFunc(pattern, fn) }
 	handle("GET "+apiPrefix+"/shelf", s.shelf)
 	handle("POST "+apiPrefix+"/shelf/sync", s.shelf)
+	handle("PUT "+apiPrefix+"/shelf/order", s.shelfOrder)
+	handle("GET "+apiPrefix+"/reading-marks/android/sync", s.readingMarksSync)
+	handle("POST "+apiPrefix+"/reading-marks/android/sync", s.readingMarksSync)
+	handle("POST "+apiPrefix+"/reading-stats/android/sync", s.readingStatsSync)
+	handle("GET "+apiPrefix+"/reading-stats/android/report", s.readingStatsReport)
+	handle("GET "+apiPrefix+"/reading-stats/android/history", s.readingStatsHistory)
+	handle("POST "+apiPrefix+"/reading-stats/web/session", s.recordWebReadingSession)
 	handle("GET "+apiPrefix+"/getBookshelf", s.bookshelf)
 	handle("GET "+apiPrefix+"/book", s.book)
 	handle("GET "+apiPrefix+"/getChapterList", s.chapterList)
@@ -207,10 +215,22 @@ func (s *ReaderServer) handler(assets fs.FS) http.Handler {
 	handle("GET "+apiPrefix+"/getBookContent", s.chapterContent)
 	handle("GET "+apiPrefix+"/progress", s.readProgress)
 	handle("POST "+apiPrefix+"/saveBookProgress", s.saveProgress)
+	handle("POST "+apiPrefix+"/progress/overwrite", s.overwriteProgress)
+	handle("POST "+apiPrefix+"/progress/clearHistory", s.clearCloudHistory)
 	handle("GET "+apiPrefix+"/searchBook", s.search)
+	handle("GET "+apiPrefix+"/changeSource", s.changeSourceSearch)
+	handle("POST "+apiPrefix+"/changeSource", s.changeSourceApply)
+	handle("GET "+apiPrefix+"/exploreSources", s.exploreSources)
+	handle("GET "+apiPrefix+"/explore", s.exploreBooks)
 	handle("GET "+apiPrefix+"/getBookSources", s.sources)
 	handle("POST "+apiPrefix+"/saveBookSources", s.sources)
+	handle("DELETE "+apiPrefix+"/bookSource", s.deleteBookSource)
+	handle("POST "+apiPrefix+"/bookSource/toggle", s.toggleBookSource)
+	handle("GET "+apiPrefix+"/exportBookSources", s.exportBookSources)
+	handle("GET "+apiPrefix+"/readConfig", s.readConfigHandler)
+	handle("POST "+apiPrefix+"/readConfig", s.readConfigHandler)
 	handle("GET "+apiPrefix+"/cover", s.cover)
+	handle("GET "+apiPrefix+"/image", s.imageProxy)
 	if assets != nil {
 		mux.Handle("GET /", http.FileServerFS(assets))
 	}
@@ -219,7 +239,7 @@ func (s *ReaderServer) handler(assets fs.FS) http.Handler {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/assets/"):
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-		case r.URL.Path == apiPrefix+"/cover":
+		case r.URL.Path == apiPrefix+"/cover" || r.URL.Path == apiPrefix+"/image":
 			w.Header().Set("Cache-Control", "private, max-age=3600")
 		default:
 			w.Header().Set("Cache-Control", "no-store")
@@ -285,7 +305,10 @@ func parseBody(w http.ResponseWriter, r *http.Request, target any, limit int64) 
 
 func shelfSnapshotETag(snapshot ShelfSnapshot) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "r:%d;n:%d;", snapshot.Revision, len(snapshot.Records))
+	fmt.Fprintf(h, "r:%d;n:%d;m:%t;h:%t;", snapshot.Revision, len(snapshot.Records), snapshot.MarkSync, snapshot.HistorySync)
+	if snapshot.BookOrder != nil {
+		fmt.Fprintf(h, "o:%s:%t;", snapshot.BookOrder.Revision, snapshot.BookOrder.Arranged)
+	}
 	for _, rec := range snapshot.Records {
 		fmt.Fprintf(h, "%s:%d:%t;", rec.ID, rec.Revision, rec.Deleted)
 	}
@@ -311,6 +334,21 @@ func (s *ReaderServer) shelf(w http.ResponseWriter, r *http.Request) {
 		}
 		writeJSON(w, status, map[string]string{"error": "shelf_sync_failed"})
 		return
+	}
+	if r.Header.Get("X-Legado-Shelf-Order") == "1" {
+		order, err := s.db.readBookOrder(r.Context(), activeShelfBookIDs(result.Records))
+		if err != nil {
+			log.Printf("web-reader read book order failed: %v", err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "shelf_order_failed"})
+			return
+		}
+		result.BookOrder = &order
+	}
+	if r.Header.Get("X-Legado-Mark-Sync") == "1" {
+		result.MarkSync = true
+	}
+	if r.Header.Get("X-Legado-Reading-History") == "1" {
+		result.HistorySync = true
 	}
 	etag := shelfSnapshotETag(result)
 	w.Header().Set("ETag", etag)
@@ -352,7 +390,8 @@ func (s *ReaderServer) bookshelf(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, err)
 		return
 	}
-	data := []WebBook{}
+	byID := make(map[string]WebBook, len(shelf.Records))
+	activeIDs := make([]string, 0, len(shelf.Records))
 	for _, record := range shelf.Records {
 		if record.Deleted || record.Book == nil {
 			continue
@@ -360,7 +399,23 @@ func (s *ReaderServer) bookshelf(w http.ResponseWriter, r *http.Request) {
 		progress := allProgress[record.ID]
 		book := toWebBook(*record.Book, progress.Progress)
 		book.Shelved, book.Revision = true, record.Revision
-		data = append(data, book)
+		byID[record.ID] = book
+		activeIDs = append(activeIDs, record.ID)
+	}
+	order, err := s.db.readBookOrder(ctx, activeIDs)
+	data := make([]WebBook, 0, len(byID))
+	if err == nil && order.Arranged {
+		for _, id := range order.Books {
+			if book, ok := byID[id]; ok {
+				data = append(data, book)
+				delete(byID, id)
+			}
+		}
+	}
+	for _, id := range activeIDs {
+		if book, ok := byID[id]; ok {
+			data = append(data, book)
+		}
 	}
 	respond(w, data, nil)
 }
@@ -473,7 +528,7 @@ func (s *ReaderServer) chapterContent(w http.ResponseWriter, r *http.Request) {
 	if s.cache != nil {
 		if item, err := s.cache.find(ctx, book); err == nil {
 			if body, err := s.cache.body(ctx, item, chapter); err == nil {
-				respond(w, semanticChapter(chapter.Title, body), nil)
+				respond(w, semanticChapterWithBase(chapter.Title, body, chapter.BaseURL), nil)
 				return
 			}
 		}
@@ -492,7 +547,11 @@ func (s *ReaderServer) chapterContent(w http.ResponseWriter, r *http.Request) {
 		respond(w, nil, err)
 		return
 	}
-	respond(w, semanticChapter(chapter.Title, body), nil)
+	base := chapter.URL
+	if base == "" {
+		base = chapter.BaseURL
+	}
+	respond(w, semanticChapterWithBase(chapter.Title, body, base), nil)
 }
 
 func (s *ReaderServer) sources(w http.ResponseWriter, r *http.Request) {
@@ -502,21 +561,295 @@ func (s *ReaderServer) sources(w http.ResponseWriter, r *http.Request) {
 			respond(w, nil, err)
 			return
 		}
-		count, err := parseSources(r.Context(), s.db, raw)
-		respond(w, count, err)
+		report, err := parseSourcesDetailed(r.Context(), s.db, raw)
+		respond(w, report, err)
 		return
 	}
 	sources, err := s.db.sources(r.Context())
 	type description struct {
-		ID      string `json:"id"`
-		Name    string `json:"name"`
-		Enabled bool   `json:"enabled"`
+		ID         string `json:"id"`
+		Name       string `json:"name"`
+		Enabled    bool   `json:"enabled"`
+		HasExplore bool   `json:"hasExplore,omitempty"`
 	}
 	result := []description{}
 	for _, source := range sources {
-		result = append(result, description{source.URL, source.Name, source.Type == 0 && (source.Enabled == nil || *source.Enabled)})
+		result = append(result, description{
+			ID:         source.URL,
+			Name:       source.Name,
+			Enabled:    source.Type == 0 && (source.Enabled == nil || *source.Enabled),
+			HasExplore: strings.TrimSpace(source.ExploreURL) != "",
+		})
 	}
 	respond(w, result, err)
+}
+
+func (s *ReaderServer) deleteBookSource(w http.ResponseWriter, r *http.Request) {
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	if id == "" && r.Body != nil {
+		var body struct {
+			ID string `json:"id"`
+		}
+		if parseBody(w, r, &body, 16<<10) == nil {
+			id = strings.TrimSpace(body.ID)
+		}
+	}
+	if err := s.db.deleteSource(r.Context(), id); err != nil {
+		respond(w, nil, err)
+		return
+	}
+	s.engine.evictClient(id)
+	respond(w, true, nil)
+}
+
+func (s *ReaderServer) toggleBookSource(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		ID      string `json:"id"`
+		Enabled bool   `json:"enabled"`
+	}
+	if parseBody(w, r, &body, 16<<10) != nil || strings.TrimSpace(body.ID) == "" {
+		respond(w, nil, errInvalid)
+		return
+	}
+	err := s.db.toggleSource(r.Context(), body.ID, body.Enabled)
+	respond(w, body.Enabled, err)
+}
+
+func (s *ReaderServer) exportBookSources(w http.ResponseWriter, r *http.Request) {
+	raw, err := s.db.rawSources(r.Context())
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "export_failed"})
+		return
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="bookSources.json"`)
+	writeJSON(w, http.StatusOK, raw)
+}
+
+func (s *ReaderServer) readConfigHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		var raw json.RawMessage
+		if err := parseBody(w, r, &raw, 32<<10); err != nil {
+			respond(w, nil, err)
+			return
+		}
+		err := s.db.saveReadConfig(r.Context(), raw)
+		respond(w, true, err)
+		return
+	}
+	raw, err := s.db.loadReadConfig(r.Context())
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	if len(raw) == 0 {
+		respond(w, nil, nil)
+		return
+	}
+	respond(w, raw, nil)
+}
+
+func (s *ReaderServer) changeSourceSearch(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	id := strings.TrimSpace(r.URL.Query().Get("url"))
+	name := strings.TrimSpace(r.URL.Query().Get("name"))
+	author := strings.TrimSpace(r.URL.Query().Get("author"))
+	currentOrigin := ""
+	if id != "" {
+		book, err := s.db.book(ctx, id)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		name = book.Name
+		author = book.Author
+		currentOrigin = book.Origin
+	}
+	if name == "" {
+		respond(w, nil, errInvalid)
+		return
+	}
+	bookSources, err := s.db.sources(ctx)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	var (
+		mu      sync.Mutex
+		found   = map[string]bool{}
+		results = []WebBook{}
+	)
+	enabled := make([]Source, 0, len(bookSources))
+	for _, src := range bookSources {
+		if src.Type == 0 && (src.Enabled == nil || *src.Enabled) && src.URL != currentOrigin {
+			enabled = append(enabled, src)
+		}
+	}
+	jobs := make(chan Source)
+	var wg sync.WaitGroup
+	for range min(6, max(1, len(enabled))) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for src := range jobs {
+				if ctx.Err() != nil {
+					continue
+				}
+				start := time.Now()
+				child, stop := context.WithTimeout(ctx, 4*time.Second)
+				books, err := s.engine.searchPage(child, src, name, 1)
+				stop()
+				if err != nil {
+					continue
+				}
+				elapsed := int(time.Since(start).Milliseconds())
+				for _, b := range books {
+					if !strings.EqualFold(strings.TrimSpace(b.Name), strings.TrimSpace(name)) {
+						continue
+					}
+					if author != "" && b.Author != "" && !strings.EqualFold(strings.TrimSpace(b.Author), strings.TrimSpace(author)) {
+						continue
+					}
+					bid := b.id()
+					mu.Lock()
+					if found[bid] || len(results) >= 60 {
+						mu.Unlock()
+						continue
+					}
+					found[bid] = true
+					mu.Unlock()
+					_ = s.db.rememberBook(ctx, b)
+					entry := toWebBook(b, Progress{})
+					entry.RespondTime = &elapsed
+					mu.Lock()
+					results = append(results, entry)
+					mu.Unlock()
+				}
+			}
+		}()
+	}
+	for _, src := range enabled {
+		select {
+		case jobs <- src:
+		case <-ctx.Done():
+		}
+	}
+	close(jobs)
+	wg.Wait()
+	respond(w, results, nil)
+}
+
+func (s *ReaderServer) changeSourceApply(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		OldID string `json:"oldId"`
+		NewID string `json:"newId"`
+	}
+	if parseBody(w, r, &body, 16<<10) != nil || body.OldID == "" || body.NewID == "" || body.OldID == body.NewID {
+		respond(w, nil, errInvalid)
+		return
+	}
+	ctx := r.Context()
+	oldBook, oldRec, err := s.db.bookRecord(ctx, body.OldID)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	newBook, newRec, err := s.db.bookRecord(ctx, body.NewID)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	if len(oldBook.Groups) > 0 && len(newBook.Groups) == 0 {
+		newBook.Groups = oldBook.Groups
+	}
+	changes := []ShelfRecord{}
+	if oldRec.Book != nil && !oldRec.Deleted {
+		changes = append(changes, ShelfRecord{ID: body.OldID, Revision: oldRec.Revision, Deleted: true})
+	}
+	changes = append(changes, ShelfRecord{ID: newBook.id(), Revision: newRec.Revision, Book: &newBook})
+	snap, err := s.db.syncShelf(ctx, changes)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	// Copy local progress metadata onto the new book record if missing.
+	if oldProg, err := s.db.localProgress(ctx, body.OldID); err == nil && oldProg.Progress.Time > 0 {
+		oldProg.Progress.Name = newBook.Name
+		oldProg.Progress.Author = newBook.Author
+		_, _ = s.db.updateProgress(ctx, newBook.id(), func(_ *sql.Tx, current browserProgress) (browserProgress, error) {
+			if current.Progress.Time == 0 {
+				return oldProg, nil
+			}
+			return current, nil
+		})
+	}
+	result := toWebBook(newBook, Progress{})
+	result.Shelved = true
+	for _, rec := range snap.Records {
+		if rec.ID == newBook.id() {
+			result.Revision = rec.Revision
+			break
+		}
+	}
+	respond(w, result, nil)
+}
+
+func (s *ReaderServer) exploreSources(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+	defer cancel()
+	sources, err := s.db.sources(ctx)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	type exploreEntry struct {
+		ID    string        `json:"id"`
+		Name  string        `json:"name"`
+		Kinds []ExploreKind `json:"kinds"`
+	}
+	out := []exploreEntry{}
+	for _, src := range sources {
+		if src.Type != 0 || (src.Enabled != nil && !*src.Enabled) || strings.TrimSpace(src.ExploreURL) == "" {
+			continue
+		}
+		kinds, err := s.engine.exploreKinds(ctx, src)
+		if err != nil || len(kinds) == 0 {
+			continue
+		}
+		out = append(out, exploreEntry{ID: src.URL, Name: src.Name, Kinds: kinds})
+	}
+	respond(w, out, nil)
+}
+
+func (s *ReaderServer) exploreBooks(w http.ResponseWriter, r *http.Request) {
+	sourceID := strings.TrimSpace(r.URL.Query().Get("source"))
+	target := strings.TrimSpace(r.URL.Query().Get("url"))
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	if page < 1 {
+		page = 1
+	}
+	if sourceID == "" || target == "" {
+		respond(w, nil, errInvalid)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	src, err := s.db.source(ctx, sourceID)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	books, err := s.engine.explore(ctx, src, target, page)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	out := make([]WebBook, 0, len(books))
+	for _, b := range books {
+		_ = s.db.rememberBook(ctx, b)
+		out = append(out, toWebBook(b, Progress{}))
+	}
+	respond(w, out, nil)
 }
 
 func (s *ReaderServer) search(w http.ResponseWriter, r *http.Request) {
@@ -524,6 +857,10 @@ func (s *ReaderServer) search(w http.ResponseWriter, r *http.Request) {
 	if key == "" || len(key) > 512 {
 		respond(w, nil, errInvalid)
 		return
+	}
+	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	if page < 1 {
+		page = 1
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
 	defer cancel()
@@ -591,7 +928,7 @@ func (s *ReaderServer) search(w http.ResponseWriter, r *http.Request) {
 				}
 				start := time.Now()
 				child, stop := context.WithTimeout(ctx, 4*time.Second)
-				books, err := s.engine.search(child, source, key)
+				books, err := s.engine.searchPage(child, source, key, page)
 				stop()
 				if err != nil {
 					continue
@@ -618,7 +955,16 @@ func (s *ReaderServer) search(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *ReaderServer) cover(w http.ResponseWriter, r *http.Request) {
-	address := absoluteURL("", r.URL.Query().Get("path"))
+	s.serveProxyImage(w, r, 4<<20)
+}
+
+func (s *ReaderServer) imageProxy(w http.ResponseWriter, r *http.Request) {
+	s.serveProxyImage(w, r, 8<<20)
+}
+
+func (s *ReaderServer) serveProxyImage(w http.ResponseWriter, r *http.Request, limit int64) {
+	base := r.URL.Query().Get("base")
+	address := absoluteURL(base, r.URL.Query().Get("path"))
 	if address == "" {
 		http.NotFound(w, r)
 		return
@@ -633,14 +979,14 @@ func (s *ReaderServer) cover(w http.ResponseWriter, r *http.Request) {
 	if parsed, parseErr := url.Parse(address); parseErr == nil && parsed.Host != "" {
 		request.Header.Set("Referer", parsed.Scheme+"://"+parsed.Host+"/")
 	}
-	client := &http.Client{Transport: s.engine.transport, Timeout: 8 * time.Second}
+	client := &http.Client{Transport: s.engine.transport, Timeout: 10 * time.Second}
 	response, err := client.Do(request)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	defer response.Body.Close()
-	data, err := readLimit(response.Body, 4<<20)
+	data, err := readLimit(response.Body, limit)
 	if err != nil || response.StatusCode != 200 {
 		http.NotFound(w, r)
 		return

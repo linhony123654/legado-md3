@@ -43,6 +43,14 @@
           <div class="iconfont">&#58892;</div>
           <div class="icon-text">书架</div>
         </component>
+        <button v-if="isStandaloneReader" type="button" class="tool-icon" :class="{ 'no-point': noPoint }" @click="addBookmarkHere">
+          <div class="iconfont">&#58905;</div>
+          <div class="icon-text">书签</div>
+        </button>
+        <button v-if="isStandaloneReader" type="button" class="tool-icon" :class="{ 'no-point': noPoint }" @click="overwriteCloudHere">
+          <div class="iconfont">&#58914;</div>
+          <div class="icon-text">同步</div>
+        </button>
         <div class="tool-icon" :class="{ 'no-point': noPoint }" @click="toTop">
           <div class="iconfont">&#58914;</div>
           <div class="icon-text">顶部</div>
@@ -114,7 +122,7 @@
 import jump from '@/plugins/jump'
 import settings from '@/config/themeConfig'
 import API, { type ReaderWebParagraph } from '@api'
-import { isStandaloneReader } from '@/api/standalone'
+import { isStandaloneReader, standalone } from '@/api/standalone'
 import { useLoading } from '@/hooks/loading'
 import { useThrottleFn } from '@vueuse/shared'
 import { isNullOrBlank } from '@/utils/utils'
@@ -391,9 +399,63 @@ const toBottom = () => {
 }
 
 // 书架路由切换
+const route = useRoute()
 const router = useRouter()
 const toShelf = () => {
   router.push('/')
+}
+let sessionStartMs = 0
+let standaloneOriginalUrl = ''
+
+const flushReadingSession = () => {
+  if (!isStandaloneReader || !selectedBookUrl || !sessionStartMs) return
+  const now = Date.now()
+  const elapsed = now - sessionStartMs
+  if (elapsed >= 10_000 && elapsed <= 604_800_000) {
+    void standalone.recordWebSession(selectedBookUrl, sessionStartMs, now, chapterIndex.value)
+  }
+  sessionStartMs = now
+}
+
+const addBookmarkHere = async () => {
+  if (!isStandaloneReader || !selectedBookUrl) return
+  const pos = bookProgress.value
+  if (!pos) return
+  const prompt = await ElMessageBox.prompt('输入书签备注（可留空）', '添加书签', {
+    inputPlaceholder: pos.durChapterTitle,
+  }).catch(() => null)
+  if (!prompt) return
+  try {
+    const now = Date.now()
+    await standalone.syncMarks([{
+      key: `bookmark:${now}`,
+      bookId: selectedBookUrl,
+      revision: '',
+      mark: {
+        time: now,
+        bookName: pos.name,
+        bookAuthor: pos.author,
+        bookUrl: standaloneOriginalUrl || selectedBookUrl,
+        chapterIndex: pos.durChapterIndex,
+        chapterName: pos.durChapterTitle,
+        chapterPos: pos.durChapterPos,
+        content: prompt.value?.trim() || '',
+      },
+    }])
+    ElMessage.success('已添加书签')
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '添加书签失败')
+  }
+}
+
+const overwriteCloudHere = async () => {
+  if (!isStandaloneReader || !selectedBookUrl) return
+  try {
+    await store.overwriteCloudProgress()
+    ElMessage.success('已将当前位置设为云端最新续读点')
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : '同步云端进度失败')
+  }
 }
 
 // 获取章节内容
@@ -402,7 +464,9 @@ const chapterData = ref<{ index: number; content: ReaderWebParagraph[]; title: s
 )
 const noPoint = ref(true)
 const getContent = (index: number, reloadChapter = true, chapterPos = 0) => {
-  const chapterChanged = reloadChapter && index !== store.readingBook.chapterIndex
+  const previousIndex = store.readingBook.chapterIndex
+  const chapterChanged = reloadChapter && index !== previousIndex
+  const movedBackward = chapterChanged && index < previousIndex
   if (reloadChapter) {
     contentVersion++
     store.readingBook.positionReady = false
@@ -441,7 +505,7 @@ const getContent = (index: number, reloadChapter = true, chapterPos = 0) => {
           if (reloadChapter) {
             store.readingBook.positionReady = true
             toChapterPos(chapterPos)
-            if (chapterChanged) void store.saveBookProgress()
+            if (chapterChanged) void store.saveBookProgress(false, movedBackward)
           }
         } else {
           ElMessage({ message: res.data.errorMsg, type: 'error' })
@@ -516,6 +580,7 @@ const saveReadingBookProgressToBrowser = (index: number, pos: number) => {
  **/
 let lastExitPosition: typeof bookProgress.value
 const saveOnPageHide = () => {
+  flushReadingSession()
   const position = bookProgress.value
   if (position && position.url === selectedBookUrl && position !== lastExitPosition) {
     lastExitPosition = position
@@ -634,13 +699,40 @@ onMounted(async () => {
   window.addEventListener('wheel', onUserWheel, { passive: true })
   window.addEventListener('touchstart', onUserTouch, { passive: true })
   window.addEventListener('touchmove', onUserTouchMove, { passive: true })
-  //获取书籍数据
-  const bookUrl = sessionStorage.getItem('bookUrl')
-  const name = sessionStorage.getItem('bookName')
-  const author = sessionStorage.getItem('bookAuthor')
-  const chapterIndex = Number(sessionStorage.getItem('chapterIndex') || 0)
-  const chapterPos = Number(sessionStorage.getItem('chapterPos') || 0)
+  //获取书籍数据（支持独立版 /#/chapter/:id 书签直达）
+  const routeBookId = typeof route.params.id === 'string' && route.params.id ? route.params.id : null
+  let bookUrl = routeBookId || sessionStorage.getItem('bookUrl')
+  let name = sessionStorage.getItem('bookName')
+  let author = sessionStorage.getItem('bookAuthor')
+  let chapterIndex = Number(sessionStorage.getItem('chapterIndex') || 0)
+  let chapterPos = Number(sessionStorage.getItem('chapterPos') || 0)
   const isSeachBook = sessionStorage.getItem('isSeachBook') === 'true'
+  let generation = isStandaloneReader ? sessionStorage.getItem('positionGeneration') || '' : undefined
+  if (isStandaloneReader && bookUrl && (sessionStorage.getItem('bookUrl') !== bookUrl || isNullOrBlank(name) || author === null)) {
+    try {
+      const [details, progress] = await Promise.all([
+        standalone.book(bookUrl),
+        standalone.progress(bookUrl).catch(() => undefined),
+      ])
+      if (chapterSignal.aborted) return
+      name = details.name
+      author = details.author
+      standaloneOriginalUrl = details.originalUrl || ''
+      chapterIndex = progress?.progress.durChapterIndex || 0
+      chapterPos = progress?.progress.durChapterPos || 0
+      generation = progress?.generation || ''
+      sessionStorage.setItem('bookUrl', bookUrl)
+      sessionStorage.setItem('bookName', name)
+      sessionStorage.setItem('bookAuthor', author)
+      sessionStorage.setItem('chapterIndex', String(chapterIndex))
+      sessionStorage.setItem('chapterPos', String(chapterPos))
+      sessionStorage.setItem('positionGeneration', generation)
+    } catch {
+      bookUrl = null
+    }
+  } else if (isStandaloneReader && bookUrl) {
+    void standalone.book(bookUrl).then(details => { standaloneOriginalUrl = details.originalUrl || '' }).catch(() => {})
+  }
   if (isNullOrBlank(bookUrl) || isNullOrBlank(name) || author === null) {
     ElMessage.warning('书籍信息为空，即将自动返回书架页面...')
     returnToShelfTimer = window.setTimeout(toShelf, 500)
@@ -655,8 +747,9 @@ onMounted(async () => {
     chapterIndex,
     chapterPos,
     isSeachBook,
-    generation: isStandaloneReader ? sessionStorage.getItem('positionGeneration') || '' : undefined,
+    generation,
   }
+  sessionStartMs = Date.now()
   onResize()
   window.addEventListener('resize', onResize)
   stopGamepad = initXboxGamepad({
@@ -696,6 +789,7 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  flushReadingSession()
   chapterRequests.abort()
   stopGamepad?.()
   window.clearTimeout(returnToShelfTimer)
@@ -762,6 +856,13 @@ onBeforeRouteLeave(async (to, from, next) => {
   box-sizing: content-box;
   background: inherit;
   font: inherit;
+}
+:deep(.chapter-img) {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: 12px auto;
+  border-radius: 6px;
 }
 :deep(.pop-setting) {
   margin-left: 68px;

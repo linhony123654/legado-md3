@@ -195,7 +195,8 @@ internal class WebShelfRepository(
         val conflicts = mutableSetOf<String>()
         var remote = WebShelfSnapshot()
         var remoteEtag = old.etag
-        if (changes.isEmpty() && old.etag != null && !rescanHistory) {
+        val localOrderChanged = old.bookOrder != null && relativeWebShelfOrderChanged(capturedOrder, old.bookOrder.local)
+        if (changes.isEmpty() && !localOrderChanged && old.etag != null && !rescanHistory) {
             val check = exchangeIfModified(connection, old.etag)
             if (check == null) {
                 val shared = old.local.entries.filter { !it.value.deleted && it.value.book != null }.mapTo(mutableSetOf()) { it.key }

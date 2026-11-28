@@ -37,7 +37,9 @@ DOM 与字符来源数组只用于构建过程，交付给阅读器的结果仅�
 
 - `LocalBook.getPresentation` 返回与原始规范传输文字绑定的范围数据。正文缓存只保存新管线的普通正文；
   不迁移或解释本分支中途版本生成的本地富文本缓存，测试前由用户清理并从原文件重建。
-  已有用户内容优先，不用原文件覆盖用户编辑后的正文，也不新增自动清缓存逻辑。
+  Existing user-edited content takes precedence. On first read, a legacy EPUB/MOBI chapter cache is compared against the legacy source extraction and upgraded to ruby-stripped plain text only on an exact match; otherwise the existing cache is preserved. Upgrades happen per chapter.
+
+  _Updated: 2026-11-28 12:51 +08:00 · Gemini 4 Neon_
 - 标题去重、空白整理、简繁、重新分段、净化、编辑及角色标记注入沿用原文字算法，在实际变换时移动范围。
   regex/JS 只执行一次；不对 HTML 属性套用正文规则，也不以最终字符串是否完全相同作为呈现开关。
 - 替换范围处于同一样式、链接及段落上下文内时继承可确定属性。跨不同范围的替换只降级不确定区域；
@@ -107,5 +109,7 @@ TXT 导出使用可读正文和既有图片通道；图片资源及独立图片�
 仅替换文件读取依赖，不在处理结束后手工附加呈现来绕过生产条件。角色标签和文字改写后的断言必须检查
 未受影响的属性仍然存在，不能把整章呈现丢弃当作正常成功。既有旧网文 HTML 单独固定原协议。
 
-本轮不修改数据库格式，不兼容本分支新富文本编号下创建的 BGM 记录，不新增磁盘缓存迁移或全书清缓存策略。
+No database schema changes in this round; BGM records created under intermediate rich-text indices are not migrated, and legacy ruby chapter caches upgrade per chapter as specified above.
 单元测试和构建不替代 Android PFD、真实 KF6/KF8、真机和旧数据升级实测。
+
+_Updated: 2026-11-28 12:51 +08:00 · Gemini 4 Neon_

@@ -1,0 +1,28 @@
+# syntax=docker/dockerfile:1
+
+FROM node:22-alpine AS web-build
+WORKDIR /src/modules/web
+RUN corepack enable
+COPY modules/web/package.json modules/web/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY modules/web ./
+RUN pnpm build:standalone
+
+FROM golang:1.26-alpine AS go-build
+WORKDIR /src/modules/web-reader
+COPY modules/web-reader/go.mod modules/web-reader/go.sum ./
+RUN go mod download
+COPY modules/web-reader ./
+COPY --from=web-build /src/modules/web-reader/web/public ./web/public
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/legado-web-reader .
+
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates tzdata && adduser -D -H -u 10001 legado
+WORKDIR /data
+COPY --from=go-build /out/legado-web-reader /usr/local/bin/legado-web-reader
+USER legado
+EXPOSE 8788
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
+  CMD wget -qO- http://127.0.0.1:8788/healthz || exit 1
+ENTRYPOINT ["/usr/local/bin/legado-web-reader"]
+CMD ["-listen", "127.0.0.1:8788", "-data", "/data"]

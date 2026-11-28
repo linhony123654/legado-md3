@@ -30,7 +30,7 @@
             <nav id="libraries" aria-label="云端目录"></nav>
             <div class="rail-divider"></div>
             <button class="rail-item" id="trash" type="button">
-                <span data-icon="trash" aria-hidden="true"></span><span>回收站</span>
+                <span data-icon="trash" aria-hidden="true"></span><span id="trash-label">回收站</span>
             </button>
         </aside>
 
@@ -40,24 +40,44 @@
                 <h1 id="location"></h1>
                 <div class="toolbar">
                     <button class="secondary icon-button" id="refresh" type="button" title="刷新" aria-label="刷新"><span data-icon="refresh" aria-hidden="true"></span></button>
+                    <button class="secondary" id="view-toggle" type="button" hidden>网格视图</button>
+                    <button class="secondary" id="mkdir" type="button">新建目录</button>
+                    <button class="danger" id="empty-trash" type="button" hidden>清空回收站</button>
                     <button class="primary" id="upload" type="button"><span data-icon="upload" aria-hidden="true"></span>上传文件</button>
                     <input id="upload-input" type="file" multiple hidden>
                 </div>
             </div>
 
-            <div class="file-panel">
+            <div id="upload-progress" class="upload-progress" hidden>
+                <div class="upload-progress-head"><span id="upload-progress-text">正在上传…</span><span id="upload-progress-pct">0%</span></div>
+                <div class="upload-progress-track"><div id="upload-progress-bar" class="upload-progress-bar"></div></div>
+            </div>
+
+            <div id="batch-bar" class="batch-bar" hidden>
+                <span id="batch-count">已选 0 项</span>
+                <div class="batch-actions" id="batch-actions"></div>
+            </div>
+
+            <div class="file-panel" id="dropzone">
                 <div class="table-toolbar">
                     <label class="search">
                         <span data-icon="search" aria-hidden="true"></span>
-                        <input id="search" type="search" aria-label="搜索此列表" placeholder="搜索此列表" autocomplete="off">
+                        <input id="search" type="search" aria-label="搜索文件（回车检索全库）" placeholder="筛选当前列表，回车搜全库" autocomplete="off">
                     </label>
                     <span class="file-count" id="file-count"></span>
                 </div>
-                <table>
-                    <colgroup><col><col class="size-column"><col class="date-column"><col class="action-column"></colgroup>
-                    <thead><tr><th scope="col">名称</th><th scope="col" class="size">大小</th><th scope="col" id="date-heading" class="date">修改时间</th><th scope="col"><span class="visually-hidden">操作</span></th></tr></thead>
+                <table id="file-table">
+                    <colgroup><col class="check-column"><col><col class="size-column"><col class="date-column"><col class="action-column"></colgroup>
+                    <thead><tr>
+                        <th scope="col"><input type="checkbox" id="select-all" aria-label="全选"></th>
+                        <th scope="col">名称</th>
+                        <th scope="col" class="size">大小</th>
+                        <th scope="col" id="date-heading" class="date">修改时间</th>
+                        <th scope="col"><span class="visually-hidden">操作</span></th>
+                    </tr></thead>
                     <tbody id="file-rows"></tbody>
                 </table>
+                <div class="thumb-grid" id="thumb-grid" hidden></div>
                 <div class="empty" id="empty" hidden></div>
                 <div class="more" id="more-slot" hidden><button type="button" class="secondary" id="more">加载更多</button></div>
             </div>

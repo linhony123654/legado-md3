@@ -8,7 +8,7 @@ export const bookRoutes = [
     component: () => import('../views/BookShelf.vue'),
   },
   {
-    path: '/chapter',
+    path: '/chapter/:id?',
     name: 'chapter',
     component: () => import('../views/BookChapter.vue'),
   },

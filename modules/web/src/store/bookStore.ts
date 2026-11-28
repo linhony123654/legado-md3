@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import API, { progressWriter } from '@api'
 import { readingPosition } from '@/utils/chapterProgress'
-import { isStandaloneReader, onStandalonePositionSaved, queuePosition } from '@/api/standalone'
+import { isStandaloneReader, onStandalonePositionSaved, queuePosition, standalone } from '@/api/standalone'
 import type {
   BaseBook,
   Book,
@@ -75,11 +75,13 @@ export const useBookStore = defineStore('book', {
           ) {
             ElMessage.info(`书架数据已更新`)
           }
-          this.shelf = data.sort((a, b) => {
-            const x = a['durChapterTime'] || 0
-            const y = b['durChapterTime'] || 0
-            return y - x
-          })
+          this.shelf = isStandaloneReader
+            ? data
+            : data.sort((a, b) => {
+                const x = a['durChapterTime'] || 0
+                const y = b['durChapterTime'] || 0
+                return y - x
+              })
         } else {
           if (errorMsg.includes('还没有添加小说') && this.shelf.length > 0) {
             ElMessage.info('当前书架上的书籍已经被删除')
@@ -166,6 +168,10 @@ export const useBookStore = defineStore('book', {
     setConfig(config?: webReadConfig) {
       this.config = Object.assign({}, this.config, config)
     },
+    toggleNightTheme() {
+      this.config.theme = this.config.theme === 6 ? 0 : 6
+      void API.saveReadConfig(this.config)
+    },
     setReadSettingsVisible(visible: boolean) {
       this.readSettingsVisible = visible
     },
@@ -195,14 +201,16 @@ export const useBookStore = defineStore('book', {
       this.searchBooks = []
     },
     /** 1.保存进度到app 2.修改内存中的数据*/
-    async saveBookProgress(leavingPage = false) {
+    async saveBookProgress(leavingPage = false, force = false) {
       const position = this.bookProgress
       if (!position) return
       const { url, ...progress } = position
       const book = this.shelf.find(item => item.bookUrl === url)
       if (book) {
         Object.assign(book, progress)
-        this.shelf = [...this.shelf].sort((a, b) => (b.durChapterTime || 0) - (a.durChapterTime || 0))
+        if (!isStandaloneReader) {
+          this.shelf = [...this.shelf].sort((a, b) => (b.durChapterTime || 0) - (a.durChapterTime || 0))
+        }
       }
       if (isStandaloneReader) {
         if (!standalonePositionListenerBound) {
@@ -213,7 +221,7 @@ export const useBookStore = defineStore('book', {
             }
           })
         }
-        queuePosition({ ...position, generation: this.readingBook.generation || '' })
+        queuePosition({ ...position, generation: this.readingBook.generation || '', force })
         return
       }
       if (!progressWriter || !this.progressSession) return
@@ -228,6 +236,20 @@ export const useBookStore = defineStore('book', {
       } catch {
         // The Axios interceptor reports the connection failure.
       }
+    },
+    async overwriteCloudProgress() {
+      if (!isStandaloneReader) return
+      const position = this.bookProgress
+      if (!position) return
+      const saved = await standalone.overwriteProgress(position)
+      if (saved?.generation !== undefined) {
+        this.readingBook.generation = saved.generation
+        sessionStorage.setItem('positionGeneration', saved.generation)
+      }
+      const { url, ...progress } = position
+      const book = this.shelf.find(item => item.bookUrl === url)
+      if (book) Object.assign(book, progress)
+      return saved
     },
   },
 })

@@ -24,9 +24,11 @@ import (
 var embeddedWeb embed.FS
 
 type readerConfig struct {
-	Progress     *s3Config `json:"progress"`
-	Cache        *s3Config `json:"cache"`
-	SourceOrigin string    `json:"sourceOrigin"`
+	Progress       *s3Config     `json:"progress"`
+	Cache          *s3Config     `json:"cache"`
+	ProgressWebDav *webdavConfig `json:"progressWebDav"`
+	CacheWebDav    *webdavConfig `json:"cacheWebDav"`
+	SourceOrigin   string        `json:"sourceOrigin"`
 }
 
 func main() {
@@ -82,7 +84,7 @@ func main() {
 	if _, err = fs.Stat(web, "index.html"); err != nil {
 		log.Fatal("build the standalone Vue site with pnpm --dir modules/web build:standalone, then build Go again")
 	}
-	loadStorage := func(config *s3Config) objectStore {
+	loadS3 := func(config *s3Config, envPrefix string) objectStore {
 		if config == nil {
 			return nil
 		}
@@ -92,21 +94,54 @@ func main() {
 			config.Bucket == "" || config.Region == "" {
 			log.Fatal("invalid S3 endpoint, bucket or region")
 		}
-		access, secret := os.Getenv("AWS_ACCESS_KEY_ID"), os.Getenv("AWS_SECRET_ACCESS_KEY")
-		if access == "" || secret == "" {
-			log.Fatal("set AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY to use S3")
+		envOr := func(primary, fallback string) string {
+			if v := os.Getenv(primary); v != "" {
+				return v
+			}
+			return os.Getenv(fallback)
 		}
-		return newObjects(*config, access, secret, os.Getenv("AWS_SESSION_TOKEN"))
+		access := envOr(envPrefix+"AWS_ACCESS_KEY_ID", "AWS_ACCESS_KEY_ID")
+		secret := envOr(envPrefix+"AWS_SECRET_ACCESS_KEY", "AWS_SECRET_ACCESS_KEY")
+		session := envOr(envPrefix+"AWS_SESSION_TOKEN", "AWS_SESSION_TOKEN")
+		if access == "" || secret == "" {
+			log.Fatalf("set %sAWS_ACCESS_KEY_ID / AWS_ACCESS_KEY_ID and secret key to use S3", envPrefix)
+		}
+		return newObjects(*config, access, secret, session)
+	}
+	loadWebDav := func(config *webdavConfig, defaultEnv string) objectStore {
+		if config == nil {
+			return nil
+		}
+		parsed, err := url.Parse(config.URL)
+		if err != nil || parsed.User != nil || parsed.Hostname() == "" || parsed.RawQuery != "" || parsed.Fragment != "" ||
+			parsed.Scheme != "https" && !(parsed.Scheme == "http" && isLoopback(parsed.Hostname())) {
+			log.Fatal("invalid WebDAV URL")
+		}
+		envName := config.PasswordEnv
+		if envName == "" {
+			envName = defaultEnv
+		}
+		return newWebDavObjects(*config, os.Getenv(envName))
 	}
 	reader := newReaderServer(db, newEngine(bookTransport(config.SourceOrigin)), token)
-	reader.progress = loadStorage(config.Progress)
-	if storage := loadStorage(config.Cache); storage != nil {
+	if config.Progress != nil {
+		reader.progress = loadS3(config.Progress, "LEGADO_PROGRESS_")
+	} else if config.ProgressWebDav != nil {
+		reader.progress = loadWebDav(config.ProgressWebDav, "LEGADO_PROGRESS_WEBDAV_PASSWORD")
+	}
+	var cacheStorage objectStore
+	if config.Cache != nil {
+		cacheStorage = loadS3(config.Cache, "LEGADO_CACHE_")
+	} else if config.CacheWebDav != nil {
+		cacheStorage = loadWebDav(config.CacheWebDav, "LEGADO_CACHE_WEBDAV_PASSWORD")
+	}
+	if cacheStorage != nil {
 		folder, err := os.MkdirTemp("", "legado-web-cache-")
 		if err != nil {
 			log.Fatal(err)
 		}
 		defer os.RemoveAll(folder)
-		reader.cache = &chapterCache{store: storage, folder: folder}
+		reader.cache = &chapterCache{store: cacheStorage, folder: folder}
 		defer reader.cache.close()
 	}
 	lifecycle, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

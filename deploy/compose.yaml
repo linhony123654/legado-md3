@@ -1,0 +1,54 @@
+# Unified Docker Compose example for Legado self-hosted services.
+# Place behind a TLS-terminating reverse proxy (Caddy / Nginx / Traefik)
+# or mount TLS certificates and pass -tls-cert / -tls-key flags.
+
+services:
+  web-reader:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web-reader
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8788:8788"
+    environment:
+      LEGADO_READER_TOKEN: "${LEGADO_READER_TOKEN:?set a 32-128 char URL-safe token}"
+      AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:-}"
+      AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:-}"
+      # Optional per-service credentials overriding AWS_*:
+      # LEGADO_PROGRESS_AWS_ACCESS_KEY_ID: ""
+      # LEGADO_PROGRESS_AWS_SECRET_ACCESS_KEY: ""
+      # LEGADO_CACHE_AWS_ACCESS_KEY_ID: ""
+      # LEGADO_CACHE_AWS_SECRET_ACCESS_KEY: ""
+    volumes:
+      - web_reader_data:/data
+      # Uncomment to mount an optional reader.json for S3/WebDAV progress & cache:
+      # - ./reader.json:/config/reader.json:ro
+    command:
+      - "-listen"
+      - "127.0.0.1:8788"
+      - "-data"
+      - "/data"
+      # - "-config"
+      # - "/config/reader.json"
+
+  cloud-manager:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.cloud-manager
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      LEGADO_CLOUD_TOKEN: "${LEGADO_CLOUD_TOKEN:?set a 32-128 char URL-safe token}"
+      AWS_ACCESS_KEY_ID: "${AWS_ACCESS_KEY_ID:?set S3 access key}"
+      AWS_SECRET_ACCESS_KEY: "${AWS_SECRET_ACCESS_KEY:?set S3 secret key}"
+    volumes:
+      - ./cloud-manager.json:/config/cloud-manager.json:ro
+    command:
+      - "-listen"
+      - "127.0.0.1:8787"
+      - "-config"
+      - "/config/cloud-manager.json"
+
+volumes:
+  web_reader_data:

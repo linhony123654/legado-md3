@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 func (s *ReaderServer) clearRetryBackoff(id string) {
@@ -151,6 +153,7 @@ func (s *ReaderServer) saveProgress(w http.ResponseWriter, r *http.Request) {
 		Progress
 		ID         string `json:"url"`
 		Generation string `json:"generation"`
+		Force      bool   `json:"force"`
 	}
 	if parseBody(w, r, &request, 32<<10) != nil {
 		respond(w, nil, errInvalid)
@@ -177,7 +180,17 @@ func (s *ReaderServer) saveProgress(w http.ResponseWriter, r *http.Request) {
 			Generation: request.Generation},
 		Pending: s.progress != nil,
 	}
-	local, otherPending, err := s.db.acceptProgress(ctx, request.ID, toc, candidate)
+	var (
+		local        browserProgress
+		otherPending bool
+	)
+	if request.Force && s.progress == nil {
+		local, err = s.db.updateProgress(ctx, request.ID, func(_ *sql.Tx, _ browserProgress) (browserProgress, error) {
+			return candidate, nil
+		})
+	} else {
+		local, otherPending, err = s.db.acceptProgress(ctx, request.ID, toc, candidate)
+	}
 	if err != nil {
 		respond(w, nil, err)
 		return
@@ -197,6 +210,85 @@ func (s *ReaderServer) saveProgress(w http.ResponseWriter, r *http.Request) {
 		local.CatalogueConflict = true
 	}
 	respond(w, local, nil)
+}
+
+func (s *ReaderServer) overwriteProgress(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		Progress
+		ID string `json:"url"`
+	}
+	if parseBody(w, r, &request, 32<<10) != nil {
+		respond(w, nil, errInvalid)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	book, err := s.db.book(ctx, request.ID)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	toc, err := s.readTOC(ctx, book, false)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	if !request.Progress.validFor(book) || !sameChapter(request.Progress, toc) {
+		respond(w, nil, errCatalogue)
+		return
+	}
+	checkpoint := Checkpoint{
+		Progress:   request.Progress,
+		SyncedAt:   time.Now().UnixMilli(),
+		DeviceName: "Web",
+		Generation: uuid.NewString(),
+	}
+	if s.progress != nil {
+		head, err := commitProgressOverwrite(ctx, s.progress, book, checkpoint, toc)
+		if err != nil {
+			respond(w, nil, err)
+			return
+		}
+		if head != nil {
+			checkpoint = *head
+		}
+	}
+	stored, err := s.db.updateProgress(ctx, request.ID, func(tx *sql.Tx, _ browserProgress) (browserProgress, error) {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM deferred_progress WHERE id=?", request.ID); err != nil {
+			return browserProgress{}, err
+		}
+		return browserProgress{Checkpoint: checkpoint}, nil
+	})
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	s.clearRetryBackoff(request.ID)
+	respond(w, stored, nil)
+}
+
+func (s *ReaderServer) clearCloudHistory(w http.ResponseWriter, r *http.Request) {
+	var request struct {
+		ID string `json:"url"`
+	}
+	if parseBody(w, r, &request, 16<<10) != nil || request.ID == "" {
+		respond(w, nil, errInvalid)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	book, err := s.db.book(ctx, request.ID)
+	if err != nil {
+		respond(w, nil, err)
+		return
+	}
+	if s.progress != nil {
+		if _, err := clearProgressHistory(ctx, s.progress, book); err != nil {
+			respond(w, nil, err)
+			return
+		}
+	}
+	respond(w, true, nil)
 }
 
 func (s *ReaderServer) flushPosition(ctx context.Context, book Book, local browserProgress, toc []Chapter) browserProgress {

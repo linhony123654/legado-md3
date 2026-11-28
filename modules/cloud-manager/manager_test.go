@@ -259,6 +259,92 @@ func TestBrowserSessionAndScope(t *testing.T) {
 	perform("GET", "/libraries", "", "", 401).Body.Close()
 }
 
+func TestCloudManagerMkdirBatchRangeSearchFolderAndEmptyTrash(t *testing.T) {
+	fixture := &fixtureS3{objects: map[string][]byte{
+		"legado/books/dir1/a.txt": []byte("0123456789"),
+		"legado/books/dir1/b.txt": []byte("hello world"),
+		"legado/fonts/demo.ttf":   []byte("font-bytes"),
+	}}
+	server := testManager(t, fixture)
+	client := server.Client()
+	doReq := func(method, route, body string, headers map[string]string) (*http.Response, []byte) {
+		t.Helper()
+		req, err := http.NewRequest(method, server.URL+api+route, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer "+fixtureToken)
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		raw, _ := io.ReadAll(res.Body)
+		return res, raw
+	}
+
+	// Range download returns 206 Partial Content.
+	res, raw := doReq("GET", "/libraries/books/file?path=dir1/a.txt", "", map[string]string{"Range": "bytes=2-5"})
+	if res.StatusCode != http.StatusPartialContent || string(raw) != "2345" || res.Header.Get("Content-Range") != "bytes 2-5/10" {
+		t.Fatalf("range download: %d %q %q", res.StatusCode, raw, res.Header.Get("Content-Range"))
+	}
+
+	// Font preview returns font/ttf.
+	res, raw = doReq("GET", "/libraries/fonts/file?path=demo.ttf&preview=font", "", nil)
+	if res.StatusCode != http.StatusOK || res.Header.Get("Content-Type") != "font/ttf" || string(raw) != "font-bytes" {
+		t.Fatalf("font preview: %d %q %q", res.StatusCode, res.Header.Get("Content-Type"), raw)
+	}
+
+	// Server-side recursive search.
+	res, raw = doReq("GET", "/libraries/books/objects?q=b.txt", "", nil)
+	var searchPage page
+	if res.StatusCode != 200 || json.Unmarshal(raw, &searchPage) != nil || len(searchPage.Entries) != 1 || searchPage.Entries[0].Path != "dir1/b.txt" {
+		t.Fatalf("server search: %d %s", res.StatusCode, raw)
+	}
+
+	// Mkdir creates folder placeholder.
+	res, raw = doReq("POST", "/libraries/books/mkdir", `{"path":"fresh"}`, map[string]string{"Content-Type": "application/json"})
+	if res.StatusCode != http.StatusNoContent {
+		t.Fatalf("mkdir: %d %s", res.StatusCode, raw)
+	}
+
+	// Folder recursive move dir1 -> dir2.
+	res, raw = doReq("POST", "/libraries/books/move", `{"path":"dir1","destination":"dir2","directory":true}`, map[string]string{"Content-Type": "application/json"})
+	if res.StatusCode != http.StatusNoContent {
+		t.Fatalf("folder move: %d %s", res.StatusCode, raw)
+	}
+	if _, raw = doReq("GET", "/libraries/books/file?path=dir2/a.txt", "", nil); string(raw) != "0123456789" {
+		t.Fatalf("moved folder content missing: %q", raw)
+	}
+
+	// Batch trash two files.
+	batchBody, _ := json.Marshal(map[string]any{
+		"action": "trash",
+		"items": []mutation{
+			{Path: "dir2/a.txt", ETag: fixtureTag([]byte("0123456789"))},
+			{Path: "dir2/b.txt", ETag: fixtureTag([]byte("hello world"))},
+		},
+	})
+	res, raw = doReq("POST", "/libraries/books/batch", string(batchBody), map[string]string{"Content-Type": "application/json"})
+	if res.StatusCode != 200 || !strings.Contains(string(raw), `"succeeded":2`) {
+		t.Fatalf("batch trash: %d %s", res.StatusCode, raw)
+	}
+
+	// Empty trash removes both archived objects.
+	res, raw = doReq("POST", "/libraries/books/trash/empty", "", nil)
+	if res.StatusCode != 200 || !strings.Contains(string(raw), `"deleted":2`) {
+		t.Fatalf("empty trash: %d %s", res.StatusCode, raw)
+	}
+	res, raw = doReq("GET", "/libraries/books/trash", "", nil)
+	var trashPage page
+	if res.StatusCode != 200 || json.Unmarshal(raw, &trashPage) != nil || len(trashPage.Entries) != 0 {
+		t.Fatalf("trash not empty: %s", raw)
+	}
+}
+
 func testManager(t *testing.T, fixture *fixtureS3) *httptest.Server {
 	t.Helper()
 	store := httptest.NewServer(fixture)
@@ -316,10 +402,24 @@ func (s *fixtureS3) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case "HEAD", "GET":
 		w.Header().Set("ETag", fixtureTag(data))
-		w.Header().Set("Content-Length", fmt.Sprint(len(data)))
 		w.Header().Set("Last-Modified", fixtureTime.Format(http.TimeFormat))
 		if r.Method == "GET" {
+			if rng := r.Header.Get("Range"); strings.HasPrefix(rng, "bytes=") {
+				var start, end int
+				if _, err := fmt.Sscanf(strings.TrimPrefix(rng, "bytes="), "%d-%d", &start, &end); err == nil &&
+					start >= 0 && end >= start && end < len(data) {
+					slice := data[start : end+1]
+					w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(data)))
+					w.Header().Set("Content-Length", fmt.Sprint(len(slice)))
+					w.WriteHeader(http.StatusPartialContent)
+					_, _ = w.Write(slice)
+					return
+				}
+			}
+			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
 			_, _ = w.Write(data)
+		} else {
+			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
 		}
 	case "PUT":
 		if source := r.Header.Get("X-Amz-Copy-Source"); source != "" {

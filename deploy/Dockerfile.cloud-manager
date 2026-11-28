@@ -1,0 +1,19 @@
+# syntax=docker/dockerfile:1
+
+FROM golang:1.26-alpine AS go-build
+WORKDIR /src/modules/cloud-manager
+COPY modules/cloud-manager/go.mod modules/cloud-manager/go.sum ./
+RUN go mod download
+COPY modules/cloud-manager ./
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/legado-cloud-manager .
+
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates tzdata && adduser -D -H -u 10001 legado
+WORKDIR /app
+COPY --from=go-build /out/legado-cloud-manager /usr/local/bin/legado-cloud-manager
+USER legado
+EXPOSE 8787
+HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
+  CMD wget -qO- http://127.0.0.1:8787/healthz || exit 1
+ENTRYPOINT ["/usr/local/bin/legado-cloud-manager"]
+CMD ["-listen", "127.0.0.1:8787", "-config", "/config/cloud-manager.json"]

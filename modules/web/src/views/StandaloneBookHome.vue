@@ -4,6 +4,9 @@
     <header>
       <router-link to="/" class="back" aria-label="返回书架"><span aria-hidden="true">‹</span> 书架</router-link>
       <h1>书籍首页</h1>
+      <button type="button" class="theme-btn" @click="store.toggleNightTheme()">
+        {{ store.isNight ? '浅色' : '深色' }}
+      </button>
     </header>
     <p v-if="loading" class="status" role="status">正在读取书籍</p>
     <p v-else-if="!book" class="status" role="alert">{{ error }}</p>
@@ -35,6 +38,9 @@
           {{ book.shelved ? '移出书架' : '加入书架' }}
         </button>
         <button type="button" :disabled="busy" @click="refreshChapters">更新目录</button>
+        <button type="button" :disabled="busy || sourceSearching" @click="searchAlternativeSources">
+          {{ sourceSearching ? '搜索换源中…' : '换源' }}
+        </button>
         <details v-if="book.shelved && groups.length">
           <summary>书架分组</summary>
           <label v-for="group in groups" :key="group.id">
@@ -42,6 +48,19 @@
               @change="changeGroup(group.id, ($event.target as HTMLInputElement).checked)">
             {{ group.group?.name }}
           </label>
+        </details>
+      </section>
+
+      <section v-if="altSources.length" class="history">
+        <details open>
+          <summary>可选书源（{{ altSources.length }}）</summary>
+          <ul>
+            <li v-for="alt in altSources" :key="alt.bookUrl">
+              <button type="button" class="quiet" :disabled="busy" @click="switchSource(alt)">
+                {{ alt.originName || alt.origin }} <small v-if="alt.author">{{ alt.author }}</small>
+              </button>
+            </li>
+          </ul>
         </details>
       </section>
 
@@ -55,6 +74,28 @@
               </button>
             </li>
           </ul>
+          <button v-if="position.history.length > 1" type="button" class="quiet" :disabled="busy" @click="clearCloudHistory">
+            清空历史记录
+          </button>
+        </details>
+      </section>
+
+      <section class="history">
+        <details>
+          <summary>书签与笔记（{{ marks.length }}）</summary>
+          <div class="mark-create">
+            <button type="button" class="quiet" :disabled="busy" @click="addQuickNote">新建书签/笔记</button>
+          </div>
+          <ul v-if="marks.length">
+            <li v-for="rec in marks" :key="rec.key" class="mark-item">
+              <button type="button" class="quiet" @click="jumpToMark(rec)">
+                {{ rec.mark?.chapterName || ('第 ' + ((rec.mark?.chapterIndex ?? 0) + 1) + ' 章') }}
+                <small v-if="rec.mark?.content || rec.mark?.note">· {{ rec.mark?.content || rec.mark?.note }}</small>
+              </button>
+              <button type="button" class="quiet mark-del" :disabled="busy" @click="removeMark(rec)">删除</button>
+            </li>
+          </ul>
+          <p v-else class="status">暂无书签或笔记</p>
         </details>
       </section>
 
@@ -80,7 +121,14 @@
 
 <script setup lang="ts">
 import API from '@api'
-import { flushWebShelf, standalone, type Position, type ShelfRecord, type StandaloneBook } from '@/api/standalone'
+import {
+  flushWebShelf,
+  standalone,
+  type Position,
+  type ReadingMarkRecord,
+  type ShelfRecord,
+  type StandaloneBook,
+} from '@/api/standalone'
 import type { BookProgress } from '@/book'
 import { useBookStore } from '@/store'
 
@@ -91,8 +139,11 @@ const book = ref<StandaloneBook>()
 const position = ref<Position>()
 const groups = ref<ShelfRecord[]>([])
 const shelfRecord = ref<ShelfRecord>()
+const altSources = ref<StandaloneBook[]>([])
+const marks = ref<ReadingMarkRecord[]>([])
 const loading = ref(true)
 const busy = ref(false)
+const sourceSearching = ref(false)
 const expanded = ref(false)
 const coverFailed = ref(false)
 const error = ref('')
@@ -116,12 +167,14 @@ async function loadBook(id: string) {
   book.value = undefined
   position.value = undefined
   shelfRecord.value = undefined
+  altSources.value = []
+  marks.value = []
   coverFailed.value = false
   expanded.value = false
   loading.value = true
   error.value = ''
-  const [details, progress, shelf] = await Promise.allSettled([
-    standalone.book(id), standalone.progress(id), standalone.shelf(),
+  const [details, progress, shelf, markReply] = await Promise.allSettled([
+    standalone.book(id), standalone.progress(id), standalone.shelf(), standalone.listMarks(id),
   ])
   if (route.params.id !== id) return
   loading.value = false
@@ -137,6 +190,9 @@ async function loadBook(id: string) {
     groups.value = shelf.value.records.filter(record => record.group && !record.deleted)
     shelfRecord.value = shelf.value.records.find(record => record.id === id)
   }
+  if (markReply.status === 'fulfilled') {
+    marks.value = markReply.value.records.filter(rec => rec.mark != null)
+  }
 }
 
 watch(() => route.params.id, id => { if (typeof id === 'string') void loadBook(id) }, { immediate: true })
@@ -146,7 +202,10 @@ async function reconnectShelf() {
   if (!changed || typeof route.params.id !== 'string') return
   await loadBook(route.params.id)
 }
-onMounted(() => window.addEventListener('online', reconnectShelf))
+onMounted(() => {
+  void store.loadWebConfig()
+  window.addEventListener('online', reconnectShelf)
+})
 onBeforeUnmount(() => window.removeEventListener('online', reconnectShelf))
 
 async function toggleShelf() {
@@ -221,6 +280,115 @@ async function refreshChapters() {
   }
 }
 
+async function searchAlternativeSources() {
+  if (!book.value) return
+  sourceSearching.value = true
+  try {
+    const candidates = await standalone.changeSourceSearch(book.value.bookUrl)
+    altSources.value = candidates
+    if (!candidates.length) ElMessage.info('未找到其他可用书源')
+  } catch (cause) {
+    ElMessage.error(cause instanceof Error ? cause.message : '换源搜索失败')
+  } finally {
+    sourceSearching.value = false
+  }
+}
+
+async function switchSource(target: StandaloneBook) {
+  if (!book.value) return
+  if (!await ElMessageBox.confirm(`确认切换到书源「${target.originName || target.origin}」？`, '切换书源').catch(() => false)) return
+  busy.value = true
+  try {
+    const switched = await standalone.changeSourceApply(book.value.bookUrl, target.bookUrl)
+    ElMessage.success('已切换书源')
+    await router.replace({ name: 'book', params: { id: switched.bookUrl } })
+  } catch (cause) {
+    ElMessage.error(cause instanceof Error ? cause.message : '切换书源失败')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function clearCloudHistory() {
+  if (!book.value) return
+  if (!await ElMessageBox.confirm('清空旧的云端进度历史记录（保留当前最新续读点）？', '清空历史').catch(() => false)) return
+  busy.value = true
+  try {
+    await standalone.clearHistory(book.value.bookUrl)
+    position.value = await standalone.progress(book.value.bookUrl)
+    ElMessage.success('已清空历史记录')
+  } catch (cause) {
+    ElMessage.error(cause instanceof Error ? cause.message : '清空历史失败')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function addQuickNote() {
+  if (!book.value) return
+  const prompt = await ElMessageBox.prompt('输入书签备注或阅读笔记', '新建书签', {
+    inputValidator: value => !!value?.trim() || '请输入内容',
+  }).catch(() => null)
+  if (!prompt) return
+  busy.value = true
+  try {
+    const now = Date.now()
+    const prog = position.value?.progress
+    const reply = await standalone.syncMarks([{
+      key: `bookmark:${now}`,
+      bookId: book.value.bookUrl,
+      revision: '',
+      mark: {
+        time: now,
+        bookName: book.value.name,
+        bookAuthor: book.value.author,
+        bookUrl: book.value.originalUrl,
+        chapterIndex: prog?.durChapterIndex || 0,
+        chapterName: prog?.durChapterTitle || '',
+        chapterPos: prog?.durChapterPos || 0,
+        content: prompt.value.trim(),
+      },
+    }])
+    marks.value = [...marks.value, ...reply.records.filter(r => r.mark != null)]
+    ElMessage.success('已保存书签（将同步到安卓）')
+  } catch (cause) {
+    ElMessage.error(cause instanceof Error ? cause.message : '保存书签失败')
+  } finally {
+    busy.value = false
+  }
+}
+
+async function removeMark(record: ReadingMarkRecord) {
+  if (!book.value) return
+  busy.value = true
+  try {
+    await standalone.syncMarks([{
+      key: record.key,
+      bookId: record.bookId,
+      revision: record.revision,
+      mark: null,
+    }])
+    marks.value = marks.value.filter(item => item.key !== record.key)
+    ElMessage.success('已删除书签')
+  } catch (cause) {
+    ElMessage.error(cause instanceof Error ? cause.message : '删除书签失败')
+  } finally {
+    busy.value = false
+  }
+}
+
+function jumpToMark(record: ReadingMarkRecord) {
+  if (!book.value || !record.mark) return
+  startReading({
+    name: book.value.name,
+    author: book.value.author,
+    durChapterIndex: record.mark.chapterIndex || 0,
+    durChapterPos: record.mark.chapterPos || 0,
+    durChapterTime: Date.now(),
+    durChapterTitle: record.mark.chapterName || '',
+  })
+}
+
 function startReading(override?: BookProgress) {
   if (!book.value || loading.value) return
   const progress = override || position.value?.progress
@@ -234,7 +402,7 @@ function startReading(override?: BookProgress) {
   sessionStorage.setItem('chapterPos', String(offset))
   sessionStorage.setItem('positionGeneration', position.value?.generation || '')
   sessionStorage.setItem('isSeachBook', 'false')
-  void router.push({ name: 'chapter' })
+  void router.push({ name: 'chapter', params: { id: bookUrl } })
 }
 </script>
 
@@ -260,8 +428,8 @@ function startReading(override?: BookProgress) {
   --border: #38534a;
 }
 header { min-height: 46px; display: flex; align-items: center; gap: 18px; margin-bottom: 20px; }
-header h1 { font-size: 17px; font-weight: 650; margin: 0; }
-.back { color: var(--ink); text-decoration: none; padding: 7px 12px; border: 1px solid var(--border); border-radius: 12px; }
+header h1 { font-size: 17px; font-weight: 650; margin: 0; flex: 1; }
+.back, .theme-btn { color: var(--ink); text-decoration: none; padding: 7px 12px; border: 1px solid var(--border); border-radius: 12px; background: transparent; }
 .back span { font-size: 22px; vertical-align: -1px; line-height: 0.8; }
 .hero { text-align: center; padding: 28px 18px 23px; border-radius: 26px; background: linear-gradient(155deg, #43827326, #43827306); }
 .cover { width: 118px; aspect-ratio: 5/7; display: grid; place-items: center; margin: 0 auto; border-radius: 12px; overflow: hidden; background: #26574d; color: #e9f4e9; box-shadow: 0 9px 24px #172a2630; font: 42px Georgia, serif; }
@@ -282,6 +450,9 @@ label { display: block; padding: 3px; }
 .history { border-top: 1px solid var(--border); padding: 10px 0; }
 .history ul { padding-left: 24px; }
 .history small { color: var(--muted); }
+.mark-create { margin: 4px 0; }
+.mark-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mark-del { color: var(--muted); font-size: 13px; flex-shrink: 0; }
 .status { color: var(--muted); }
 footer { position: sticky; bottom: 0; padding: 10px 0 max(10px, env(safe-area-inset-bottom)); background: var(--surface); }
 .read { border: 0; color: white; background: var(--accent); width: 100%; border-radius: 100px; min-height: 48px; font-weight: 650; }

@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,17 +20,19 @@ import (
 )
 
 type Source struct {
-	URL       string       `json:"bookSourceUrl"`
-	Name      string       `json:"bookSourceName"`
-	Type      int          `json:"bookSourceType"`
-	Enabled   *bool        `json:"enabled"`
-	Header    string       `json:"header"`
-	JSLib     string       `json:"jsLib"`
-	SearchURL string       `json:"searchUrl"`
-	Search    SearchRules  `json:"ruleSearch"`
-	Info      InfoRules    `json:"ruleBookInfo"`
-	TOC       TOCRules     `json:"ruleToc"`
-	Content   ContentRules `json:"ruleContent"`
+	URL        string       `json:"bookSourceUrl"`
+	Name       string       `json:"bookSourceName"`
+	Type       int          `json:"bookSourceType"`
+	Enabled    *bool        `json:"enabled"`
+	Header     string       `json:"header"`
+	JSLib      string       `json:"jsLib"`
+	SearchURL  string       `json:"searchUrl"`
+	ExploreURL string       `json:"exploreUrl"`
+	Search     SearchRules  `json:"ruleSearch"`
+	Explore    SearchRules  `json:"ruleExplore"`
+	Info       InfoRules    `json:"ruleBookInfo"`
+	TOC        TOCRules     `json:"ruleToc"`
+	Content    ContentRules `json:"ruleContent"`
 }
 
 type SearchRules struct {
@@ -57,6 +60,17 @@ type Chapter struct {
 	Cached   bool   `json:"cached,omitempty"`
 }
 
+type SourceImportReport struct {
+	Imported int      `json:"imported"`
+	Skipped  int      `json:"skipped"`
+	Errors   []string `json:"errors,omitempty"`
+}
+
+type ExploreKind struct {
+	Title string `json:"title"`
+	URL   string `json:"url"`
+}
+
 type Engine struct {
 	transport http.RoundTripper
 	clients   sync.Map
@@ -72,39 +86,117 @@ func (e *Engine) client(source Source) *http.Client {
 	return client.(*http.Client)
 }
 
-func parseSources(ctx context.Context, store *Store, input json.RawMessage) (int, error) {
+func (e *Engine) evictClient(sourceURL string) {
+	e.clients.Delete(sourceURL)
+}
+
+func parseSourcesDetailed(ctx context.Context, store *Store, input json.RawMessage) (SourceImportReport, error) {
 	var entries []json.RawMessage
 	raw := bytes.TrimSpace(input)
 	if len(raw) == 0 {
-		return 0, errInvalid
+		return SourceImportReport{}, errInvalid
 	}
 	if raw[0] == '[' {
 		if err := json.Unmarshal(raw, &entries); err != nil {
-			return 0, errInvalid
+			return SourceImportReport{}, errInvalid
 		}
 	} else {
 		entries = []json.RawMessage{raw}
 	}
 	if len(entries) == 0 || len(entries) > 1024 {
-		return 0, errInvalid
+		return SourceImportReport{}, errInvalid
 	}
 	tx, err := store.BeginTx(ctx, nil)
 	if err != nil {
-		return 0, err
+		return SourceImportReport{}, err
 	}
 	defer tx.Rollback()
-	for _, entry := range entries {
+	report := SourceImportReport{}
+	for idx, entry := range entries {
 		var source Source
 		if err := json.Unmarshal(entry, &source); err != nil ||
 			!httpURL(source.URL) || strings.TrimSpace(source.Name) == "" || len(source.URL) > 8192 {
-			return 0, errInvalid
+			report.Skipped++
+			if len(report.Errors) < 20 {
+				label := strings.TrimSpace(source.Name)
+				if label == "" {
+					label = fmt.Sprintf("#%d", idx+1)
+				}
+				report.Errors = append(report.Errors, fmt.Sprintf("%s: 无效的书源格式或地址", label))
+			}
+			continue
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO sources(id,source) VALUES(?,?)
 			ON CONFLICT(id) DO UPDATE SET source=excluded.source`, source.URL, []byte(entry)); err != nil {
-			return 0, err
+			return SourceImportReport{}, err
 		}
+		report.Imported++
 	}
-	return len(entries), tx.Commit()
+	if report.Imported == 0 {
+		return report, errInvalid
+	}
+	return report, tx.Commit()
+}
+
+func parseSources(ctx context.Context, store *Store, input json.RawMessage) (int, error) {
+	report, err := parseSourcesDetailed(ctx, store, input)
+	return report.Imported, err
+}
+
+func (db *Store) deleteSource(ctx context.Context, id string) error {
+	if strings.TrimSpace(id) == "" {
+		return errInvalid
+	}
+	res, err := db.ExecContext(ctx, "DELETE FROM sources WHERE id=?", id)
+	if err != nil {
+		return err
+	}
+	if rows, _ := res.RowsAffected(); rows == 0 {
+		return errMissing
+	}
+	return nil
+}
+
+func (db *Store) toggleSource(ctx context.Context, id string, enabled bool) error {
+	if strings.TrimSpace(id) == "" {
+		return errInvalid
+	}
+	var raw []byte
+	err := db.QueryRowContext(ctx, "SELECT source FROM sources WHERE id=?", id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return errMissing
+	}
+	if err != nil {
+		return err
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return err
+	}
+	obj["enabled"] = enabled
+	updated, err := json.Marshal(obj)
+	if err != nil {
+		return err
+	}
+	_, err = db.ExecContext(ctx, "UPDATE sources SET source=? WHERE id=?", updated, id)
+	return err
+}
+
+func (db *Store) rawSources(ctx context.Context) ([]json.RawMessage, error) {
+	rows, err := db.QueryContext(ctx, "SELECT source FROM sources ORDER BY id")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := []json.RawMessage{}
+	for rows.Next() {
+		var raw []byte
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		result = append(result, json.RawMessage(bytes.Clone(raw)))
+	}
+	return result, rows.Err()
 }
 
 func (db *Store) source(ctx context.Context, id string) (Source, error) {
@@ -178,6 +270,30 @@ func absoluteURL(base, target string) string {
 	return resolved.String()
 }
 
+func (e *Engine) resolveSourceHeaders(ctx context.Context, source Source) (map[string]string, error) {
+	rawHeader := strings.TrimSpace(source.Header)
+	if rawHeader == "" {
+		return nil, nil
+	}
+	lower := strings.ToLower(rawHeader)
+	if strings.HasPrefix(lower, "@js:") || strings.HasPrefix(lower, "<js>") {
+		scope := &ruleScope{ctx: ctx, engine: e, source: source, base: source.URL}
+		evaluated, err := scope.string(nil, rawHeader)
+		if err != nil {
+			return nil, err
+		}
+		rawHeader = strings.TrimSpace(evaluated)
+		if rawHeader == "" {
+			return nil, nil
+		}
+	}
+	var headers map[string]string
+	if err := json.Unmarshal([]byte(rawHeader), &headers); err != nil {
+		return nil, errUnsupported
+	}
+	return headers, nil
+}
+
 func (e *Engine) fetch(ctx context.Context, source Source, base, address string) (string, string, error) {
 	target, raw := splitAddress(absoluteURL(base, address))
 	if target == "" {
@@ -202,11 +318,9 @@ func (e *Engine) fetch(ctx context.Context, source Source, base, address string)
 		return "", "", err
 	}
 	request.Header.Set("User-Agent", "Legado-Web/1.0")
-	if source.Header != "" {
-		var headers map[string]string
-		if err := json.Unmarshal([]byte(source.Header), &headers); err != nil {
-			return "", "", errUnsupported
-		}
+	if headers, err := e.resolveSourceHeaders(ctx, source); err != nil {
+		return "", "", err
+	} else {
 		for name, value := range headers {
 			request.Header.Set(name, value)
 		}
@@ -268,29 +382,56 @@ type ruleTarget struct {
 	rule  string
 }
 
+func extractRequestCharset(address string) string {
+	_, raw := splitAddress(address)
+	if raw == "" {
+		return ""
+	}
+	var opts struct {
+		Charset string `json:"charset"`
+	}
+	if json.Unmarshal([]byte(raw), &opts) == nil {
+		return strings.TrimSpace(opts.Charset)
+	}
+	return ""
+}
+
 func (e *Engine) search(ctx context.Context, source Source, key string) ([]Book, error) {
+	return e.searchPage(ctx, source, key, 1)
+}
+
+func (e *Engine) searchPage(ctx context.Context, source Source, key string, page int) ([]Book, error) {
 	if source.SearchURL == "" || source.Search.BookList == "" || source.Type != 0 {
 		return nil, errUnsupported
 	}
-	scope := &ruleScope{ctx: ctx, engine: e, source: source, base: source.URL, key: key, page: 1}
+	if page < 1 {
+		page = 1
+	}
+	pageStr := strconv.Itoa(page)
+	scope := &ruleScope{ctx: ctx, engine: e, source: source, base: source.URL, key: key, page: page}
 	address := source.SearchURL
+	encodedKey := encodeURICharset(key, extractRequestCharset(address))
 	var err error
 	if strings.HasPrefix(strings.ToLower(address), "@js:") || strings.HasPrefix(strings.ToLower(address), "<js>") {
 		address, err = scope.string(nil, address)
 	} else {
-		address = strings.ReplaceAll(address, "{{key}}", url.QueryEscape(key))
+		address = strings.ReplaceAll(address, "{{key}}", encodedKey)
+		address = strings.ReplaceAll(address, "{{page}}", pageStr)
 		address, err = scope.expand(address, nil)
 	}
 	if err != nil {
 		return nil, err
 	}
-	address = strings.ReplaceAll(address, "searchKey", url.QueryEscape(key))
-	address = strings.ReplaceAll(address, "searchPage", "1")
+	address = strings.ReplaceAll(address, "searchKey", encodedKey)
+	address = strings.ReplaceAll(address, "searchPage", pageStr)
+	return e.runBookList(scope, address, source.Search)
+}
+
+func (e *Engine) runBookList(scope *ruleScope, address string, rules SearchRules) ([]Book, error) {
 	text, err := scope.load(e, address)
 	if err != nil {
 		return nil, err
 	}
-	rules := source.Search
 	rows, err := scope.selectValues(text, strings.TrimPrefix(rules.BookList, "-"))
 	if err != nil {
 		return nil, err
@@ -300,7 +441,7 @@ func (e *Engine) search(ctx context.Context, source Source, key string) ([]Book,
 		if len(results) >= 100 {
 			break
 		}
-		book := Book{Origin: source.URL, OriginName: source.Name}
+		book := Book{Origin: scope.source.URL, OriginName: scope.source.Name}
 		if err := scope.copyRules(row, ruleTarget{&book.Name, rules.Name}, ruleTarget{&book.Author, rules.Author},
 			ruleTarget{&book.BookURL, rules.BookURL}, ruleTarget{&book.CoverURL, rules.CoverURL},
 			ruleTarget{&book.Intro, rules.Intro}, ruleTarget{&book.Kind, rules.Kind}); err != nil {
@@ -313,6 +454,88 @@ func (e *Engine) search(ctx context.Context, source Source, key string) ([]Book,
 		}
 	}
 	return results, nil
+}
+
+func (e *Engine) exploreKinds(ctx context.Context, source Source) ([]ExploreKind, error) {
+	raw := strings.TrimSpace(source.ExploreURL)
+	if raw == "" {
+		return nil, nil
+	}
+	lower := strings.ToLower(raw)
+	if strings.HasPrefix(lower, "@js:") || strings.HasPrefix(lower, "<js>") {
+		scope := &ruleScope{ctx: ctx, engine: e, source: source, base: source.URL}
+		evaluated, err := scope.string(nil, raw)
+		if err != nil {
+			return nil, err
+		}
+		raw = strings.TrimSpace(evaluated)
+	}
+	if strings.HasPrefix(raw, "[") {
+		var kinds []ExploreKind
+		if err := json.Unmarshal([]byte(raw), &kinds); err == nil {
+			filtered := make([]ExploreKind, 0, len(kinds))
+			for _, k := range kinds {
+				if strings.TrimSpace(k.Title) != "" && strings.TrimSpace(k.URL) != "" {
+					filtered = append(filtered, k)
+				}
+			}
+			return filtered, nil
+		}
+	}
+	var kinds []ExploreKind
+	for _, entry := range strings.FieldsFunc(raw, func(r rune) bool { return r == '\n' || r == '&' && strings.Contains(raw, "::") && !strings.Contains(raw, "?") }) {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		title, target, ok := strings.Cut(entry, "::")
+		title, target = strings.TrimSpace(title), strings.TrimSpace(target)
+		if ok && title != "" && target != "" {
+			kinds = append(kinds, ExploreKind{Title: title, URL: target})
+		}
+	}
+	return kinds, nil
+}
+
+func mergeExploreRules(explore, search SearchRules) SearchRules {
+	pick := func(a, b string) string {
+		if strings.TrimSpace(a) != "" {
+			return a
+		}
+		return b
+	}
+	return SearchRules{
+		BookList: pick(explore.BookList, search.BookList),
+		Name:     pick(explore.Name, search.Name),
+		Author:   pick(explore.Author, search.Author),
+		BookURL:  pick(explore.BookURL, search.BookURL),
+		CoverURL: pick(explore.CoverURL, search.CoverURL),
+		Intro:    pick(explore.Intro, search.Intro),
+		Kind:     pick(explore.Kind, search.Kind),
+	}
+}
+
+func (e *Engine) explore(ctx context.Context, source Source, exploreURL string, page int) ([]Book, error) {
+	rules := mergeExploreRules(source.Explore, source.Search)
+	if rules.BookList == "" || source.Type != 0 {
+		return nil, errUnsupported
+	}
+	if page < 1 {
+		page = 1
+	}
+	pageStr := strconv.Itoa(page)
+	scope := &ruleScope{ctx: ctx, engine: e, source: source, base: source.URL, page: page}
+	address := strings.ReplaceAll(strings.TrimSpace(exploreURL), "{{page}}", pageStr)
+	var err error
+	if strings.HasPrefix(strings.ToLower(address), "@js:") || strings.HasPrefix(strings.ToLower(address), "<js>") {
+		address, err = scope.string(nil, address)
+	} else {
+		address, err = scope.expand(address, nil)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return e.runBookList(scope, address, rules)
 }
 
 func (e *Engine) details(ctx context.Context, source Source, book Book) (Book, error) {
@@ -452,10 +675,20 @@ func (e *Engine) content(ctx context.Context, source Source, chapter Chapter, ne
 	}
 	body := strings.Join(sections, "\n")
 	if rules.ReplaceRegex != "" {
-		var err error
-		body, err = scope.string(body, "##"+strings.TrimPrefix(rules.ReplaceRegex, "##"))
-		if err != nil {
-			return "", err
+		for _, line := range strings.Split(strings.ReplaceAll(rules.ReplaceRegex, "\r\n", "\n"), "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" {
+				continue
+			}
+			ruleExpr := line
+			if !strings.HasPrefix(strings.ToLower(ruleExpr), "@js:") && !strings.HasPrefix(strings.ToLower(ruleExpr), "<js>") {
+				ruleExpr = "##" + strings.TrimPrefix(ruleExpr, "##")
+			}
+			var err error
+			body, err = scope.string(body, ruleExpr)
+			if err != nil {
+				return "", err
+			}
 		}
 	}
 	if strings.TrimSpace(body) == "" {

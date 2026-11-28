@@ -45,8 +45,17 @@ export const setApiEntryPoint = (
 // Http
 const getReadConfig = async (http_url = legado_http_entry_point) => {
   if (isStandaloneReader) {
-    try { return JSON.parse(localStorage.getItem('legado.go.readConfig') || '{}') as webReadConfig }
-    catch { return undefined }
+    let local: webReadConfig | undefined
+    try { local = JSON.parse(localStorage.getItem('legado.go.readConfig') || 'null') || undefined }
+    catch { local = undefined }
+    try {
+      const remote = await standalone.getReadConfig()
+      if (remote && Object.keys(remote).length > 0) {
+        localStorage.setItem('legado.go.readConfig', JSON.stringify(remote))
+        return remote
+      }
+    } catch { /* fall back to local cache */ }
+    return local
   }
   const { data } = await ajax.get<LeagdoApiResponse<string>>('getReadConfig', {
     baseURL: http_url.toString(),
@@ -61,7 +70,7 @@ const getReadConfig = async (http_url = legado_http_entry_point) => {
 const saveReadConfig = (config: webReadConfig) => {
   if (isStandaloneReader) {
     localStorage.setItem('legado.go.readConfig', JSON.stringify(config))
-    return Promise.resolve()
+    return standalone.saveReadConfig(config).catch(() => {})
   }
   return ajax.post<LeagdoApiResponse<string>>('saveReadConfig', config)
 }
@@ -223,7 +232,7 @@ const getProxyImageUrl = (
   src: string,
   width: number | `${number}`,
 ) => {
-  if (src.startsWith(legado_http_entry_point)) return src
+  if (src.startsWith(legado_http_entry_point) || src.startsWith('/api/v1/image')) return src
   return new URL(
     'image?path=' +
       encodeURIComponent(src) +

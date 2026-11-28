@@ -23,7 +23,10 @@
       <div v-if="isStandaloneReader" class="shelf-controls">
         <button type="button" @click="sourceFile?.click()">导入书源</button>
         <input ref="sourceFile" type="file" accept=".json,application/json" hidden @change="importSources">
+        <button type="button" @click="openSourceManager">书源管理</button>
         <button type="button" @click="editGroup()">新建分组</button>
+        <button type="button" @click="store.toggleNightTheme()">{{ isNight ? '浅色主题' : '深色主题' }}</button>
+        <button type="button" @click="logout">退出登录</button>
         <label for="shelf-group">书架分组</label>
         <select id="shelf-group" v-model="activeGroup">
           <option value="">全部</option>
@@ -34,6 +37,26 @@
           <button type="button" @click="removeGroup(selectedGroup)">移除分组</button>
         </template>
         <p v-if="shelfError" role="status">{{ shelfError }}</p>
+        <div v-if="sourceManagerOpen" class="source-panel">
+          <div class="source-panel-head">
+            <strong>书源列表（{{ managedSources.length }}）</strong>
+            <div class="source-panel-actions">
+              <a :href="standalone.exportSourcesUrl()" download="bookSources.json">导出 JSON</a>
+              <button type="button" @click="sourceManagerOpen = false">关闭</button>
+            </div>
+          </div>
+          <p v-if="sourceLoading" class="source-empty">加载中…</p>
+          <p v-else-if="!managedSources.length" class="source-empty">暂未导入书源</p>
+          <ul v-else class="source-list">
+            <li v-for="src in managedSources" :key="src.id">
+              <label class="source-toggle">
+                <input type="checkbox" :checked="src.enabled" @change="toggleSource(src, ($event.target as HTMLInputElement).checked)">
+                <span :title="src.id">{{ src.name }}</span>
+              </label>
+              <button type="button" class="source-del" @click="deleteSource(src)">删除</button>
+            </li>
+          </ul>
+        </div>
       </div>
       <div v-else class="bottom-wrapper">
         <div class="recent-wrapper">
@@ -111,7 +134,7 @@ import { Search as SearchIcon } from '@element-plus/icons-vue'
 import API, { legado_http_entry_point } from '@api'
 import { validatorHttpUrl } from '@/utils/utils'
 import type { Book, SeachBook } from '@/book'
-import { flushWebProgress, flushWebShelf, isStandaloneReader, standalone, type ShelfRecord, type StandaloneBook } from '@/api/standalone'
+import { flushWebProgress, flushWebShelf, isStandaloneReader, standalone, type ShelfRecord, type StandaloneBook, type StandaloneSource } from '@/api/standalone'
 
 const store = useBookStore()
 const isNight = computed(() => store.isNight)
@@ -141,6 +164,9 @@ const activeGroup = ref('')
 const selectedGroup = computed(() => groups.value.find(record => record.id === activeGroup.value))
 const sourceFile = ref<HTMLInputElement>()
 const shelfError = ref('')
+const sourceManagerOpen = ref(false)
+const sourceLoading = ref(false)
+const managedSources = ref<StandaloneSource[]>([])
 let refreshTimer: number | undefined
 const searchWord = ref('')
 const isSearching = ref(false)
@@ -184,13 +210,61 @@ async function importSources(event: Event) {
   const file = input.files?.[0]
   if (!file) return
   try {
-    const count = await standalone.importSources(JSON.parse((await file.text()).replace(/^\uFEFF/, '')))
-    ElMessage.success('已导入 ' + count + ' 条书源')
+    const result = await standalone.importSources(JSON.parse((await file.text()).replace(/^\uFEFF/, '')))
+    if (typeof result === 'number') {
+      ElMessage.success('已导入 ' + result + ' 条书源')
+    } else if (result.skipped > 0) {
+      ElMessage.warning(`已导入 ${result.imported} 条书源，跳过 ${result.skipped} 条无效书源`)
+    } else {
+      ElMessage.success('已导入 ' + result.imported + ' 条书源')
+    }
+    if (sourceManagerOpen.value) await loadManagedSources()
   } catch (error) {
     ElMessage.error(error instanceof Error ? error.message : '书源导入失败')
   } finally {
     input.value = ''
   }
+}
+
+async function openSourceManager() {
+  sourceManagerOpen.value = !sourceManagerOpen.value
+  if (sourceManagerOpen.value) await loadManagedSources()
+}
+
+async function loadManagedSources() {
+  sourceLoading.value = true
+  try {
+    managedSources.value = await standalone.sources()
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '读取书源列表失败')
+  } finally {
+    sourceLoading.value = false
+  }
+}
+
+async function toggleSource(src: StandaloneSource, enabled: boolean) {
+  try {
+    await standalone.toggleSource(src.id, enabled)
+    src.enabled = enabled
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '更新书源状态失败')
+    await loadManagedSources()
+  }
+}
+
+async function deleteSource(src: StandaloneSource) {
+  if (!await ElMessageBox.confirm(`确认删除书源「${src.name}」？`, '删除书源').catch(() => false)) return
+  try {
+    await standalone.deleteSource(src.id)
+    managedSources.value = managedSources.value.filter(item => item.id !== src.id)
+    ElMessage.success('已删除书源')
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '删除书源失败')
+  }
+}
+
+function logout() {
+  void standalone.logout()
 }
 
 async function editGroup(record?: ShelfRecord) {
@@ -568,6 +642,17 @@ onBeforeUnmount(() => window.clearInterval(refreshTimer))
   button { cursor: pointer; }
   .shelf-search { font-size: 12px; padding: 4px 6px; border: 0; }
   .standalone-empty { padding: 20px; color: #506661; line-height: 1.7; }
+  .source-panel { width: 100%; margin-top: 10px; padding: 10px; border: 1px solid #b8cbc2; border-radius: 10px; max-height: 260px; overflow: auto; }
+  .source-panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13px; }
+  .source-panel-actions { display: flex; align-items: center; gap: 8px; }
+  .source-panel-actions a { color: inherit; font-size: 12px; }
+  .source-panel-actions button { padding: 2px 8px; font-size: 12px; }
+  .source-empty { font-size: 13px; color: #5f756e; margin: 4px 0; }
+  .source-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+  .source-list li { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; }
+  .source-toggle { display: flex; align-items: center; gap: 6px; margin: 0 !important; width: auto !important; overflow: hidden; }
+  .source-toggle span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
+  .source-del { padding: 2px 6px; font-size: 12px; flex-shrink: 0; }
   :deep(.book) { background: #f9fbf9; border-radius: 16px; box-sizing: border-box; width: 100%; }
   :deep(.books-wrapper .wrapper) { grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); }
   &.night {

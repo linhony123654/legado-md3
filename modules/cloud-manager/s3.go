@@ -37,6 +37,7 @@ type objectStore interface {
 	list(context.Context, string, string, string) (page, error)
 	head(context.Context, string) (object, error)
 	get(context.Context, string) (io.ReadCloser, int64, error)
+	getRange(context.Context, string, string) (io.ReadCloser, int64, string, int, error)
 	put(context.Context, string, io.ReadSeeker, int64, string) error
 	copy(context.Context, string, string, string) (string, error)
 	remove(context.Context, string, string) error
@@ -127,15 +128,29 @@ func (s *s3Store) head(ctx context.Context, key string) (object, error) {
 }
 
 func (s *s3Store) get(ctx context.Context, key string) (io.ReadCloser, int64, error) {
-	result, err := s.readClient.GetObject(ctx, &s3.GetObjectInput{Bucket: s.bucket, Key: aws.String(key)})
+	body, size, _, _, err := s.getRange(ctx, key, "")
+	return body, size, err
+}
+
+func (s *s3Store) getRange(ctx context.Context, key, byteRange string) (io.ReadCloser, int64, string, int, error) {
+	input := &s3.GetObjectInput{Bucket: s.bucket, Key: aws.String(key)}
+	if strings.TrimSpace(byteRange) != "" {
+		input.Range = aws.String(strings.TrimSpace(byteRange))
+	}
+	result, err := s.readClient.GetObject(ctx, input)
 	if err != nil {
-		return nil, -1, err
+		return nil, -1, "", 0, err
 	}
 	size := int64(-1)
 	if result.ContentLength != nil {
 		size = *result.ContentLength
 	}
-	return result.Body, size, nil
+	contentRange := aws.ToString(result.ContentRange)
+	status := http.StatusOK
+	if contentRange != "" {
+		status = http.StatusPartialContent
+	}
+	return result.Body, size, contentRange, status, nil
 }
 
 func (s *s3Store) put(ctx context.Context, key string, input io.ReadSeeker, length int64, etag string) error {

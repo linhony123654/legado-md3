@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 type Progress struct {
@@ -143,6 +145,94 @@ func commitProgress(ctx context.Context, objects objectStore, book Book, candida
 		}
 		if len(body) > 256<<10 {
 			return nil, errors.New("cloud reading history exceeds size limit")
+		}
+		err = objects.put(ctx, progressKey(book), body, tag)
+		if errors.Is(err, errPrecondition) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return doc.Latest, nil
+	}
+	return nil, errPrecondition
+}
+
+// commitProgressOverwrite intentionally starts a new generation UUID so explicit backward jumps
+// or manual resume-point overwrites take precedence across Android and Web devices.
+func commitProgressOverwrite(ctx context.Context, objects objectStore, book Book, candidate Checkpoint, chapters []Chapter) (*Checkpoint, error) {
+	if !candidate.Progress.validFor(book) || !sameChapter(candidate.Progress, chapters) {
+		return nil, errCatalogue
+	}
+	if candidate.Generation == "" {
+		candidate.Generation = uuid.NewString()
+	}
+	for range 5 {
+		doc, tag, err := loadProgress(ctx, objects, book)
+		if err != nil {
+			return nil, err
+		}
+		current := doc.Latest
+		if current != nil {
+			doc.Previous = append([]Checkpoint{*current}, doc.Previous...)
+		}
+		slices.SortStableFunc(doc.Previous, func(a, b Checkpoint) int {
+			if a.SyncedAt == b.SyncedAt {
+				return 0
+			}
+			if a.SyncedAt > b.SyncedAt {
+				return -1
+			}
+			return 1
+		})
+		doc.Previous = slices.CompactFunc(doc.Previous, func(a, b Checkpoint) bool {
+			return a.Progress.compare(b.Progress) == 0 && a.Progress.Time == b.Progress.Time
+		})
+		if len(doc.Previous) > 29 {
+			doc.Previous = doc.Previous[:29]
+		}
+		doc.Latest = &candidate
+		if current != nil && (len(tag) < 3 || !strings.HasPrefix(tag, "\"") || !strings.HasSuffix(tag, "\"")) {
+			return current, errors.New("storage did not return a strong revision")
+		}
+		body, err := json.Marshal(doc)
+		if err != nil {
+			return nil, err
+		}
+		if len(body) > 256<<10 {
+			return nil, errors.New("cloud reading history exceeds size limit")
+		}
+		err = objects.put(ctx, progressKey(book), body, tag)
+		if errors.Is(err, errPrecondition) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		return doc.Latest, nil
+	}
+	return nil, errPrecondition
+}
+
+func clearProgressHistory(ctx context.Context, objects objectStore, book Book) (*Checkpoint, error) {
+	for range 5 {
+		doc, tag, err := loadProgress(ctx, objects, book)
+		if err != nil {
+			return nil, err
+		}
+		if doc.Latest == nil && len(doc.Previous) == 0 {
+			return nil, nil
+		}
+		if len(doc.Previous) == 0 {
+			return doc.Latest, nil
+		}
+		if len(tag) < 3 || !strings.HasPrefix(tag, "\"") || !strings.HasSuffix(tag, "\"") {
+			return doc.Latest, errors.New("storage did not return a strong revision")
+		}
+		doc.Previous = nil
+		body, err := json.Marshal(doc)
+		if err != nil {
+			return nil, err
 		}
 		err = objects.put(ctx, progressKey(book), body, tag)
 		if errors.Is(err, errPrecondition) {

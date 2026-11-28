@@ -49,9 +49,12 @@ type ShelfRecord struct {
 }
 
 type ShelfSnapshot struct {
-	Revision  int64         `json:"revision"`
-	Records   []ShelfRecord `json:"records"`
-	Conflicts []string      `json:"conflicts"`
+	Revision    int64           `json:"revision"`
+	Records     []ShelfRecord   `json:"records"`
+	Conflicts   []string        `json:"conflicts"`
+	BookOrder   *ShelfBookOrder `json:"bookOrder,omitempty"`
+	MarkSync    bool            `json:"markSync,omitempty"`
+	HistorySync bool            `json:"historySync,omitempty"`
 }
 
 type Store struct {
@@ -84,11 +87,67 @@ func openStore(filename string) (*Store, error) {
 		CREATE TABLE IF NOT EXISTS deferred_progress (
 			id TEXT NOT NULL, checkpoint TEXT NOT NULL, PRIMARY KEY(id,checkpoint)
 		);
+		CREATE TABLE IF NOT EXISTS shelf_order (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			seq INTEGER NOT NULL DEFAULT 0,
+			revision TEXT NOT NULL,
+			arranged INTEGER NOT NULL DEFAULT 0,
+			books TEXT NOT NULL DEFAULT '[]'
+		);
+		CREATE TABLE IF NOT EXISTS reading_marks (
+			key TEXT PRIMARY KEY,
+			book_id TEXT NOT NULL,
+			revision TEXT NOT NULL,
+			version INTEGER NOT NULL,
+			mark TEXT,
+			updated_at INTEGER NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_reading_marks_book ON reading_marks(book_id);
+		CREATE TABLE IF NOT EXISTS reading_sessions (
+			id TEXT PRIMARY KEY,
+			book_id TEXT NOT NULL,
+			device TEXT NOT NULL,
+			origin TEXT NOT NULL,
+			start_ms INTEGER NOT NULL,
+			end_ms INTEGER NOT NULL,
+			chapter INTEGER NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_reading_sessions_start ON reading_sessions(start_ms DESC, id DESC);
+		CREATE TABLE IF NOT EXISTS reading_meta (
+			key TEXT PRIMARY KEY,
+			value TEXT NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS read_config (
+			id INTEGER PRIMARY KEY CHECK (id = 1),
+			config TEXT NOT NULL
+		);
 	`); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return &Store{DB: db}, nil
+}
+
+func (db *Store) loadReadConfig(ctx context.Context) (json.RawMessage, error) {
+	var raw string
+	err := db.QueryRowContext(ctx, "SELECT config FROM read_config WHERE id=1").Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return json.RawMessage(raw), nil
+}
+
+func (db *Store) saveReadConfig(ctx context.Context, raw json.RawMessage) error {
+	if !json.Valid(raw) || len(raw) > 32<<10 {
+		return errInvalid
+	}
+	_, err := db.ExecContext(ctx,
+		"INSERT INTO read_config(id,config) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET config=excluded.config",
+		string(raw))
+	return err
 }
 
 func httpURL(value string) bool {
