@@ -23,14 +23,16 @@ Design 3 风格重构版本。
 
 - [S3、网盘书库与存储管理](docs/tutorial/cloud-storage.md) 包含 S3 容器设置（兼容 SigV4 `x-amz-security-token`、虚拟主机样式与分页列举）、WebDAV 递归建目录、备份与章节缓存同步，以及网盘书籍导入。
 - [云端进度](docs/tutorial/cloud-storage.md#云端阅读进度) 支持在 WebDAV 或 S3 续读、断网待传补传，并可随时回看历史位置。
+  - **Single-device sequential progress coalescing**: Continuous forward reading on the same device overwrites the active resume entry in place (keeping a single clean continue-reading checkpoint), retaining historical snapshots only on cross-device switches, large chapter jumps, or manual rollback overrides across Android and Go `web-reader`.
 - [独立 Go 网页版阅读](modules/web-reader/README.md) 提供浏览器阅读、安卓书架/排序/书签笔记/阅读历史跨端同步、书源管理与在线换源、发现页、内联章节图片与 S3/WebDAV 进度缓存。
 - [Go 云端文件管理](modules/cloud-manager/README.md) 提供 S3/WebDAV 文件浏览、目录新建、批量移动与回收站、HTTP `Range` 下载、服务端搜索、缩略图网格与 `@font-face` 字体实时预览，并附带 [Docker Compose 一键部署](deploy/compose.yaml)。
+- **Apple Liquid Glass Theme Engine (iOS 26 HIG)** (*Settings → Appearance → Theme Style → Liquid Glass*): Independent selectable Compose theme engine (`ComposeEngine.LiquidGlass`, keeping Material / Miuix / Mochi / COUI untouched) following Apple HIG control-layer vs. content-layer separation. On Android 13+ (API 33+), floating navigation bars, top orbs, search orbs, popovers, sliding bookshelf category pills, concentric sheets/dialogs, and the Reader floating bar use real-time AGSL `RuntimeShader` + `RenderEffect` backdrop sampling with calibrated outer-rim lens refraction (`8.5–14dp`), distortion-free centers, optional RGB chromatic dispersion, 45° directional specular rim highlights, low-damping spring Liquid Pill physics with full-bar horizontal drag scrubbing, and interactive liquid droplet switches/sliders. Supports Light, Dark (with synchronized white status/navigation bar icons even under Light system mode), and OLED True Black modes, with frosted-glass graceful fallback on Android 8–12 (API 26–32).
 - **动效阅读皮肤**（阅读菜单 → 样式 → 动效阅读皮肤）：内置 5 套原创国风/夜读动态皮肤（青竹玉韵、樱落微风、水墨烟雨、星夜萤火、金秋枫笺），默认「仅章首」无干扰模式（仅每章第 1 页标题留白处优雅绽放并定时静息，第 2 页起自动淡出），支持「保留我原来的阅读背景图」、从已有背景图直选或导入自定义图片/GIF/WebP/循环 MP4、智能提取日夜菜单色板、专属自定义皮肤管理列表及 `.legadoskin.zip` 皮肤包导入导出。
 - **实验室动效增强**（设置 → 实验室 → 启用实验室 → 动效增强）：提供 4 种书籍开合动效（3D 书脊翻开、流体弹簧缩放、光晕圆形展开、丝滑视差浮升）、3 种全局页面转场增强、3 档动效速度、书架封面弹性按压反馈与设置页内实时预览卡。
 - **排版与翻页增强**：移植上游 `<ruby>` 注音排版及缓存升级；[翻页动画](docs/guide/reading.md#翻页动画) 介绍水波纹和横向涟漪的单本及全局设置；Material 主题的顶栏操作菜单与单选菜单共用圆角浮层。
 - [变更记录](CHANGELOG.md) 汇总当前移植分支的完整功能和修复。
 
-_Updated: 2026-11-28 18:39 +08:00 · Gemini 4 Neon_
+_Updated: 2026-11-29 19:31 +08:00 · Gemini 4 Neon_
 
 ## ✨ 分支特性
 

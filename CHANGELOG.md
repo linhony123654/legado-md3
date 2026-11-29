@@ -4,6 +4,7 @@
 
 ### 新增
 
+- **Apple Liquid Glass Theme Engine & HIG Control-Layer Unification** (*Settings → Appearance → Theme Style → Liquid Glass*): Added an independent selectable `ComposeEngine.LiquidGlass` engine (preserving Material / Miuix / Mochi / COUI) with reusable `LiquidGlassSurface` / `LiquidGlassPill` primitives (`Regular` & `Subtle` tiers), real-time AGSL `RuntimeShader` + `RenderEffect` outer-rim lens refraction (`8.5–14dp`) and optional RGB chromatic dispersion on Android 13+, 45° directional specular rim highlights vs. restrained content-layer card borders, spring-physics horizontal Liquid Pill bottom bar with full-bar horizontal drag scrubbing, sliding bookshelf category pill, spring-scaling glass popovers, concentric `28dp` bottom sheets & dialogs with Android 12+ `FLAG_BLUR_BEHIND`, live Reader floating menu refraction, interactive liquid droplet switches & sliders, 4 dedicated Theme Settings controls (Apple palette toggle, 0–100% refraction slider, power-saving glass mode, ambient gradient canvas), Light / Dark / OLED True Black support with synchronized white dark-mode status/navigation bar icons, and API 26–32 frosted-glass fallback.
 - **章首限定动效阅读皮肤**（阅读菜单 → 样式 → 动效阅读皮肤）：内置 5 套原创日夜护眼动态皮肤（青竹玉韵、樱落微风、水墨烟雨、星夜萤火、金秋枫笺），默认仅在每章第 1 页标题留白处呈现并定时静息、正文页零干扰；支持「保留我原来的阅读背景图」、从已有背景图直选或导入自定义图片/GIF/WebP/静音循环 MP4、自动提取日夜菜单配色、专属自定义皮肤管理列表及 `.legadoskin.zip` 皮肤包安全导入导出。
 - **实验室动效增强**（设置 → 实验室 → 动效增强）：新增 4 种书籍开合动效（3D 书脊翻开、流体弹簧缩放、光晕圆形展开、丝滑视差浮升）、3 种全局页面转场增强、3 档动效速度、书架封面弹性按压反馈与实时预览卡。
 - **跨端同步与自托管增强**：Go `web-reader` 与 Vue 前端补齐书架排序、书签/笔记、阅读历史三项跨端同步协议，支持书源管理/换源/发现页、章节内联图片代理、PWA 清单与规则引擎升级；Go `cloud-manager` 新增目录新建、批量移动与回收站操作、HTTP `Range` 下载、服务端搜索与 `@font-face` 字体预览；新增 `deploy/compose.yaml` 与双服务 Dockerfile。
@@ -11,11 +12,12 @@
 
 ### 优化与修复
 
+- **Single-device sequential reading progress coalescing**: Normal forward reading on the same device now overwrites the previous active checkpoint directly (keeping 1 clean resume entry), recording historical snapshots only on cross-device switches, large chapter jumps, or manual rollback overrides across Android and Go `web-reader`.
 - 多设备续读默认保留最远进度；断网时保存待传位置，重新联网或打开应用后补传，手动覆盖云端续读点后旧位置仍可在「云端进度」回看。
 - 修复真实 S3（SigV4 `x-amz-security-token`、虚拟主机样式、分页列举）与 WebDAV 递归建目录兼容性问题，完善缓存管理本地源文件与云端快照清理。
 - 优化跨端同步节能策略、细粒度并发锁、热路径缓存与渲染性能；修复私密阅读记录泄露、Web 同名不同源进度串写及误选 ZIP 恢复校验。
 
-_Updated: 2026-11-28 18:39 +08:00 · Gemini 4 Neon_
+_Updated: 2026-11-29 19:31 +08:00 · Gemini 4 Neon_
 
 ## 1.1.1
 

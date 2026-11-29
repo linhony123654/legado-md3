@@ -36,7 +36,8 @@ This repository builds on [HapeLee/legado-with-MD3](https://github.com/HapeLee/l
 
 Porting version 1.1.2 is based on upstream 3.26.29 and includes selected fixes and interaction improvements from 3.26.30. The app checks this repository for updates.
 
-- **Cloud Storage & Progress Sync**: S3-compatible backup & object storage (with SigV4 `x-amz-security-token`, virtual-hosted style, and paginated listing), WebDAV recursive directory creation, cross-device reading progress & offline queue replay, chapter cache sync, and cloud library import. [Setup guide (Chinese)](docs/tutorial/cloud-storage.md).
+- **Cloud Storage & Progress Sync**: S3-compatible backup & object storage (with SigV4 `x-amz-security-token`, virtual-hosted style, and paginated listing), WebDAV recursive directory creation, cross-device reading progress & offline queue replay (with single-device sequential forward reading overwriting the active resume checkpoint in place while preserving history snapshots on device switches, large chapter jumps, or manual rollbacks across Android and Go `web-reader`), chapter cache sync, and cloud library import. [Setup guide (Chinese)](docs/tutorial/cloud-storage.md).
+- **Apple Liquid Glass Theme Engine (iOS 26 HIG)** (*Settings → Appearance → Theme Style → Liquid Glass*): Independent selectable Compose theme engine (`ComposeEngine.LiquidGlass`, keeping existing Material / Miuix / Mochi / COUI engines unchanged) built around Apple HIG control-layer vs. content-layer separation. On Android 13+ (API 33+), floating navigation bars, top action orbs, search orbs, spring popovers, sliding bookshelf category pills, concentric bottom sheets/dialogs, and the Reader floating bar render real-time AGSL `RuntimeShader` + `RenderEffect` backdrop refraction (`8.5–14dp` outer-rim bending with distortion-free centers), optional RGB chromatic dispersion, 45° directional specular rim highlights, spring-physics horizontal Liquid Pill dragging, and interactive liquid switches/sliders. Supports Light, Dark (with white status/navigation bar icons even when system theme is Light), and OLED True Black modes, with frosted-glass fallback on Android 8–12 (API 26–32).
 - **Self-Hosted Go Companion Services & Docker**:
   - [Standalone Go Web Reader](modules/web-reader/README.md) with Android bookshelf, shelf-order, bookmarks/notes, and reading-history sync, source management, change-source, explore feed, inline chapter images, and S3/WebDAV progress & cache integration.
   - [Go Cloud Manager](modules/cloud-manager/README.md) for WebDAV/S3 browsing, folder creation, batch move/trash/restore/purge, HTTP `Range` downloads, server-side search, thumbnail grid, and live `@font-face` font previews.
@@ -61,7 +62,7 @@ python3 scripts/prepare-ui-forks.py
 - Run `./gradlew verifyConfigArchitecture` for config/DAO boundary checks and `./gradlew :app:testAppCoreDebugPureJvmUnitTest` for fast parallel pure-JVM unit tests.
 - See [UI fork build notes](docs/dev/ui-fork-builds.md) and [deploy/compose.yaml](deploy/compose.yaml) for CI and Docker self-hosting details.
 
-_Updated: 2026-11-28 18:39 +08:00 · Gemini 4 Neon_
+_Updated: 2026-11-29 19:31 +08:00 · Gemini 4 Neon_
 
 ## ✨ Branch Features
 
@@ -124,6 +125,7 @@ support:
 
 * [gedoor/legado](https://github.com/gedoor/legado) *(the legendary original project)*
 * [Luoyacheng/legado](https://github.com/Luoyacheng/legado) *(providing extended features)*
+* [Kyant0/AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) *(customizable Liquid Glass AGSL backdrop/lens refraction library for Compose)*
 * [komikku-app/komikku](https://github.com/komikku-app/komikku) *(UI inspiration and Compose
   components)*
 * [FoedusProgramme/Gramophone](https://github.com/FoedusProgramme/Gramophone) *(UI inspiration and
@@ -133,6 +135,8 @@ support:
 * [Calvin-LL/Reorderable](https://github.com/Calvin-LL/Reorderable) *(drag-and-drop reordering for
   Jetpack Compose)*
 * And many more open-source projects...
+
+_Updated: 2026-11-29 19:31 +08:00 · Gemini 4 Neon_
 
 ---
 
