@@ -48,7 +48,7 @@ fun AppIconButton(
                 content = content
             )
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             IconButton(
                 onClick = onClick,
                 modifier = modifier,

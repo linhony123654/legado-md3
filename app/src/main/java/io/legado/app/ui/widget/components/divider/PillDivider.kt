@@ -40,7 +40,7 @@ fun PillDivider(
                 )
             }
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             Box(
                 modifier = modifier
                     .fillMaxWidth()

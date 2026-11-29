@@ -14,6 +14,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,7 +68,19 @@ fun GlassTopAppBar(
         return
     }
 
-    val background = modifier.background(color = GlassTopAppBarDefaults.containerColor())
+    val isLiquidGlass = composeEngine == ComposeEngine.LiquidGlass
+    val background = if (isLiquidGlass) {
+        val baseBg = LegadoTheme.colorScheme.background
+        modifier.background(
+            Brush.verticalGradient(
+                0f to baseBg.copy(alpha = 0.94f),
+                0.76f to baseBg.copy(alpha = 0.86f),
+                1f to Color.Transparent,
+            )
+        )
+    } else {
+        modifier.background(color = GlassTopAppBarDefaults.containerColor())
+    }
     val finalModifier = hazeState?.let { background.responsiveHazeEffect(state = it) } ?: background
 
     Column(modifier = finalModifier) {

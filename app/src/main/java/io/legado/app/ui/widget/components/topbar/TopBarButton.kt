@@ -110,9 +110,11 @@ enum class TopBarButtonStyle(val storageValue: String) {
 internal val LocalTopBarMergeState = staticCompositionLocalOf { false }
 
 @Composable
-private fun currentTopBarButtonStyle(): TopBarButtonStyle =
-    if (LegadoTheme.composeEngine == ComposeEngine.Coui) TopBarButtonStyle.Plain
-    else TopBarButtonStyle.fromStorage(LocalAppUiConfiguration.current.theme.topBarButtonStyle)
+private fun currentTopBarButtonStyle(): TopBarButtonStyle = when (LegadoTheme.composeEngine) {
+    ComposeEngine.Coui -> TopBarButtonStyle.Plain
+    ComposeEngine.LiquidGlass -> TopBarButtonStyle.LiquidGlass
+    else -> TopBarButtonStyle.fromStorage(LocalAppUiConfiguration.current.theme.topBarButtonStyle)
+}
 
 private val TopBarButtonStyle.seriesStyle: SeriesIconButtonStyle
     get() = when (this) {
@@ -182,7 +184,7 @@ internal fun TopBarActionsRow(
     content: @Composable RowScope.() -> Unit
 ) {
     val engine = LegadoTheme.composeEngine
-    if (engine != ComposeEngine.Material) {
+    if (engine != ComposeEngine.Material && engine != ComposeEngine.LiquidGlass) {
         Row(
             modifier = modifier,
             horizontalArrangement = if (engine == ComposeEngine.Mochi) Arrangement.spacedBy(8.dp)
@@ -457,7 +459,9 @@ fun TopBarNavigationButton(
         onClick = onClick,
         imageVector = imageVector,
         contentDescription = contentDescription,
-        modifier = if (LegadoTheme.composeEngine == ComposeEngine.Material) {
+        modifier = if (LegadoTheme.composeEngine == ComposeEngine.Material ||
+            LegadoTheme.composeEngine == ComposeEngine.LiquidGlass
+        ) {
             modifier.padding(horizontal = 12.dp)
         } else modifier,
     )

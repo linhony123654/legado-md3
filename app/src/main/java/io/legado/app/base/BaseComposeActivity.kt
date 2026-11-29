@@ -10,6 +10,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -142,11 +143,17 @@ abstract class BaseComposeActivity(
 
     open fun setupSystemBar() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        val isDark = appUiConfigurationGateway.currentConfiguration.isDarkTheme
+        val isLightBar = !isDark
 
         setStatusBarColorAuto(
-            themeColor(com.google.android.material.R.attr.colorSurface),
+            if (isDark) android.graphics.Color.BLACK else android.graphics.Color.WHITE,
             true
         )
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = isLightBar
+            isAppearanceLightNavigationBars = isLightBar
+        }
 
         toggleSystemBar(appUiConfigurationGateway.currentConfiguration.appShell.showStatusBar)
     }
@@ -182,9 +189,14 @@ abstract class BaseComposeActivity(
             ComposeEngine.Miuix -> {
                 MiuixTheme.colorScheme.surface
             }
-            ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+            ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
                 LegadoTheme.colorScheme.background
             }
+        }
+        val isDark = LegadoTheme.isDark
+        val composeEngine = LegadoTheme.composeEngine
+        LaunchedEffect(isDark, composeEngine) {
+            setupSystemBar()
         }
         SideEffect {
             if (!hasWindowBgImage) {

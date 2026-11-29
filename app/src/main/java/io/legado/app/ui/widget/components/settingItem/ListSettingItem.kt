@@ -130,7 +130,7 @@ fun DropdownListSettingItem(
                 }
             }
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
 
             val currentEntry =
                 displayEntries.getOrNull(entryValues.indexOf(selectedValue)) ?: selectedValue

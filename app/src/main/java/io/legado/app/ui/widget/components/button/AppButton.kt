@@ -8,6 +8,8 @@ import androidx.compose.ui.Modifier
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LegadoTheme.composeEngine
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassButton
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassButtonStyle
 import io.legado.app.ui.widget.components.mochi.AppMochiButton
 import ui.feice.mochi.basic.MochiButtonStyle
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
@@ -34,6 +36,16 @@ fun PrimaryButton(
         }
         ComposeEngine.Mochi -> {
             AppMochiButton(onClick, modifier, enabled, text, MochiButtonStyle.Filled)
+        }
+        ComposeEngine.LiquidGlass -> {
+            LiquidGlassButton(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                style = LiquidGlassButtonStyle.Filled,
+            ) {
+                Text(text = text, style = LegadoTheme.typography.labelLarge)
+            }
         }
         ComposeEngine.Material, ComposeEngine.Coui -> {
             Button(
@@ -67,6 +79,16 @@ fun SecondaryButton(
         }
         ComposeEngine.Mochi -> {
             AppMochiButton(onClick, modifier, enabled, text, MochiButtonStyle.Outlined)
+        }
+        ComposeEngine.LiquidGlass -> {
+            LiquidGlassButton(
+                onClick = onClick,
+                modifier = modifier,
+                enabled = enabled,
+                style = LiquidGlassButtonStyle.Outlined,
+            ) {
+                Text(text = text, style = LegadoTheme.typography.labelLarge)
+            }
         }
         ComposeEngine.Material, ComposeEngine.Coui -> {
             OutlinedButton(

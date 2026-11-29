@@ -49,6 +49,10 @@ data class ThemeSettings(
     /** Legacy value for older builds. Current top bars use [useHyperOs4Components]. */
     val miuixTopBarLiquidGlass: Boolean = false,
     val useHyperOs4Components: Boolean = false,
+    val liquidGlassRefractionStrength: Int = 65,
+    val liquidGlassPowerSaveMode: Boolean = false,
+    val liquidGlassAmbientBackground: Boolean = true,
+    val liquidGlassUseApplePalette: Boolean = true,
     val bookInfoFollowCoverColor: Boolean = true,
     val bookInfoNetworkCoverBackground: String = "on",
     val bookInfoDefaultCoverBackground: String = "on",

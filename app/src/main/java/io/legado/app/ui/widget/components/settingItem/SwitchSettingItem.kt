@@ -40,7 +40,7 @@ fun SwitchSettingItem(
                 enabled = enabled,
             )
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             SettingItem(
                 title = title,
                 description = description,

@@ -169,7 +169,7 @@ fun SearchScreen(
         ComposeEngine.Miuix, ComposeEngine.Coui -> {
             GlassTopAppBarDefaults.defaultScrollBehavior()
         }
-        ComposeEngine.Material, ComposeEngine.Mochi -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.LiquidGlass -> {
             M3GlassScrollBehavior(TopAppBarDefaults.enterAlwaysScrollBehavior())
         }
     }

@@ -51,9 +51,15 @@ object ThemeEngine {
         composeEngine: ComposeEngine = ComposeEngine.Material,
         /** COUI 关闭「自定义主题色」时由引擎内置 CouiPresets 接管；开启时按 mode 正常解析。 */
         useBuiltInPalette: Boolean = false,
+        /** 液态玻璃引擎开启「苹果原生配色」时使用内置 iOS 26 浅/深色语义色板。 */
+        useLiquidGlassApplePalette: Boolean = false,
     ): ColorScheme {
         val resolvedMode = resolveMode(mode = mode, forceOpaque = forceOpaque)
         val baseColorScheme = if (
+            composeEngine == ComposeEngine.LiquidGlass && useLiquidGlassApplePalette
+        ) {
+            liquidGlassDefaultColorScheme(darkTheme, isAmoled)
+        } else if (
             composeEngine == ComposeEngine.Coui && useBuiltInPalette &&
             resolvedMode == AppThemeMode.Dynamic && ThemeResolver.isCouiSupported()
         ) {

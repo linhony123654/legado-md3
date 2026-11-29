@@ -139,25 +139,32 @@ fun ThemeConfigScreen(
                 val isCouiEngine = remember(composeEngine) {
                     composeEngine == ComposeEngine.Coui
                 }
+                val isLiquidGlassEngine = remember(composeEngine) {
+                    composeEngine == ComposeEngine.LiquidGlass
+                }
+                val hideCustomPaletteForLiquidGlass =
+                    isLiquidGlassEngine && theme.liquidGlassUseApplePalette
                 // Miuix / COUI 未启用自定义主题色时配色由引擎内置方案决定，
                 // 不显示项目自绘色板预览卡，也不提供主题配色列表。
                 val useBuiltInPaletteEngine = isMiuixEngine || isCouiEngine
                 val isDarkTheme = LegadoTheme.isDark
 
                 if (!useBuiltInPaletteEngine) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        ThemeCard(
-                            context = context,
-                            value = theme.appTheme,
-                            isDark = isDarkTheme,
-                            isAmoled = theme.isPureBlack,
-                            paletteStyle = theme.paletteStyle,
-                            customLightSeedColor = theme.customPrimary,
-                            customNightSeedColor = theme.customNightPrimary
-                        )
+                    if (!hideCustomPaletteForLiquidGlass) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            ThemeCard(
+                                context = context,
+                                value = theme.appTheme,
+                                isDark = isDarkTheme,
+                                isAmoled = theme.isPureBlack,
+                                paletteStyle = theme.paletteStyle,
+                                customLightSeedColor = theme.customPrimary,
+                                customNightSeedColor = theme.customNightPrimary
+                            )
+                        }
                     }
                 }
 
@@ -216,19 +223,21 @@ fun ThemeConfigScreen(
                         // 首项（appTheme == "0"）恒为「动态取色」：COUI 开启自定义主题色后
                         // 也真正走系统动态取色，不再替换成引擎内置预设的别名。
                         if (!useBuiltInPaletteEngine || theme.useMiuixMonet) {
-                            val visibleThemes = themes.filter { (_, value) ->
-                                value != "4" || state.showEInkTheme
-                            }
-                            SearchableSetting("theme.theme") {
-                                DropdownListSettingItem(
-                                    title = stringResource(R.string.theme),
-                                    selectedValue = theme.appTheme,
-                                    displayEntries = visibleThemes.map { it.first }.toTypedArray(),
-                                    entryValues = visibleThemes.map { it.second }.toTypedArray(),
-                                    onValueChange = { value ->
-                                        onIntent(ThemeConfigIntent.SelectTheme(value))
-                                    }
-                                )
+                            if (!hideCustomPaletteForLiquidGlass) {
+                                val visibleThemes = themes.filter { (_, value) ->
+                                    value != "4" || state.showEInkTheme
+                                }
+                                SearchableSetting("theme.theme") {
+                                    DropdownListSettingItem(
+                                        title = stringResource(R.string.theme),
+                                        selectedValue = theme.appTheme,
+                                        displayEntries = visibleThemes.map { it.first }.toTypedArray(),
+                                        entryValues = visibleThemes.map { it.second }.toTypedArray(),
+                                        onValueChange = { value ->
+                                            onIntent(ThemeConfigIntent.SelectTheme(value))
+                                        }
+                                    )
+                                }
                             }
                         }
                     } else {
@@ -283,11 +292,13 @@ fun ThemeConfigScreen(
                         )
                     }
                     if (theme.appTheme == "12" && (!useBuiltInPaletteEngine || theme.useMiuixMonet)) {
-                        SearchableSetting("theme.custom_theme_colors") {
-                            ClickableSettingItem(
-                                title = stringResource(R.string.custom_theme_colors),
-                                onClick = onNavigateToCustomTheme
-                            )
+                        if (!hideCustomPaletteForLiquidGlass) {
+                            SearchableSetting("theme.custom_theme_colors") {
+                                ClickableSettingItem(
+                                    title = stringResource(R.string.custom_theme_colors),
+                                    onClick = onNavigateToCustomTheme
+                                )
+                            }
                         }
                     }
                     SearchableSetting("theme.compose_engine") {
@@ -328,6 +339,65 @@ fun ThemeConfigScreen(
                                             miuixTopBarLiquidGlass = enabled,
                                         )
                                     }
+                                },
+                            )
+                        }
+                    }
+                    if (isLiquidGlassEngine) {
+                        SearchableSetting("theme.liquid_glass_apple_palette") {
+                            SwitchSettingItem(
+                                title = stringResource(R.string.liquid_glass_apple_palette),
+                                description = stringResource(R.string.liquid_glass_apple_palette_summary),
+                                checked = theme.liquidGlassUseApplePalette,
+                                onCheckedChange = { enabled ->
+                                    updateTheme { it.copy(liquidGlassUseApplePalette = enabled) }
+                                },
+                            )
+                        }
+                        SearchableSetting("theme.liquid_glass_refraction_strength") {
+                            val liveRefractionSupported = ThemeResolver.isBlurSupported()
+                            SliderSettingItem(
+                                title = stringResource(R.string.liquid_glass_refraction_strength),
+                                description = stringResource(
+                                    if (liveRefractionSupported) {
+                                        R.string.liquid_glass_refraction_strength_summary
+                                    } else {
+                                        R.string.liquid_glass_refraction_strength_fallback_summary
+                                    },
+                                ),
+                                valueLabel = { value ->
+                                    resources.getString(
+                                        R.string.liquid_glass_refraction_strength_value,
+                                        value.toInt(),
+                                    )
+                                },
+                                value = theme.liquidGlassRefractionStrength.toFloat(),
+                                defaultValue = 65f,
+                                valueRange = 0f..100f,
+                                onValueChange = { value ->
+                                    updateTheme {
+                                        it.copy(liquidGlassRefractionStrength = value.toInt().coerceIn(0, 100))
+                                    }
+                                },
+                            )
+                        }
+                        SearchableSetting("theme.liquid_glass_power_save") {
+                            SwitchSettingItem(
+                                title = stringResource(R.string.liquid_glass_power_save),
+                                description = stringResource(R.string.liquid_glass_power_save_summary),
+                                checked = theme.liquidGlassPowerSaveMode,
+                                onCheckedChange = { enabled ->
+                                    updateTheme { it.copy(liquidGlassPowerSaveMode = enabled) }
+                                },
+                            )
+                        }
+                        SearchableSetting("theme.liquid_glass_ambient_background") {
+                            SwitchSettingItem(
+                                title = stringResource(R.string.liquid_glass_ambient_background),
+                                description = stringResource(R.string.liquid_glass_ambient_background_summary),
+                                checked = theme.liquidGlassAmbientBackground,
+                                onCheckedChange = { enabled ->
+                                    updateTheme { it.copy(liquidGlassAmbientBackground = enabled) }
                                 },
                             )
                         }

@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import io.legado.app.ui.widget.components.mochi.AppMochiSlider
 import io.legado.app.ui.widget.components.coui.AppCouiSlider
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassSlider
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme.composeEngine
 import top.yukonga.miuix.kmp.basic.Slider as MiuixSlider
@@ -48,6 +49,18 @@ fun AppSlider(
         ComposeEngine.Coui -> {
             AppCouiSlider(
                 value, onValueChange, sliderModifier, enabled, valueRange, steps, onValueChangeFinished
+            )
+        }
+        ComposeEngine.LiquidGlass -> {
+            LiquidGlassSlider(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = sliderModifier,
+                enabled = enabled,
+                valueRange = valueRange,
+                steps = steps,
+                onValueChangeFinished = onValueChangeFinished,
+                accessibilityLabel = accessibilityLabel,
             )
         }
         ComposeEngine.Material -> {

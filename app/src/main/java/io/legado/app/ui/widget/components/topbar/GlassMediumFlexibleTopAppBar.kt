@@ -18,6 +18,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.style.TextOverflow
@@ -121,11 +122,27 @@ fun GlassMediumFlexibleTopAppBar(
         return
     }
 
+    val isLiquidGlass = composeEngine == ComposeEngine.LiquidGlass
     val containerColor = GlassDefaults.secondaryColorOr { GlassTopAppBarDefaults.containerColor() }
     val scrolledColor = GlassDefaults.secondaryColorOr { GlassTopAppBarDefaults.scrolledContainerColor() }
     val fraction = scrollBehavior?.collapsedFraction ?: 0f
     val animatedColor = lerp(containerColor, scrolledColor, fraction)
-    val background = modifier.background(color = animatedColor)
+    val background = if (isLiquidGlass) {
+        val baseBg = LegadoTheme.colorScheme.background
+        val topAlpha = (0.32f + 0.64f * fraction).coerceIn(0f, 1f)
+        val midAlpha = (0.10f + 0.82f * fraction).coerceIn(0f, 1f)
+        val edgeAlpha = (0.56f * fraction).coerceIn(0f, 1f)
+        modifier.background(
+            Brush.verticalGradient(
+                0f to baseBg.copy(alpha = topAlpha),
+                0.70f to baseBg.copy(alpha = midAlpha),
+                0.88f to baseBg.copy(alpha = edgeAlpha),
+                1f to Color.Transparent,
+            )
+        )
+    } else {
+        modifier.background(color = animatedColor)
+    }
     val finalModifier = hazeState?.let { background.responsiveHazeEffect(state = it) } ?: background
 
     val transparentColors = TopAppBarDefaults.topAppBarColors(

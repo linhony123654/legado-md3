@@ -134,7 +134,7 @@ object AppIcons {
     val Back: ImageVector
         @Composable
         get() = when (engine) {
-            ComposeEngine.Miuix -> MiuixIcons.ChevronBackward
+            ComposeEngine.Miuix, ComposeEngine.LiquidGlass -> MiuixIcons.ChevronBackward
             ComposeEngine.Coui -> CouiIcons.Filled.Back
             else -> Icons.AutoMirrored.Filled.ArrowBack
         }

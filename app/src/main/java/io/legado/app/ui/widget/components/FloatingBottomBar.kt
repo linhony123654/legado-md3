@@ -8,9 +8,15 @@ import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +81,7 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.highlight.HighlightStyle
 import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import com.kyant.capsule.ContinuousCapsule
@@ -89,6 +96,7 @@ import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.currentLiquidGlassConfig
 import io.legado.app.ui.theme.miuixCapsuleGlass
 import io.legado.app.ui.widget.components.coui.LocalCouiFloatingNavigation
 import io.legado.app.ui.widget.components.coui.couiFloatingCapsule
@@ -162,22 +170,26 @@ fun FloatingBottomBar(
     val themeSettings = LocalAppUiConfiguration.current.theme
     val engine = LegadoTheme.composeEngine
     val isCoui = engine == ComposeEngine.Coui
+    val isLiquidGlass = engine == ComposeEngine.LiquidGlass
+    val liquidConfig = currentLiquidGlassConfig
     val couiNavigation = LocalCouiFloatingNavigation.current
     val capsuleShape = if (isCoui) CouiCapsuleShape else ContinuousCapsule
     val horizontalPadding = if (isCoui) 12.dp else 4.dp
     val barHeight = if (isCoui) lerp(56f, 64f, compactProgress).dp else 64.dp
-    val materialBackdrop = backdrop.takeIf { engine == ComposeEngine.Material && isBlurEnabled }
+    val materialBackdrop = backdrop.takeIf { (engine == ComposeEngine.Material || isLiquidGlass) && isBlurEnabled }
     val miuixGlass = engine == ComposeEngine.Miuix && isBlurEnabled && LocalMiuixBarBackdrop.current != null
     val mochiBackdrop = if (engine == ComposeEngine.Mochi && isBlurEnabled) LocalMochiBackdrop.current else null
     val customColors = themeSettings.customColors(LegadoTheme.isDark)
     val hasCustomColors = themeSettings.appTheme == "12" &&
         themeSettings.enableDeepPersonalization
-    val accentColor = if (hasCustomColors && customColors.primary != 0) {
+    val accentColor = if (hasCustomColors && customColors.primary != 0 && !isLiquidGlass) {
         Color(customColors.primary)
     } else {
         LegadoTheme.colorScheme.primary
     }
-    val containerColor = if (hasCustomColors && customColors.secondary != 0) {
+    val containerColor = if (isLiquidGlass && liquidConfig != null) {
+        liquidConfig.floatingSurfaceTint
+    } else if (hasCustomColors && customColors.secondary != 0) {
         Color(customColors.secondary).copy(
             alpha = if (isBlurEnabled) themeSettings.bottomBarBlurAlpha / 100f else 1f
         )
@@ -194,9 +206,27 @@ fun FloatingBottomBar(
     val tabsBackdrop = if (materialBackdrop != null) rememberLayerBackdrop() else null
     val indicatorColor = when {
         isCoui -> Color.Transparent
+        isLiquidGlass && liquidConfig != null -> liquidConfig.activeBubbleTint
         isInLightTheme -> Color.Black.copy(alpha = 0.1f)
         else -> Color.White.copy(alpha = 0.1f)
     }
+    val resolvedBarBlurDp = if (isLiquidGlass && liquidConfig != null) {
+        liquidConfig.floatingBarBlurRadius
+    } else {
+        themeSettings.bottomBarBlurRadius.dp
+    }
+    val resolvedBarLensHeightDp = if (isLiquidGlass && liquidConfig != null) {
+        liquidConfig.floatingBarLensHeight
+    } else {
+        themeSettings.bottomBarLensRadius.dp
+    }
+    val resolvedBarLensAmountDp = if (isLiquidGlass && liquidConfig != null) {
+        liquidConfig.floatingBarLensAmount
+    } else {
+        themeSettings.bottomBarLensRadius.dp
+    }
+    val enableChromaticAberration = isLiquidGlass && liquidConfig?.chromaticAberrationEnabled == true
+    val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
     val totalPaddingPx = with(density) { (horizontalPadding * 2).toPx() }
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
@@ -220,6 +250,7 @@ fun FloatingBottomBar(
     }
 
     var currentIndex by remember { mutableIntStateOf(selectedIndex()) }
+    var lastDragNotchIndex by remember { mutableIntStateOf(selectedIndex()) }
 
     class DampedDragAnimationHolder {
         var instance: DampedDragAnimation? = null
@@ -227,14 +258,19 @@ fun FloatingBottomBar(
 
     val holder = remember { DampedDragAnimationHolder() }
 
-    val dampedDragAnimation = remember(animationScope, tabsCount, totalPaddingPx, isLtr) {
+    val dampedDragAnimation = remember(animationScope, tabsCount, totalPaddingPx, isLtr, isLiquidGlass) {
         DampedDragAnimation(
             animationScope = animationScope,
             initialValue = selectedIndex().toFloat(),
             valueRange = 0f..(tabsCount - 1).toFloat(),
             visibilityThreshold = 0.001f,
             initialScale = 1f,
-            pressedScale = 78f / 56f,
+            // Liquid Glass keeps a horizontal Liquid Pill that expands at most ~2-3dp beyond the 64dp bar.
+            pressedScale = if (isLiquidGlass) 1.14f else 78f / 56f,
+            pressedScaleY = if (isLiquidGlass) 1.28f else 78f / 56f,
+            valueDampingRatio = if (isLiquidGlass) 0.68f else 1f,
+            valueStiffness = if (isLiquidGlass) 380f else 1000f,
+            trackAnimatedVelocity = isLiquidGlass,
             canDrag = { offset ->
                 val anim = holder.instance ?: return@DampedDragAnimation true
                 if (tabWidthPx == 0f) return@DampedDragAnimation false
@@ -250,7 +286,9 @@ fun FloatingBottomBar(
                 }
                 globalTouchX in 0f..totalWidthPx
             },
-            onDragStarted = {},
+            onDragStarted = {
+                lastDragNotchIndex = selectedIndex()
+            },
             onDragStopped = {
                 val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
                 currentIndex = targetIndex
@@ -266,10 +304,14 @@ fun FloatingBottomBar(
             },
             onDrag = { _, dragAmount ->
                 if (tabWidthPx > 0f) {
-                    updateValue(
-                        (targetValue + dragAmount.x / tabWidthPx * if (isLtr) 1f else -1f)
-                            .fastCoerceIn(0f, (tabsCount - 1).toFloat())
-                    )
+                    val nextValue = (targetValue + dragAmount.x / tabWidthPx * if (isLtr) 1f else -1f)
+                        .fastCoerceIn(0f, (tabsCount - 1).toFloat())
+                    val rounded = nextValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    if (isLiquidGlass && rounded != lastDragNotchIndex) {
+                        lastDragNotchIndex = rounded
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    updateValue(nextValue)
                     animationScope.launch {
                         offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
                     }
@@ -306,8 +348,71 @@ fun FloatingBottomBar(
             null
         }
 
+    // Full-bar horizontal scrub gesture for Liquid Glass so dragging from any tab smoothly slides the Liquid Pill.
+    val fullBarScrubModifier = if (isLiquidGlass && compactProgress <= 0f) {
+        Modifier.pointerInput(tabsCount, tabWidthPx, totalPaddingPx, isLtr, dampedDragAnimation) {
+            if (tabWidthPx <= 0f || tabsCount <= 1) return@pointerInput
+            val halfPad = totalPaddingPx * 0.5f
+            detectHorizontalDragGestures(
+                onDragStart = { startOffset ->
+                    lastDragNotchIndex = selectedIndex()
+                    dampedDragAnimation.press()
+                    val relX = if (isLtr) {
+                        startOffset.x - halfPad
+                    } else {
+                        totalWidthPx - halfPad - startOffset.x
+                    }
+                    val target = ((relX / tabWidthPx) - 0.5f).fastCoerceIn(0f, (tabsCount - 1).toFloat())
+                    dampedDragAnimation.updateValue(target)
+                },
+                onDragEnd = {
+                    val targetIndex = dampedDragAnimation.targetValue
+                        .fastRoundToInt()
+                        .fastCoerceIn(0, tabsCount - 1)
+                    currentIndex = targetIndex
+                    dampedDragAnimation.animateToValue(targetIndex.toFloat())
+                    if (targetIndex != selectedIndex()) {
+                        onSelected(targetIndex)
+                    } else {
+                        onReselected(targetIndex)
+                    }
+                    animationScope.launch {
+                        offsetAnimation.animateTo(0f, spring(0.75f, 340f, 0.5f))
+                    }
+                },
+                onDragCancel = {
+                    val targetIndex = dampedDragAnimation.targetValue
+                        .fastRoundToInt()
+                        .fastCoerceIn(0, tabsCount - 1)
+                    currentIndex = targetIndex
+                    dampedDragAnimation.animateToValue(targetIndex.toFloat())
+                    animationScope.launch {
+                        offsetAnimation.animateTo(0f, spring(0.75f, 340f, 0.5f))
+                    }
+                },
+                onHorizontalDrag = { change, dragAmount ->
+                    change.consume()
+                    val delta = (dragAmount / tabWidthPx) * if (isLtr) 1f else -1f
+                    val nextValue = (dampedDragAnimation.targetValue + delta)
+                        .fastCoerceIn(0f, (tabsCount - 1).toFloat())
+                    val rounded = nextValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    if (rounded != lastDragNotchIndex) {
+                        lastDragNotchIndex = rounded
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    dampedDragAnimation.updateValue(nextValue)
+                    animationScope.launch {
+                        offsetAnimation.snapTo(offsetAnimation.value + dragAmount)
+                    }
+                },
+            )
+        }
+    } else {
+        Modifier
+    }
+
     Box(
-        modifier = modifier.width(IntrinsicSize.Min),
+        modifier = modifier.width(IntrinsicSize.Min).then(fullBarScrubModifier),
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -334,23 +439,63 @@ fun FloatingBottomBar(
                             shape = { ContinuousCapsule },
                             effects = {
                                 vibrancy()
-                                blur(themeSettings.bottomBarBlurRadius.dp.toPx())
-                                val radius = themeSettings.bottomBarLensRadius.dp.toPx()
-                                lens(radius, radius)
+                                blur(resolvedBarBlurDp.toPx())
+                                if (!isLiquidGlass || liquidConfig?.lensEnabled == true) {
+                                    lens(
+                                        refractionHeight = resolvedBarLensHeightDp.toPx(),
+                                        refractionAmount = resolvedBarLensAmountDp.toPx(),
+                                        depthEffect = isLiquidGlass,
+                                        chromaticAberration = enableChromaticAberration,
+                                    )
+                                }
                             },
-                            highlight = { Highlight.Default },
+                            highlight = {
+                                if (isLiquidGlass) {
+                                    Highlight(
+                                        width = 0.85.dp,
+                                        blurRadius = 0.6.dp,
+                                        alpha = if (isInLightTheme) 0.58f else 0.42f,
+                                        style = HighlightStyle.Default(angle = 45f, falloff = 1.6f),
+                                    )
+                                } else {
+                                    Highlight.Default
+                                }
+                            },
                             shadow = {
                                 Shadow.Default.copy(
-                                    color = Color.Black.copy(if (isInLightTheme) 0.1f else 0.2f),
+                                    color = if (isLiquidGlass && liquidConfig != null) {
+                                        liquidConfig.shadowColor
+                                    } else {
+                                        Color.Black.copy(if (isInLightTheme) 0.1f else 0.2f)
+                                    },
                                 )
+                            },
+                            innerShadow = if (isLiquidGlass) {
+                                { InnerShadow(radius = 4.dp, alpha = if (isInLightTheme) 0.08f else 0.16f) }
+                            } else {
+                                null
                             },
                             layerBlock = {
                                 val progress = dampedDragAnimation.pressProgress
-                                val scale = lerp(1f, 1f + 16f.dp.toPx() / size.width.coerceAtLeast(1f), progress)
+                                val scale = lerp(1f, 1f + 12f.dp.toPx() / size.width.coerceAtLeast(1f), progress)
                                 scaleX = scale
                                 scaleY = scale
                             },
-                            onDrawSurface = { drawRect(containerColor) },
+                            onDrawSurface = {
+                                drawRect(containerColor)
+                                if (isLiquidGlass && liquidConfig != null) {
+                                    drawRect(liquidConfig.floatingSheenBrush())
+                                }
+                            },
+                        ).then(
+                            if (isLiquidGlass && liquidConfig != null) {
+                                Modifier.border(
+                                    BorderStroke(0.70.dp, liquidConfig.floatingRimBrush(emphasized = true)),
+                                    ContinuousCapsule,
+                                )
+                            } else {
+                                Modifier
+                            }
                         )
                         miuixGlass -> Modifier.miuixCapsuleGlass(
                             tint = containerColor,
@@ -358,6 +503,20 @@ fun FloatingBottomBar(
                             lensRadius = themeSettings.bottomBarLensRadius.dp,
                         )
                         mochiBackdrop != null -> Modifier
+                        isLiquidGlass && liquidConfig != null -> Modifier
+                            .shadow(
+                                elevation = 10.dp,
+                                shape = capsuleShape,
+                                clip = false,
+                                ambientColor = liquidConfig.shadowColor,
+                                spotColor = liquidConfig.shadowColor,
+                            )
+                            .background(containerColor, capsuleShape)
+                            .background(liquidConfig.cardSheenBrush(), capsuleShape)
+                            .border(
+                                BorderStroke(0.85.dp, liquidConfig.rimHighlightBrush(emphasized = true)),
+                                capsuleShape,
+                            )
                         else -> Modifier.shadow(4.dp, capsuleShape, clip = false)
                             .background(containerColor.copy(alpha = 1f), capsuleShape)
                     },
@@ -430,11 +589,15 @@ fun FloatingBottomBar(
                             if (isBlurEnabled) {
                                 val progress = dampedDragAnimation.pressProgress
                                 vibrancy()
-                                blur(themeSettings.bottomBarBlurRadius.toFloat().dp.toPx())
-                                lens(
-                                    themeSettings.bottomBarLensRadius.dp.toPx() * progress,
-                                    themeSettings.bottomBarLensRadius.dp.toPx() * progress
-                                )
+                                blur(resolvedBarBlurDp.toPx())
+                                if (!isLiquidGlass || liquidConfig?.lensEnabled == true) {
+                                    lens(
+                                        refractionHeight = resolvedBarLensHeightDp.toPx() * progress,
+                                        refractionAmount = resolvedBarLensAmountDp.toPx() * progress,
+                                        depthEffect = isLiquidGlass,
+                                        chromaticAberration = enableChromaticAberration,
+                                    )
+                                }
                             }
                         },
                         highlight = {
@@ -467,6 +630,10 @@ fun FloatingBottomBar(
         }
 
         if (tabWidthPx > 0f) {
+            val barInnerWidthPx = (totalWidthPx - totalPaddingPx).coerceAtLeast(tabWidthPx)
+            val extraPillWidthPx = if (isLiquidGlass) with(density) { 10.dp.toPx() } else 0f
+            val indicatorWidthPx = (tabWidthPx + extraPillWidthPx).coerceAtMost(barInnerWidthPx)
+            val indicatorHeight = if (isLiquidGlass) 54.dp else barHeight - 8.dp
             Box(
                 Modifier
                     .matchParentSize()
@@ -478,12 +645,15 @@ fun FloatingBottomBar(
                         .padding(horizontal = horizontalPadding)
                         .graphicsLayer {
                             alpha = navigationAlpha
-                            val progressOffset = dampedDragAnimation.value * tabWidthPx
+                            val rawOffset = dampedDragAnimation.value * tabWidthPx -
+                                (indicatorWidthPx - tabWidthPx) * 0.5f
+                            val maxOffset = (barInnerWidthPx - indicatorWidthPx).coerceAtLeast(0f)
+                            val clampedOffset = rawOffset.fastCoerceIn(0f, maxOffset)
 
                             translationX = if (isLtr) {
-                                progressOffset + panelOffset
+                                clampedOffset + panelOffset
                             } else {
-                                -progressOffset + panelOffset
+                                -clampedOffset + panelOffset
                             }
                         }
                         .then(
@@ -501,31 +671,113 @@ fun FloatingBottomBar(
                                     shape = { ContinuousCapsule },
                                     effects = {
                                         val progress = dampedDragAnimation.pressProgress
-                                        lens(10f.dp.toPx() * progress, 14f.dp.toPx() * progress, true)
+                                        if (isLiquidGlass && liquidConfig != null) {
+                                            // Keep center flat & crystal clear (refractionHeight 7..9.5dp),
+                                            // smoothly converging from full drag lens to subtle resting glass optics.
+                                            val restScale = if (liquidConfig.lensEnabled) 0.28f else 0f
+                                            val lensScale = lerp(restScale, 1f, progress)
+                                            if (lensScale > 0.01f && liquidConfig.lensEnabled) {
+                                                lens(
+                                                    refractionHeight = liquidConfig.pillLensHeight.toPx() * lerp(0.76f, 1f, progress),
+                                                    refractionAmount = liquidConfig.pillLensAmount.toPx() * lensScale,
+                                                    depthEffect = progress > 0.08f,
+                                                    chromaticAberration = enableChromaticAberration && (progress > 0.04f || liquidConfig.refractionFactor > 0.35f),
+                                                )
+                                            }
+                                        } else {
+                                            lens(
+                                                refractionHeight = 10f.dp.toPx() * progress,
+                                                refractionAmount = 14f.dp.toPx() * progress,
+                                                depthEffect = true,
+                                            )
+                                        }
                                     },
-                                    highlight = { Highlight.Default.copy(alpha = dampedDragAnimation.pressProgress) },
-                                    shadow = { Shadow(alpha = dampedDragAnimation.pressProgress) },
+                                    highlight = {
+                                        if (isLiquidGlass) {
+                                            val progress = dampedDragAnimation.pressProgress
+                                            Highlight(
+                                                width = 0.75.dp,
+                                                blurRadius = 0.5.dp,
+                                                alpha = lerp(
+                                                    if (isInLightTheme) 0.42f else 0.32f,
+                                                    if (isInLightTheme) 0.78f else 0.62f,
+                                                    progress,
+                                                ),
+                                                style = HighlightStyle.Default(angle = 45f, falloff = 1.5f),
+                                            )
+                                        } else {
+                                            Highlight.Default.copy(alpha = dampedDragAnimation.pressProgress)
+                                        }
+                                    },
+                                    shadow = {
+                                        val progress = dampedDragAnimation.pressProgress
+                                        Shadow(
+                                            radius = if (isLiquidGlass) lerp(4f, 12f, progress).dp else 8.dp,
+                                            alpha = if (isLiquidGlass) lerp(0.18f, 0.72f, progress) else progress,
+                                        )
+                                    },
                                     innerShadow = {
                                         val progress = dampedDragAnimation.pressProgress
-                                        InnerShadow(radius = 8f.dp * progress, alpha = progress)
+                                        InnerShadow(
+                                            radius = (if (isLiquidGlass) 5f else 8f).dp * lerp(0.25f, 1f, progress),
+                                            alpha = if (isLiquidGlass) lerp(0.08f, 0.28f, progress) else progress,
+                                        )
                                     },
                                     layerBlock = {
-                                        scaleX = dampedDragAnimation.scaleX
-                                        scaleY = dampedDragAnimation.scaleY
-                                        val velocity = dampedDragAnimation.velocity / 10f
-                                        scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                                        scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                                        if (isLiquidGlass) {
+                                            val stretch = (abs(dampedDragAnimation.velocity) * 0.085f).fastCoerceIn(0f, 0.18f)
+                                            scaleX = dampedDragAnimation.scaleX * (1f + stretch)
+                                            scaleY = dampedDragAnimation.scaleY * (1f - stretch * 0.45f)
+                                        } else {
+                                            scaleX = dampedDragAnimation.scaleX
+                                            scaleY = dampedDragAnimation.scaleY
+                                            val velocity = dampedDragAnimation.velocity / 10f
+                                            scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
+                                            scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                                        }
                                     },
                                     onDrawSurface = {
                                         val progress = dampedDragAnimation.pressProgress
-                                        drawRect(color = indicatorColor, alpha = 1f - progress)
-                                        drawRect(Color.Black.copy(alpha = 0.03f * progress))
+                                        if (isLiquidGlass) {
+                                            drawRect(
+                                                color = indicatorColor,
+                                                alpha = lerp(1f, 0.25f, progress),
+                                            )
+                                            drawRect(
+                                                if (isInLightTheme) Color.White.copy(alpha = 0.06f * progress)
+                                                else Color.White.copy(alpha = 0.05f * progress)
+                                            )
+                                        } else {
+                                            drawRect(color = indicatorColor, alpha = 1f - progress)
+                                            drawRect(
+                                                if (isInLightTheme) Color.White.copy(alpha = 0.08f * progress)
+                                                else Color.White.copy(alpha = 0.05f * progress)
+                                            )
+                                        }
                                     },
+                                ).then(
+                                    if (isLiquidGlass && liquidConfig != null) {
+                                        Modifier.border(
+                                            BorderStroke(0.65.dp, liquidConfig.floatingRimBrush()),
+                                            ContinuousCapsule,
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
                                 )
+                            } else if (isLiquidGlass && liquidConfig != null) {
+                                Modifier
+                                    .graphicsLayer {
+                                        val stretch = (abs(dampedDragAnimation.velocity) * 0.085f).fastCoerceIn(0f, 0.18f)
+                                        scaleX = dampedDragAnimation.scaleX * (1f + stretch)
+                                        scaleY = dampedDragAnimation.scaleY * (1f - stretch * 0.45f)
+                                    }
+                                    .background(indicatorColor, capsuleShape)
+                                    .border(BorderStroke(0.65.dp, liquidConfig.floatingRimBrush()), capsuleShape)
                             } else Modifier.background(indicatorColor, capsuleShape),
                         )
-                        .height(barHeight - 8.dp)
-                        .width(with(density) { tabWidthPx.toDp() })
+                        .height(indicatorHeight)
+                        .width(with(density) { indicatorWidthPx.toDp() })
                 )
             }
         }

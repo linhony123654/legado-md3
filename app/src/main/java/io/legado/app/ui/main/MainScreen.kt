@@ -122,9 +122,14 @@ import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import com.itos.coui.backdrop.couiBackdrop
 import com.itos.coui.backdrop.rememberCouiBackdrop
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.LiquidGlassTier
+import io.legado.app.ui.theme.currentLiquidGlassConfig
 import io.legado.app.ui.widget.components.AppScaffold
 import io.legado.app.ui.widget.components.FloatingBottomBar
 import io.legado.app.ui.widget.components.FloatingBottomBarItem
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassShapes
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassBackdrop
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassSpringPress
 import io.legado.app.ui.widget.components.GlassDefaults
 import io.legado.app.ui.widget.components.button.series.MediumTonalButton
 import io.legado.app.ui.widget.components.coui.CouiFloatingNavigation
@@ -298,6 +303,7 @@ fun MainScreen(
     val isUnlabeled = labelVisibilityMode == "unlabeled"
     val engine = LegadoTheme.composeEngine
     val isCoui = engine == ComposeEngine.Coui
+    val isLiquidGlass = engine == ComposeEngine.LiquidGlass
     val useFloatingBottomBar =
         shouldUseHomePlaybackCapsule(
             onMainRoute = true, showBottomView = mainUiState.showBottomView,
@@ -305,7 +311,7 @@ fun MainScreen(
             useRail = useRail,
         )
     val useLiquidGlass = useFloatingBottomBar &&
-            mainUiState.useFloatingBottomBarLiquidGlass &&
+            (isLiquidGlass || mainUiState.useFloatingBottomBarLiquidGlass) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     var floatingFooterHeight by remember { mutableStateOf(0.dp) }
     val alwaysShowLabel = labelVisibilityMode == "labeled"
@@ -334,7 +340,7 @@ fun MainScreen(
             drawContent()
         }
     } else null
-    val floatingBarBackdrop = if (engine == ComposeEngine.Material && useLiquidGlass) {
+    val floatingBarBackdrop = if ((engine == ComposeEngine.Material || isLiquidGlass) && useLiquidGlass) {
         rememberLayerBackdrop {
             drawRect(floatingBarSurfaceColor)
             drawContent()
@@ -787,11 +793,14 @@ fun MainScreen(
                             modifier = Modifier.align(Alignment.BottomCenter),
                             onHeightChanged = { floatingFooterHeight = it },
                         ) {
-                            val gap = ReadAloudBarCapsuleEndPadding
+                            val gap = if (isLiquidGlass) 12.dp else ReadAloudBarCapsuleEndPadding
+                            val showLiquidSearchOrb =
+                                isLiquidGlass && !readAloudCapsuleShown && expansion <= 0.01f
+                            val rightOrbReserved = readAloudCapsuleShown || showLiquidSearchOrb
                             val capsuleReserve by animateDpAsState(
-                                targetValue = if (readAloudCapsuleShown) ReadAloudBarCapsuleSize + gap else 0.dp,
+                                targetValue = if (rightOrbReserved) ReadAloudBarCapsuleSize + gap else 0.dp,
                                 // 入场前立即留出空间；退场后逐步归还，避免停播时导航宽度跳变。
-                                animationSpec = if (readAloudCapsuleShown) snap() else spring(
+                                animationSpec = if (rightOrbReserved) snap() else spring(
                                     dampingRatio = 1f,
                                     stiffness = 260f
                                 ),
@@ -891,10 +900,18 @@ fun MainScreen(
                                     val selectedCustomIconPath =
                                         mainUiState.selectedCustomIconPath(destination)
                                     val destinationLabel = stringResource(destination.labelId)
-                                    val tint = if (isCoui) {
-                                        (if (LegadoTheme.isDark) Color.White else Color.Black)
+                                    val tint = when {
+                                        isCoui -> (if (LegadoTheme.isDark) Color.White else Color.Black)
                                             .copy(alpha = if (selected) 230f / 255f else 184f / 255f)
-                                    } else Color.Unspecified
+                                        isLiquidGlass -> if (selected) {
+                                            LegadoTheme.colorScheme.primary
+                                        } else {
+                                            LegadoTheme.colorScheme.onSurface.copy(
+                                                alpha = if (LegadoTheme.isDark) 0.78f else 0.72f
+                                            )
+                                        }
+                                        else -> Color.Unspecified
+                                    }
                                     FloatingBottomBarItem(
                                         enabled = !playbackControlsExpanded && expansion <= 0.05f,
                                         selected = selected,
@@ -903,7 +920,7 @@ fun MainScreen(
                                         },
                                         modifier = Modifier
                                             .defaultMinSize(
-                                                minWidth = if (isCoui) 48.dp else MainNavigationTabMinWidth
+                                                minWidth = if (isCoui || isLiquidGlass) 48.dp else MainNavigationTabMinWidth
                                             )
                                             .semantics(mergeDescendants = true) {
                                                 contentDescription = destinationLabel
@@ -924,16 +941,59 @@ fun MainScreen(
                                             AppText(
                                                 text = destinationLabel,
                                                 color = tint,
-                                                style = if (isCoui) LegadoTheme.typography.labelSmall.copy(
-                                                    fontSize = 10.sp,
-                                                    lineHeight = 12.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                ) else LegadoTheme.typography.labelSmall,
+                                                style = when {
+                                                    isCoui -> LegadoTheme.typography.labelSmall.copy(
+                                                        fontSize = 10.sp,
+                                                        lineHeight = 12.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                    )
+                                                    isLiquidGlass -> LegadoTheme.typography.labelSmall.copy(
+                                                        fontSize = 10.sp,
+                                                        lineHeight = 12.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    )
+                                                    else -> LegadoTheme.typography.labelSmall
+                                                },
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
+                                }
+                            }
+                            // 液态玻璃主题在未播放听书时，右侧呈现 iOS 26 分体式独立圆形玻璃搜索球。
+                            if (showLiquidSearchOrb) {
+                                val searchOrbInteraction = remember { MutableInteractionSource() }
+                                val searchLabel = stringResource(R.string.search)
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .size(ReadAloudBarCapsuleSize)
+                                        .liquidGlassSpringPress(searchOrbInteraction, pressedScale = 0.90f)
+                                        .liquidGlassBackdrop(
+                                            backdrop = floatingBarBackdrop,
+                                            shape = LiquidGlassShapes.Capsule,
+                                            tier = LiquidGlassTier.Regular,
+                                            depthEffect = true,
+                                            emphasizedRim = true,
+                                            shadowRadius = 16.dp,
+                                            innerShadowRadius = 4.dp,
+                                        )
+                                        .combinedClickable(
+                                            interactionSource = searchOrbInteraction,
+                                            indication = null,
+                                            role = Role.Button,
+                                            onClick = { onNavigateToSearch(null) },
+                                        )
+                                        .semantics { contentDescription = searchLabel },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    AppIcon(
+                                        imageVector = AppIcons.Search,
+                                        contentDescription = null,
+                                        tint = LegadoTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(24.dp),
+                                    )
                                 }
                             }
                             // 打开听书播放页：与阅读器共用同一条全局请求通道。

@@ -148,7 +148,7 @@ fun AppChoiceDropdown(
             )
         }
 
-        ComposeEngine.Material -> MaterialChoice(
+        ComposeEngine.Material, ComposeEngine.LiquidGlass -> MaterialChoice(
             options, selectedId, onSelect, title, modifier, enabled,
             unavailableIds, onUnavailableSelected, anchor,
             embeddedExpanded, onDismissRequest, triggerShape, trigger,

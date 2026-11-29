@@ -24,17 +24,21 @@ class DampedDragAnimation(
     val visibilityThreshold: Float,
     val initialScale: Float,
     val pressedScale: Float,
+    val pressedScaleY: Float = pressedScale,
+    val valueDampingRatio: Float = 1f,
+    val valueStiffness: Float = 1000f,
+    val trackAnimatedVelocity: Boolean = false,
     val canDrag: (Offset) -> Boolean = { true },
     val onDragStarted: DampedDragAnimation.(position: Offset) -> Unit,
     val onDragStopped: DampedDragAnimation.() -> Unit,
     val onDrag: DampedDragAnimation.(size: IntSize, dragAmount: Offset) -> Unit,
 ) {
 
-    private val valueAnimationSpec = spring(1f, 1000f, visibilityThreshold)
-    private val velocityAnimationSpec = spring(0.5f, 300f, visibilityThreshold * 10f)
-    private val pressProgressAnimationSpec = spring(1f, 1000f, 0.001f)
-    private val scaleXAnimationSpec = spring(0.6f, 250f, 0.001f)
-    private val scaleYAnimationSpec = spring(0.7f, 250f, 0.001f)
+    private val valueAnimationSpec = spring(valueDampingRatio, valueStiffness, visibilityThreshold)
+    private val velocityAnimationSpec = spring(0.55f, 280f, visibilityThreshold * 10f)
+    private val pressProgressAnimationSpec = spring(0.82f, 520f, 0.001f)
+    private val scaleXAnimationSpec = spring(0.58f, 280f, 0.001f)
+    private val scaleYAnimationSpec = spring(0.64f, 280f, 0.001f)
 
     private val valueAnimation = Animatable(initialValue, visibilityThreshold)
     private val velocityAnimation = Animatable(0f, 5f)
@@ -84,7 +88,7 @@ class DampedDragAnimation(
         animationScope.launch {
             launch { pressProgressAnimation.animateTo(1f, pressProgressAnimationSpec) }
             launch { scaleXAnimation.animateTo(pressedScale, scaleXAnimationSpec) }
-            launch { scaleYAnimation.animateTo(pressedScale, scaleYAnimationSpec) }
+            launch { scaleYAnimation.animateTo(pressedScaleY, scaleYAnimationSpec) }
         }
     }
 
@@ -92,7 +96,7 @@ class DampedDragAnimation(
         animationScope.launch {
             awaitFrame()
             if (value != targetValue) {
-                val threshold = (valueRange.endInclusive - valueRange.start) * 0.025f
+                val threshold = (valueRange.endInclusive - valueRange.start) * 0.04f
                 snapshotFlow { valueAnimation.value }
                     .filter { abs(it - valueAnimation.targetValue) < threshold }
                     .first()
@@ -100,6 +104,9 @@ class DampedDragAnimation(
             launch { pressProgressAnimation.animateTo(0f, pressProgressAnimationSpec) }
             launch { scaleXAnimation.animateTo(initialScale, scaleXAnimationSpec) }
             launch { scaleYAnimation.animateTo(initialScale, scaleYAnimationSpec) }
+            if (velocity != 0f) {
+                launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
+            }
         }
     }
 
@@ -117,10 +124,26 @@ class DampedDragAnimation(
     fun animateToValue(value: Float) {
         animationScope.launch {
             mutatorMutex.mutate {
-                press()
                 val coercedTargetValue = value.coerceIn(valueRange)
-                launch { valueAnimation.animateTo(coercedTargetValue, valueAnimationSpec) }
-                if (velocity != 0f) {
+                val travel = abs(coercedTargetValue - valueAnimation.value)
+                val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1f)
+                if (travel > 0.02f) {
+                    press()
+                }
+                launch {
+                    valueAnimation.animateTo(coercedTargetValue, valueAnimationSpec) {
+                        if (trackAnimatedVelocity) {
+                            val normalizedVel = (this.velocity / span).coerceIn(-6f, 6f)
+                            animationScope.launch {
+                                velocityAnimation.snapTo(normalizedVel)
+                            }
+                        }
+                    }
+                    if (velocityAnimation.value != 0f) {
+                        velocityAnimation.animateTo(0f, velocityAnimationSpec)
+                    }
+                }
+                if (!trackAnimatedVelocity && velocity != 0f) {
                     launch { velocityAnimation.animateTo(0f, velocityAnimationSpec) }
                 }
                 release()

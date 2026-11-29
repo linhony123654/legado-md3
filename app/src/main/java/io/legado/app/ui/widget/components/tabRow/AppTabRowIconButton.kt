@@ -27,8 +27,13 @@ import com.itos.coui.theme.LocalCouiContentColor
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
+import io.legado.app.ui.theme.LocalTopBarBackdrop
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.currentLiquidGlassConfig
 import io.legado.app.ui.theme.isMiuixHyperOs4Enabled
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassShapes
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassBackdrop
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassSpringPress
 import io.legado.app.ui.widget.components.button.series.SmallOutlinedButton
 import io.legado.app.ui.widget.components.button.series.SmallToggleButton
 import io.legado.app.ui.widget.components.coui.rememberCouiCapsuleRenderer
@@ -97,6 +102,44 @@ fun AppTabRowIconButton(
                 },
             ) {
                 AppIcon(icon, null, Modifier.size(20.dp), MochiContentColor.current)
+            }
+            return
+        }
+        ComposeEngine.LiquidGlass -> {
+            val interactionSource = remember { MutableInteractionSource() }
+            val config = currentLiquidGlassConfig
+            val isChecked = checked == true
+            val tint = if (isChecked) LegadoTheme.colorScheme.primary else LegadoTheme.colorScheme.onSurface
+            val containerTint = if (isChecked) {
+                LegadoTheme.colorScheme.primary.copy(alpha = if (LegadoTheme.isDark) 0.30f else 0.18f)
+            } else {
+                config?.controlSurfaceTint
+            }
+            Box(
+                modifier = buttonModifier
+                    .size(34.dp)
+                    .liquidGlassSpringPress(interactionSource, pressedScale = 0.90f)
+                    .liquidGlassBackdrop(
+                        backdrop = LocalTopBarBackdrop.current,
+                        shape = LiquidGlassShapes.Capsule,
+                        tintColor = containerTint,
+                        blurRadius = config?.pillBlurRadius,
+                        lensHeight = config?.pillLensHeight,
+                        lensAmount = config?.pillLensAmount,
+                        depthEffect = isChecked,
+                        chromaticAberration = isChecked && (config?.chromaticAberrationEnabled == true),
+                        emphasizedRim = isChecked,
+                        shadowRadius = 8.dp,
+                    )
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onClick,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                AppIcon(icon, contentDescription, Modifier.size(18.dp), tint = tint)
             }
             return
         }

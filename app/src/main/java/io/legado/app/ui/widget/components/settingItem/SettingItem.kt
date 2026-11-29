@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -51,6 +54,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.widget.components.LocalMochiSettingsGroup
 import io.legado.app.ui.widget.components.LocalCouiSettingsGroup
+import io.legado.app.ui.widget.components.LocalLiquidGlassSettingsGroup
 import io.legado.app.ui.widget.components.card.SettingCard
 import io.legado.app.ui.widget.components.menu.AppChoiceDropdown
 import io.legado.app.ui.widget.components.menu.AppChoiceOption
@@ -111,10 +115,12 @@ fun SettingItem(
     val hasChoiceMenu = menuOptions != null && menuSelect != null
     val isExpandable = expandContent != null && onExpandChange != null
     val mochiGrouped = LocalMochiSettingsGroup.current
+    val liquidGlassGrouped = LocalLiquidGlassSettingsGroup.current
     val isCoui = LegadoTheme.composeEngine == ComposeEngine.Coui
-    val grouped = mochiGrouped || (isCoui && LocalCouiSettingsGroup.current != null)
+    val isLiquidGlass = LegadoTheme.composeEngine == ComposeEngine.LiquidGlass
+    val grouped = mochiGrouped || liquidGlassGrouped || (isCoui && LocalCouiSettingsGroup.current != null)
     val couiColors = if (isCoui) CouiPageDefaults.themeColors() else null
-    val trailingOption = option.takeIf { isCoui && trailingContent == null && !isExpandable }
+    val trailingOption = option.takeIf { (isCoui || isLiquidGlass) && trailingContent == null && !isExpandable }
     val useOptionAnchor = LegadoTheme.composeEngine == ComposeEngine.Mochi &&
         hasChoiceMenu && trailingContent == null && option != null
     // 受控弹层：本行负责开合与锚点位置，四引擎入口只渲染弹层，不包可点节点。
@@ -229,6 +235,32 @@ fun SettingItem(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+            } else if (trailingOption != null && isLiquidGlass) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    AppText(
+                        text = trailingOption,
+                        modifier = Modifier.widthIn(max = 152.dp),
+                        style = LegadoTheme.typography.bodyMedium,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant.copy(
+                            alpha = if (enabled) 0.88f else 0.4f,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (hasChoiceMenu) {
+                        Icon(
+                            imageVector = Icons.Default.UnfoldMore,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                            tint = LegadoTheme.colorScheme.onSurfaceVariant.copy(
+                                alpha = if (enabled) 0.7f else 0.35f,
+                            ),
+                        )
+                    }
+                }
             } else {
                 trailingContent?.invoke()
             }

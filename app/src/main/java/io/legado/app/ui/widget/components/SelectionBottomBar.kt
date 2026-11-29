@@ -2,6 +2,7 @@ package io.legado.app.ui.widget.components
 
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.PlainTooltip
@@ -45,13 +47,18 @@ import com.itos.coui.floatingtoolbar.FloatingToolbarItem
 import io.legado.app.R
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalTopBarBackdrop
 import io.legado.app.ui.theme.ProvideAppDensity
 import io.legado.app.ui.theme.ThemeResolver
+import io.legado.app.ui.theme.currentLiquidGlassConfig
 import io.legado.app.ui.widget.components.button.series.MediumPlainButton
 import io.legado.app.ui.widget.components.coui.LocalCouiPageBackdrop
 import io.legado.app.ui.widget.components.coui.rememberCouiCapsuleRenderer
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassShapes
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassBackdrop
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassSpringPress
 import io.legado.app.ui.widget.components.menu.AppAction
 import io.legado.app.ui.widget.components.menu.AppActionGroup
 import io.legado.app.ui.widget.components.menu.AppActionMenu
@@ -138,7 +145,7 @@ fun SelectionBottomBar(
             secondaryActions = secondaryActions,
             leadingAction = leadingAction,
         )
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> MaterialSelectionBottomBar(
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> MaterialSelectionBottomBar(
             modifier = safeModifier,
             onSelectAll = onSelectAll,
             onSelectInvert = onSelectInvert,
@@ -337,9 +344,35 @@ private fun MaterialSelectionBottomBar(
     val selectAllDescription = stringResource(R.string.select_all)
     val invertSelectionDescription = stringResource(R.string.invert_selection)
     val moreActionsDescription = stringResource(R.string.more_menu)
+    val isLiquidGlass = LegadoTheme.composeEngine == ComposeEngine.LiquidGlass
+    val liquidConfig = currentLiquidGlassConfig
+    val backdrop = LocalTopBarBackdrop.current
+    val toolbarModifier = if (isLiquidGlass && liquidConfig != null) {
+        modifier.liquidGlassBackdrop(
+            backdrop = backdrop,
+            shape = LiquidGlassShapes.Capsule,
+            tintColor = liquidConfig.floatingSurfaceTint,
+            blurRadius = liquidConfig.floatingBarBlurRadius,
+            lensHeight = liquidConfig.floatingBarLensHeight,
+            lensAmount = liquidConfig.floatingBarLensAmount,
+            emphasizedRim = true,
+        )
+    } else {
+        modifier
+    }
+    val toolbarColors = if (isLiquidGlass) {
+        FloatingToolbarDefaults.standardFloatingToolbarColors(
+            toolbarContainerColor = Color.Transparent,
+        )
+    } else {
+        FloatingToolbarDefaults.standardFloatingToolbarColors()
+    }
     HorizontalFloatingToolbar(
-        modifier = modifier,
+        modifier = toolbarModifier,
         expanded = true,
+        shape = if (isLiquidGlass) LiquidGlassShapes.Capsule else FloatingToolbarDefaults.ContainerShape,
+        colors = toolbarColors,
+        expandedShadowElevation = if (isLiquidGlass) 0.dp else 6.dp,
         leadingContent = {
             MediumPlainButton(
                 onClick = onSelectAll,
@@ -373,12 +406,34 @@ private fun MaterialSelectionBottomBar(
                 tooltip = { ProvideAppDensity { PlainTooltip { AppText(primaryAction.text) } } },
                 state = rememberTooltipState(),
             ) {
+                val primaryInteraction = remember { MutableInteractionSource() }
                 FilledIconButton(
-                    modifier = Modifier.width(64.dp),
+                    modifier = Modifier
+                        .width(64.dp)
+                        .then(
+                            if (isLiquidGlass) {
+                                Modifier.liquidGlassSpringPress(
+                                    interactionSource = primaryInteraction,
+                                    pressedScale = 0.92f,
+                                )
+                            } else {
+                                Modifier
+                            }
+                        ),
                     onClick = primaryAction.onClick,
+                    interactionSource = primaryInteraction,
+                    shape = if (isLiquidGlass) LiquidGlassShapes.Capsule else IconButtonDefaults.filledShape,
                     colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = LegadoTheme.colorScheme.secondaryContainer,
-                        contentColor = LegadoTheme.colorScheme.onSecondaryContainer,
+                        containerColor = if (isLiquidGlass) {
+                            LegadoTheme.colorScheme.primary
+                        } else {
+                            LegadoTheme.colorScheme.secondaryContainer
+                        },
+                        contentColor = if (isLiquidGlass) {
+                            LegadoTheme.colorScheme.onPrimary
+                        } else {
+                            LegadoTheme.colorScheme.onSecondaryContainer
+                        },
                     ),
                 ) {
                     AppIcon(

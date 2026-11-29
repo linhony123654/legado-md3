@@ -18,6 +18,7 @@ import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.LocalMochiSettingsGroup
 import io.legado.app.ui.widget.components.LocalCouiSettingsGroup
+import io.legado.app.ui.widget.components.LocalLiquidGlassSettingsGroup
 import top.yukonga.miuix.kmp.basic.BasicComponent
 
 // import top.yukonga.miuix.kmp.basic.theme.LocalColors as MiuixLocalColors
@@ -35,6 +36,7 @@ fun SettingCard(
 ) {
     val composeEngine = LegadoTheme.composeEngine
     if (composeEngine == ComposeEngine.Mochi && LocalMochiSettingsGroup.current ||
+        composeEngine == ComposeEngine.LiquidGlass && LocalLiquidGlassSettingsGroup.current ||
         composeEngine == ComposeEngine.Coui && LocalCouiSettingsGroup.current != null
     ) {
         Surface(
@@ -57,7 +59,7 @@ fun SettingCard(
                 content = content
             )
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             val baseColors = colors ?: CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer

@@ -10,7 +10,10 @@ import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import io.legado.app.constant.ReadMenuBlurStyle
 import io.legado.app.help.config.ReadStyleResolver
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LiquidGlassTier
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassBackdrop
 import io.legado.app.ui.widget.components.reader.ReaderMenuPlacement
 import io.legado.app.ui.widget.components.reader.ReaderMenuTintStyle
 import io.legado.app.ui.widget.components.reader.readerMenuLiquidGlass
@@ -68,6 +71,18 @@ internal fun Modifier.readMenuLiquidGlass(
             placement = ReaderMenuPlacement.Bottom,
             color = surfaceColor,
             alpha = containerColor.alpha,
+        )
+    }
+    if (LegadoTheme.composeEngine == ComposeEngine.LiquidGlass) {
+        return this.liquidGlassBackdrop(
+            backdrop = backdrop,
+            shape = shape,
+            tier = if (useTopBarStyle) LiquidGlassTier.Subtle else LiquidGlassTier.Regular,
+            tintColor = containerColor,
+            depthEffect = useLens,
+            emphasizedRim = !useTopBarStyle,
+            shadowRadius = if (useTopBarStyle) 8.dp else 14.dp,
+            innerShadowRadius = if (useLens) 3.dp else 0.dp,
         )
     }
     return readerMenuLiquidGlass(

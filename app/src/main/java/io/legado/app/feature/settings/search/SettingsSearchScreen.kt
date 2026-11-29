@@ -57,7 +57,7 @@ fun SettingsSearchRouteScreen(
     val hasProgressiveBlurSetting = when (LegadoTheme.composeEngine) {
         ComposeEngine.Material -> true
         ComposeEngine.Miuix -> Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        ComposeEngine.Mochi, ComposeEngine.Coui -> false
+        ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> false
     }
     val index = remember(resources, configuration, hasProgressiveBlurSetting, supportsWaterRipple) {
         val reading = ReadSetting.entries.map { setting ->

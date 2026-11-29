@@ -19,7 +19,7 @@ fun AppContainedLoadingIndicator(
                 modifier = modifier,
             )
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             ContainedLoadingIndicator(
                 modifier = modifier
             )

@@ -35,6 +35,7 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.fadingEdge
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassTabRow
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.ui.theme.isMiuixHyperOs4Enabled
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
@@ -137,6 +138,15 @@ private fun AppTabRowContent(
                     )
                 )
             }
+        }
+        ComposeEngine.LiquidGlass -> {
+            LiquidGlassTabRow(
+                titles = tabTitles,
+                selectedIndex = selectedTabIndex,
+                onTabSelected = onTabSelected,
+                modifier = modifier,
+                scrollable = isScrollable,
+            )
         }
         ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
             if (isScrollable) {

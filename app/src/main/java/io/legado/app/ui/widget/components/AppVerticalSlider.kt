@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme.composeEngine
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassSlider
 import androidx.compose.material3.Slider as M3Slider
 import top.yukonga.miuix.kmp.basic.Slider as MiuixSlider
 
@@ -59,6 +60,18 @@ fun AppVerticalSlider(
                     valueRange = valueRange,
                     steps = steps,
                     onValueChangeFinished = onValueChangeFinished,
+                )
+            }
+            ComposeEngine.LiquidGlass -> {
+                LiquidGlassSlider(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = sliderModifier,
+                    enabled = enabled,
+                    valueRange = valueRange,
+                    steps = steps,
+                    onValueChangeFinished = onValueChangeFinished,
+                    accessibilityLabel = accessibilityLabel,
                 )
             }
             ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {

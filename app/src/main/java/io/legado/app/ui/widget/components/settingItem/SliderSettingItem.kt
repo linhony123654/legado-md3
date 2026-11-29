@@ -184,7 +184,7 @@ fun SliderSettingItem(
                 }
             }
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             SettingItem(
                 title = title,
                 option = displayDescription,

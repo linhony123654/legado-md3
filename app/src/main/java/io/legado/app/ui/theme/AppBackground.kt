@@ -41,6 +41,8 @@ fun AppBackground(
                     .blur(blur.dp),
                 contentScale = ContentScale.Crop
             )
+        } else if (LegadoTheme.composeEngine == ComposeEngine.LiquidGlass) {
+            LiquidGlassAmbientBackground()
         }
 
         content()

@@ -73,7 +73,7 @@ fun AppCheckbox(
                 enabled = enabled,
             )
         }
-        ComposeEngine.Material -> {
+        ComposeEngine.Material, ComposeEngine.LiquidGlass -> {
             Checkbox(
                 checked = checked,
                 onCheckedChange = onCheckedChange,
@@ -100,7 +100,7 @@ fun AppTriStateCheckbox(
                 enabled = enabled
             )
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             TriStateCheckbox(
                 state = state,
                 onClick = onClick,

@@ -95,6 +95,8 @@ private fun AppThemeActual(
     // （AppThemeMode.Dynamic）恢复真正的系统动态取色，其余档位仍按 appTheme 正常解析。
     val useBuiltInPalette = composeEngine == ComposeEngine.Coui &&
         !themeSettings.useMiuixMonet && appThemeMode == AppThemeMode.Dynamic
+    val useLiquidGlassApplePalette = composeEngine == ComposeEngine.LiquidGlass &&
+        themeSettings.liquidGlassUseApplePalette
     val customPrimary = themeSettings.customPrimary
     val customNightPrimary = themeSettings.customNightPrimary
     val appFontPath = themeSettings.appFontPath
@@ -116,8 +118,10 @@ private fun AppThemeActual(
         context, appThemeMode, effectiveDarkTheme, isPureBlack, customPrimary, customNightPrimary,
         enableDeepPersonalization, customColors,
         paletteStyleValue, materialVersion, customContrast, composeEngine, useBuiltInPalette,
+        useLiquidGlassApplePalette,
     ) {
-        if (appThemeMode == AppThemeMode.Custom &&
+        if (!useLiquidGlassApplePalette &&
+            appThemeMode == AppThemeMode.Custom &&
             enableDeepPersonalization &&
             customColors.hasCustomColor
         ) {
@@ -143,6 +147,7 @@ private fun AppThemeActual(
                 customContrast = customContrast,
                 composeEngine = composeEngine,
                 useBuiltInPalette = useBuiltInPalette,
+                useLiquidGlassApplePalette = useLiquidGlassApplePalette,
             )
         }
     }
@@ -210,6 +215,19 @@ private fun AppThemeActual(
                     } else {
                         themedContent()
                     }
+                }
+            }
+            ComposeEngine.LiquidGlass -> {
+                ProvideLiquidGlassTheme(
+                    isDark = themeColors.isDark,
+                    accentColor = themeColors.colorScheme.primary,
+                ) {
+                    MaterialThemeWrapper(
+                        themeColors = themeColors,
+                        customFontFamily = customFontFamily,
+                        applyBackground = applyBackground,
+                        content = content,
+                    )
                 }
             }
             ComposeEngine.Material, ComposeEngine.Coui -> {

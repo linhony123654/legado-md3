@@ -32,8 +32,12 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.R
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LocalTopBarBackdrop
+import io.legado.app.ui.theme.currentLiquidGlassConfig
 import io.legado.app.ui.widget.components.icon.AppIcon
 import io.legado.app.ui.widget.components.icon.AppIcons
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassShapes
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassBackdrop
 import io.legado.app.ui.widget.components.text.AppText
 import kotlinx.coroutines.CoroutineScope
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -132,6 +136,45 @@ fun SearchBar(
                 miuixSearchBarLabel = resolvedPlaceholder,
                 miuixOnSearch = submitSearch,
             )
+        }
+        ComposeEngine.LiquidGlass -> {
+            val config = currentLiquidGlassConfig
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .liquidGlassBackdrop(
+                        backdrop = LocalTopBarBackdrop.current,
+                        shape = LiquidGlassShapes.Capsule,
+                        tintColor = config?.controlSurfaceTint,
+                        blurRadius = config?.controlBlurRadius,
+                        lensHeight = config?.pillLensHeight,
+                        lensAmount = config?.pillLensAmount,
+                        depthEffect = true,
+                        chromaticAberration = config?.chromaticAberrationEnabled,
+                        emphasizedRim = true,
+                        shadowRadius = 10.dp,
+                    ),
+                shape = LiquidGlassShapes.Capsule,
+                color = Color.Transparent,
+            ) {
+                AppDenseTextField(
+                    state = textFieldState,
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
+                    placeholder = { AppText(resolvedPlaceholder) },
+                    placeholderText = resolvedPlaceholder,
+                    leadingIcon = leadingIcon,
+                    trailingIcon = trailingIcon,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    onKeyboardAction = {
+                        submitSearch(textFieldState.text.toString())
+                    },
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    backgroundColor = Color.Transparent,
+                )
+            }
         }
         ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
             Surface(

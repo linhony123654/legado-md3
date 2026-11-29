@@ -24,6 +24,14 @@ fun AdaptiveTitle(
                 color = MiuixTheme.colorScheme.onBackgroundVariant,
             )
         }
+        ComposeEngine.LiquidGlass -> {
+            Text(
+                text = text,
+                style = LegadoTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = modifier
+            )
+        }
         ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
             Text(
                 text = text,

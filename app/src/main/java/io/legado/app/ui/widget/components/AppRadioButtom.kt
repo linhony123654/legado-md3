@@ -46,7 +46,7 @@ fun AppRadioButton(
                 enabled = enabled,
             )
         }
-        ComposeEngine.Material, ComposeEngine.Mochi -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.LiquidGlass -> {
             RadioButton(
                 selected = selected,
                 onClick = onClick,

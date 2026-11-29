@@ -41,6 +41,7 @@ import com.itos.coui.effect.couiButtonFeedback
 import com.itos.coui.menu.CouiMenuDefaults
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassShapes
 import io.legado.app.ui.theme.ProvideAppContentColor
 import ui.feice.mochi.effect.elastic.mochiPressDeform
 import ui.feice.mochi.shape.MochiRoundedRectangle
@@ -196,7 +197,8 @@ fun RoundDropdownMenuItem(
                 }
             }
         }
-        ComposeEngine.Material -> {
+        ComposeEngine.Material, ComposeEngine.LiquidGlass -> {
+            val isLiquidGlass = LegadoTheme.composeEngine == ComposeEngine.LiquidGlass
             val floating = LocalFloatingActionMenu.current
             val legadoColorScheme = LegadoTheme.colorScheme
             val selectedContentColor = legadoColorScheme.primary
@@ -214,7 +216,14 @@ fun RoundDropdownMenuItem(
                     else -> defaultContentColor.copy(alpha = 0.38f)
                 }
             }
-            val containerColor = if (floating) Color.Transparent else legadoColorScheme.surface
+            val containerColor = when {
+                isLiquidGlass && isSelected -> legadoColorScheme.primary.copy(
+                    alpha = if (LegadoTheme.isDark) 0.22f else 0.14f
+                )
+                isLiquidGlass -> Color.Transparent
+                floating -> Color.Transparent
+                else -> legadoColorScheme.surface
+            }
 
             Surface(
                 onClick = onClick,
@@ -222,7 +231,11 @@ fun RoundDropdownMenuItem(
                     .padding(horizontal = 8.dp)
                     .fillMaxWidth(),
                 enabled = enabled,
-                shape = MaterialTheme.shapes.small,
+                shape = if (isLiquidGlass) {
+                    LiquidGlassShapes.concentric(LiquidGlassShapes.MenuOuterRadius, 8.dp)
+                } else {
+                    MaterialTheme.shapes.small
+                },
                 color = containerColor,
                 contentColor = contentColor,
                 interactionSource = interaction

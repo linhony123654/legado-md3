@@ -50,6 +50,17 @@ import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ProvideAppDensity
 import io.legado.app.ui.theme.ThemeResolver
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import io.legado.app.ui.theme.LocalTopBarBackdrop
+import io.legado.app.ui.theme.currentLiquidGlassConfig
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassShapes
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassBackdrop
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassSpringPress
 import io.legado.app.ui.widget.components.coui.AppCouiFloatingActionButton
 import io.legado.app.ui.widget.components.text.AppText
 import top.yukonga.miuix.kmp.basic.Button
@@ -176,6 +187,41 @@ private fun FloatingActionButtonByEngine(
                 )
             }
         }
+        ComposeEngine.LiquidGlass -> {
+            val interactionSource = remember { MutableInteractionSource() }
+            val config = currentLiquidGlassConfig
+            Box(
+                modifier = modifier
+                    .size(56.dp)
+                    .liquidGlassSpringPress(interactionSource, pressedScale = 0.90f)
+                    .liquidGlassBackdrop(
+                        backdrop = LocalTopBarBackdrop.current,
+                        shape = LiquidGlassShapes.Capsule,
+                        tintColor = containerColor?.copy(alpha = 0.72f) ?: config?.controlSurfaceTint,
+                        blurRadius = config?.controlBlurRadius,
+                        lensHeight = config?.controlLensHeight,
+                        lensAmount = config?.controlLensAmount,
+                        depthEffect = true,
+                        chromaticAberration = config?.chromaticAberrationEnabled,
+                        emphasizedRim = true,
+                        shadowRadius = 16.dp,
+                    )
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onClick,
+                    )
+                    .semantics { role = Role.Button },
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides (contentColor ?: LegadoTheme.colorScheme.primary)
+                ) {
+                    fabContent()
+                }
+            }
+        }
         ComposeEngine.Material, ComposeEngine.Mochi -> {
             MaterialFloatingActionButton(
                 modifier = modifier,
@@ -286,7 +332,7 @@ fun AppFloatingActionButtonMenu(
                 }
             }
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             FloatingActionButtonMenu(
                 modifier = modifier,
                 expanded = expanded,

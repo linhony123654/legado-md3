@@ -87,7 +87,9 @@ import io.legado.app.ui.book.read.sheet.TypographyPage
 import io.legado.app.ui.book.read.sheet.TypographySection
 import io.legado.app.ui.book.readaloud.ReadAloudTimerConfig
 import io.legado.app.ui.book.readaloud.ReadAloudTimerSheet
+import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassShapes
 import io.legado.app.ui.widget.components.button.series.SmallTonalButton
 import io.legado.app.ui.widget.components.reader.ReaderMenuAnimatedBottom
 import io.legado.app.ui.widget.components.reader.ReaderMenuAnimatedTop
@@ -430,7 +432,14 @@ private fun ReadBookMenuSurface(
     )
     val corner = lerp(bottomTopCorner, 28.dp, morphProgress)
     val bottomCorner = lerp(0.dp, 28.dp, morphProgress)
-    val surfaceShape = if (expanded) {
+    val isLiquidGlassTheme = LegadoTheme.composeEngine == ComposeEngine.LiquidGlass
+    val surfaceShape = if (isLiquidGlassTheme) {
+        when {
+            expanded && (!isFloating || dialogLikeRoute) -> LiquidGlassShapes.Dialog
+            isFloating -> LiquidGlassShapes.card(mainCorner.coerceAtLeast(24.dp))
+            else -> LiquidGlassShapes.SheetTop
+        }
+    } else if (expanded) {
         if (isFloating && !dialogLikeRoute) {
             RoundedCornerShape(mainCorner)
         } else {
@@ -450,21 +459,23 @@ private fun ReadBookMenuSurface(
     val bottomBarBorderWidth = state.menuConfig.readMenuBorderWidth
     val bottomBarBorderColor = readMenuBorderColor(state.menuConfig)
     val extendSurfaceToNavigationBar = !isFloating && !dialogLikeRoute
-    val useLiquidGlass = readMenuBottomBarLiquidGlassEnabled(
-        backdrop = backdrop,
-        menuConfig = state.menuConfig,
-        isFloating = isFloating,
-    )
-    val useHaze = readMenuBottomBarHazeEnabled(
+    val useLiquidGlass = (isLiquidGlassTheme && readerMenuLiquidGlassAvailable(backdrop)) ||
+        readMenuBottomBarLiquidGlassEnabled(
+            backdrop = backdrop,
+            menuConfig = state.menuConfig,
+            isFloating = isFloating,
+        )
+    val useHaze = !isLiquidGlassTheme && readMenuBottomBarHazeEnabled(
         hazeState = hazeState,
         menuConfig = state.menuConfig,
         isFloating = isFloating,
     )
-    val useBottomBarButtonGlass = readMenuBottomBarButtonLiquidGlassEnabled(
-        backdrop = backdrop,
-        menuConfig = state.menuConfig,
-    )
-    val useLens = useLiquidGlass && isFloating && mainCorner > 0.dp
+    val useBottomBarButtonGlass = (isLiquidGlassTheme && readerMenuLiquidGlassAvailable(backdrop)) ||
+        readMenuBottomBarButtonLiquidGlassEnabled(
+            backdrop = backdrop,
+            menuConfig = state.menuConfig,
+        )
+    val useLens = useLiquidGlass && (isLiquidGlassTheme || (isFloating && mainCorner > 0.dp))
     val bottomBarVisualState = ReaderMenuVisualState(
         effect = when {
             useLiquidGlass -> ReaderMenuEffect.LiquidGlass

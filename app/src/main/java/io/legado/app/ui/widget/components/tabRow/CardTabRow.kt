@@ -90,6 +90,7 @@ fun CardTabRow(
     }
 
     val useMochi = LegadoTheme.composeEngine == ComposeEngine.Mochi
+    val useLiquidGlass = LegadoTheme.composeEngine == ComposeEngine.LiquidGlass
     if (useMochi && simpleTabs) {
         if (tabTitles.isEmpty()) return
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
@@ -162,7 +163,13 @@ fun CardTabRow(
         tabTitles.forEachIndexed { index, title ->
             val selected = selectedTabIndex == index
             val containerColor by animateColorAsState(
-                targetValue = if (selected) {
+                targetValue = if (useLiquidGlass) {
+                    if (selected) {
+                        LegadoTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    } else {
+                        LegadoTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.72f)
+                    }
+                } else if (selected) {
                     LegadoTheme.colorScheme.secondaryContainer
                 } else {
                     LegadoTheme.colorScheme.surfaceContainerLow
@@ -171,7 +178,13 @@ fun CardTabRow(
                 label = "tabColor",
             )
             val contentColor by animateColorAsState(
-                targetValue = if (selected) {
+                targetValue = if (useLiquidGlass) {
+                    if (selected) {
+                        LegadoTheme.colorScheme.primary
+                    } else {
+                        LegadoTheme.colorScheme.onSurfaceVariant
+                    }
+                } else if (selected) {
                     LegadoTheme.colorScheme.onSecondaryContainer
                 } else {
                     LegadoTheme.colorScheme.onSurfaceVariant
@@ -200,7 +213,7 @@ fun CardTabRow(
                     },
                 containerColor = containerColor,
                 contentColor = contentColor,
-                cornerRadius = if (useMochi) 50.dp else 12.dp
+                cornerRadius = if (useMochi || useLiquidGlass) 50.dp else 12.dp
             ) {
                 Box(
                     modifier = Modifier

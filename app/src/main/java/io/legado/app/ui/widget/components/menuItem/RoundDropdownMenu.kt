@@ -1,5 +1,8 @@
 package io.legado.app.ui.widget.components.menuItem
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
@@ -24,6 +27,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.currentCompositionLocalContext
@@ -36,6 +40,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.IntrinsicMeasurable
 import androidx.compose.ui.layout.IntrinsicMeasureScope
 import androidx.compose.ui.layout.Layout
@@ -57,6 +63,8 @@ import androidx.compose.ui.unit.isSpecified
 import com.itos.coui.menu.CouiMenuDefaults
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.currentLiquidGlassConfig
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassShapes
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
@@ -202,8 +210,10 @@ fun RoundDropdownMenu(
         }
         else -> {
             val colorScheme = rememberOpaqueColorScheme()
-            val floating = floatingActions && engine == ComposeEngine.Material
+            val floating = floatingActions && (engine == ComposeEngine.Material || engine == ComposeEngine.LiquidGlass)
+            val liquidConfig = currentLiquidGlassConfig
             val popupContainerColor = when {
+                engine == ComposeEngine.LiquidGlass && liquidConfig != null -> liquidConfig.sheetSurfaceTint
                 floating -> colorScheme.surfaceBright
                 engine == ComposeEngine.Coui -> CouiMenuDefaults.style().colors.container
                 else -> LegadoTheme.colorScheme.surfaceContainerLow
@@ -222,14 +232,51 @@ fun RoundDropdownMenu(
                 modifier.widthIn(min = 200.dp, max = 256.dp).heightIn(max = heightLimit)
             } else modifier
 
+            val isLiquidGlass = engine == ComposeEngine.LiquidGlass && liquidConfig != null
+            val resolvedMenuShape = when {
+                isLiquidGlass -> LiquidGlassShapes.Menu
+                floating -> RoundedCornerShape(24.dp)
+                else -> shape
+            }
+            val menuBorder = if (isLiquidGlass) {
+                BorderStroke(0.70.dp, liquidConfig.floatingRimBrush(emphasized = true))
+            } else {
+                null
+            }
+            val springScale = remember { Animatable(if (isLiquidGlass) 0.88f else 1f) }
+            val springAlpha = remember { Animatable(if (isLiquidGlass) 0f else 1f) }
+            LaunchedEffect(expanded, isLiquidGlass) {
+                if (isLiquidGlass && expanded) {
+                    springScale.snapTo(0.86f)
+                    springAlpha.snapTo(0.35f)
+                    springAlpha.animateTo(1f, spring(dampingRatio = 0.88f, stiffness = 560f))
+                }
+            }
+            LaunchedEffect(expanded, isLiquidGlass, "scale") {
+                if (isLiquidGlass && expanded) {
+                    springScale.animateTo(1f, spring(dampingRatio = 0.66f, stiffness = 460f))
+                }
+            }
+            val liquidSpringModifier = if (isLiquidGlass) {
+                Modifier.graphicsLayer {
+                    scaleX = springScale.value
+                    scaleY = springScale.value
+                    alpha = springAlpha.value
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
+            } else {
+                Modifier
+            }
+
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = onDismissRequest,
-                modifier = popupModifier,
-                offset = if (floating) DpOffset(0.dp, 4.dp) else DpOffset.Zero,
-                shape = if (floating) RoundedCornerShape(24.dp) else shape,
-                shadowElevation = if (floating) 6.dp else shadowElevation,
-                containerColor = popupContainerColor
+                modifier = popupModifier.then(liquidSpringModifier),
+                offset = if (floating || isLiquidGlass) DpOffset(0.dp, 6.dp) else DpOffset.Zero,
+                shape = resolvedMenuShape,
+                shadowElevation = if (isLiquidGlass) 12.dp else if (floating) 6.dp else shadowElevation,
+                containerColor = popupContainerColor,
+                border = menuBorder,
             ) {
                 ProvideAppDensity {
                     MaterialExpressiveTheme(
@@ -311,19 +358,49 @@ fun RoundDropdownMenuLazy(
                 }
             }
         }
-        ComposeEngine.Material, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             val colorScheme = rememberOpaqueColorScheme()
-            val popupContainerColor = if (LegadoTheme.composeEngine == ComposeEngine.Coui) {
-                CouiMenuDefaults.style().colors.container
-            } else LegadoTheme.colorScheme.surfaceContainerLow
+            val liquidConfig = currentLiquidGlassConfig
+            val popupContainerColor = when {
+                LegadoTheme.composeEngine == ComposeEngine.LiquidGlass && liquidConfig != null ->
+                    liquidConfig.sheetSurfaceTint
+                LegadoTheme.composeEngine == ComposeEngine.Coui ->
+                    CouiMenuDefaults.style().colors.container
+                else -> LegadoTheme.colorScheme.surfaceContainerLow
+            }
+
+            val isLiquidGlass = LegadoTheme.composeEngine == ComposeEngine.LiquidGlass && liquidConfig != null
+            val resolvedMenuShape = if (isLiquidGlass) LiquidGlassShapes.Menu else shape
+            val menuBorder = if (isLiquidGlass) {
+                BorderStroke(0.70.dp, liquidConfig.floatingRimBrush(emphasized = true))
+            } else {
+                null
+            }
+            val springScale = remember { Animatable(if (isLiquidGlass) 0.88f else 1f) }
+            LaunchedEffect(expanded, isLiquidGlass) {
+                if (isLiquidGlass && expanded) {
+                    springScale.snapTo(0.86f)
+                    springScale.animateTo(1f, spring(dampingRatio = 0.66f, stiffness = 460f))
+                }
+            }
+            val liquidSpringModifier = if (isLiquidGlass) {
+                Modifier.graphicsLayer {
+                    scaleX = springScale.value
+                    scaleY = springScale.value
+                    transformOrigin = TransformOrigin(0.5f, 0f)
+                }
+            } else {
+                Modifier
+            }
 
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = onDismissRequest,
-                modifier = modifier,
-                shape = shape,
-                shadowElevation = shadowElevation,
-                containerColor = popupContainerColor
+                modifier = modifier.then(liquidSpringModifier),
+                shape = resolvedMenuShape,
+                shadowElevation = if (isLiquidGlass) 12.dp else shadowElevation,
+                containerColor = popupContainerColor,
+                border = menuBorder,
             ) {
                 ProvideAppDensity {
                     MaterialExpressiveTheme(
@@ -345,9 +422,11 @@ fun RoundDropdownMenuLazy(
 }
 
 @Composable
-private fun defaultRoundDropdownShape(): Shape =
-    if (LegadoTheme.composeEngine == ComposeEngine.Coui) CouiMenuDefaults.shape
-    else MaterialTheme.shapes.medium
+private fun defaultRoundDropdownShape(): Shape = when (LegadoTheme.composeEngine) {
+    ComposeEngine.Coui -> CouiMenuDefaults.shape
+    ComposeEngine.LiquidGlass -> LiquidGlassShapes.Menu
+    else -> MaterialTheme.shapes.medium
+}
 
 @Composable
 private fun defaultRoundDropdownSpacing(): Dp =

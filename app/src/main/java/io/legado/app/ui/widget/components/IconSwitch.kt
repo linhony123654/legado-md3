@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import io.legado.app.ui.widget.components.coui.AppCouiSwitch
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassSwitch
 import io.legado.app.ui.widget.components.mochi.AppMochiSwitch
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
@@ -52,6 +53,15 @@ fun AdaptiveSwitch(
         }
         ComposeEngine.Coui -> {
             AppCouiSwitch(checked, onCheckedChange, modifier, enabled, includeStateSemantics)
+        }
+        ComposeEngine.LiquidGlass -> {
+            LiquidGlassSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = modifier,
+                enabled = enabled,
+                includeStateSemantics = includeStateSemantics,
+            )
         }
         ComposeEngine.Material -> {
             IconSwitch(
@@ -102,6 +112,15 @@ fun TinySwitch(
         }
         ComposeEngine.Coui -> {
             AppCouiSwitch(checked, onCheckedChange, modifier.scale(0.9f), enabled, includeStateSemantics)
+        }
+        ComposeEngine.LiquidGlass -> {
+            LiquidGlassSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = modifier.scale(0.86f),
+                enabled = enabled,
+                includeStateSemantics = includeStateSemantics,
+            )
         }
         ComposeEngine.Material -> {
             IconSwitch(

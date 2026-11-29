@@ -13,6 +13,7 @@ import androidx.compose.material.ExperimentalMaterialApi
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -22,8 +23,13 @@ import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.currentLiquidGlassConfig
 import io.legado.app.ui.widget.components.AppContainerBackgroundType
 import io.legado.app.ui.widget.components.appContainerBackground
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassShapes
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassCard
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassSpringPress
+import io.legado.app.ui.widget.components.liquidglass.resolveLiquidGlassCardTint
 import top.yukonga.miuix.kmp.basic.CardDefaults as MiuixCardDefaults
 import ui.feice.mochi.shape.MochiRoundedRectangle
 
@@ -33,20 +39,23 @@ val CompactCardCornerRadius: Dp = 12.dp
 /**
  * [BaseCard] 系列卡片实际采用的形状。
  *
- * 半径受「覆盖卡片圆角」设置控制，Mochi 引擎下换成连续曲率轮廓。紧凑菜单入口的
+ * 半径受「覆盖卡片圆角」设置控制，Mochi / LiquidGlass 引擎下换成连续曲率轮廓。紧凑菜单入口的
  * `triggerShape` 必须取这份解析结果：写死一个 dp 值会在主题覆盖或 Mochi 下裁错波纹。
  */
 @Composable
 @ReadOnlyComposable
 fun resolveBaseCardShape(cornerRadius: Dp = MiuixCardDefaults.CornerRadius): Shape {
     val themeSettings = LocalAppUiConfiguration.current.theme
-    val resolvedCornerRadius = if (themeSettings.overrideBaseCardCornerRadius) {
-        themeSettings.baseCardCornerRadius.dp
-    } else {
-        cornerRadius
+    val composeEngine = LegadoTheme.composeEngine
+    val resolvedCornerRadius = when {
+        themeSettings.overrideBaseCardCornerRadius -> themeSettings.baseCardCornerRadius.dp
+        composeEngine == ComposeEngine.LiquidGlass && cornerRadius == MiuixCardDefaults.CornerRadius -> 20.dp
+        else -> cornerRadius
     }
-    return if (LegadoTheme.composeEngine == ComposeEngine.Mochi) {
+    return if (composeEngine == ComposeEngine.Mochi) {
         MochiRoundedRectangle(resolvedCornerRadius)
+    } else if (composeEngine == ComposeEngine.LiquidGlass) {
+        LiquidGlassShapes.card(resolvedCornerRadius)
     } else {
         RoundedCornerShape(resolvedCornerRadius)
     }
@@ -102,11 +111,17 @@ private fun BaseCard(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val resolvedContainerColor = (containerColor ?: LegadoTheme.colorScheme.surfaceContainer)
-        .let { it.copy(alpha = it.alpha * alpha) }
     val themeSettings = LocalAppUiConfiguration.current.theme
     val isTransparent = containerColor == Color.Transparent
     val resolvedShape = resolveBaseCardShape(cornerRadius)
+    val isLiquidGlass = LegadoTheme.composeEngine == ComposeEngine.LiquidGlass
+    val liquidConfig = currentLiquidGlassConfig
+    val resolvedContainerColor = if (isLiquidGlass && liquidConfig != null && !isTransparent) {
+        resolveLiquidGlassCardTint(liquidConfig, containerColor, alpha)
+    } else {
+        (containerColor ?: LegadoTheme.colorScheme.surfaceContainer)
+            .let { it.copy(alpha = it.alpha * alpha) }
+    }
     val resolvedBorder = if (themeSettings.overrideBaseCardBorder) {
         val configuredColor = if (LegadoTheme.isDark) {
             themeSettings.baseCardBorderColorNight
@@ -122,6 +137,54 @@ private fun BaseCard(
         )
     } else {
         border
+    }
+    if (isLiquidGlass && liquidConfig != null && !isTransparent) {
+        val pressInteraction = if (onClick != null || onLongClick != null) {
+            interactionSource ?: remember { MutableInteractionSource() }
+        } else {
+            null
+        }
+        val glassModifier = modifier
+            .then(
+                if (pressInteraction != null) {
+                    Modifier.liquidGlassSpringPress(pressInteraction, pressedScale = 0.985f)
+                } else {
+                    Modifier
+                }
+            )
+            .liquidGlassCard(
+                shape = resolvedShape,
+                tintColor = resolvedContainerColor,
+                border = resolvedBorder,
+                elevation = if (elevation > 0.dp) elevation else 4.dp,
+            )
+            .then(
+                if (pressInteraction != null) {
+                    Modifier.combinedClickable(
+                        interactionSource = pressInteraction,
+                        indication = LocalIndication.current,
+                        onClick = { onClick?.invoke() },
+                        onLongClick = onLongClick,
+                    )
+                } else {
+                    Modifier
+                }
+            )
+        Surface(
+            modifier = glassModifier,
+            shape = resolvedShape,
+            color = Color.Transparent,
+            contentColor = contentColor ?: LegadoTheme.colorScheme.onSurface,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
+        ) {
+            BaseCardContent(
+                shape = resolvedShape,
+                useItemBackground = useItemBackground,
+                content = content,
+            )
+        }
+        return
     }
     val clickableModifier = if (onClick != null || onLongClick != null) {
         if (interactionSource != null) {

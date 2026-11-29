@@ -1,5 +1,7 @@
 package io.legado.app.ui.widget.components.alert
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,8 +40,11 @@ import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
 import io.legado.app.ui.theme.ProvideAppDensity
 import io.legado.app.ui.theme.ProvidePopupThemeOverride
+import io.legado.app.ui.theme.currentLiquidGlassConfig
 import io.legado.app.ui.theme.rememberMochiOverlayBackdrop
 import io.legado.app.ui.theme.rememberPopupThemeOverride
+import io.legado.app.ui.widget.components.liquidglass.ApplyLiquidGlassDialogWindowEffects
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassShapes
 import kotlinx.collections.immutable.persistentListOf
 import ui.feice.mochi.basic.MochiDialog
 import ui.feice.mochi.effect.glass.LocalMochiBackdrop
@@ -218,18 +223,43 @@ fun AppAlertDialog(
                 }
             }
         }
-        ComposeEngine.Material -> {
+        ComposeEngine.Material, ComposeEngine.LiquidGlass -> {
             if (show) {
+                val isLiquidGlass = composeEngine == ComposeEngine.LiquidGlass
+                val liquidConfig = currentLiquidGlassConfig
+                val dialogModifier = if (isLiquidGlass && liquidConfig != null) {
+                    modifier.border(
+                        BorderStroke(0.75.dp, liquidConfig.floatingRimBrush(emphasized = true)),
+                        LiquidGlassShapes.Dialog,
+                    )
+                } else {
+                    modifier
+                }
                 AlertDialog(
                     onDismissRequest = onDismissRequest,
-                    modifier = modifier,
-                    containerColor = LegadoTheme.colorScheme.surfaceContainer,
+                    modifier = dialogModifier,
+                    shape = if (isLiquidGlass) LiquidGlassShapes.Dialog else AlertDialogDefaults.shape,
+                    containerColor = if (isLiquidGlass && liquidConfig != null) {
+                        liquidConfig.sheetSurfaceTint
+                    } else {
+                        LegadoTheme.colorScheme.surfaceContainer
+                    },
                     iconContentColor = LegadoTheme.colorScheme.primary,
                     titleContentColor = LegadoTheme.colorScheme.onSurface,
                     textContentColor = LegadoTheme.colorScheme.onSurfaceVariant,
-                    tonalElevation = AlertDialogDefaults.TonalElevation,
-                    title = title?.let { { ProvideAppDensity { Text(text = it) } } },
+                    tonalElevation = if (isLiquidGlass) 0.dp else AlertDialogDefaults.TonalElevation,
+                    title = title?.let {
+                        {
+                            if (isLiquidGlass) {
+                                ApplyLiquidGlassDialogWindowEffects(isDark = LegadoTheme.isDark)
+                            }
+                            ProvideAppDensity { Text(text = it) }
+                        }
+                    },
                     text = {
+                        if (isLiquidGlass && title == null) {
+                            ApplyLiquidGlassDialogWindowEffects(isDark = LegadoTheme.isDark)
+                        }
                         ProvideAppDensity {
                             Column(
                                 modifier = Modifier.verticalScroll(rememberScrollState())

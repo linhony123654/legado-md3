@@ -37,6 +37,7 @@ import dev.chrisbanes.haze.hazeSource
 import io.legado.app.domain.model.settings.hasBackgroundImage
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
+import io.legado.app.ui.theme.LiquidGlassAmbientBackground
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalHasMiuixPopupHost
 import io.legado.app.ui.theme.LocalHazeState
@@ -104,7 +105,9 @@ fun AppScaffold(
     } else null
     val nativeSamplingSupported = !disableContentSampling &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-    val liquidGlassEnabled = composeEngine == ComposeEngine.Material && topBar != null && themeSettings.topBarButtonStyle == "liquid"
+    val isLiquidGlassEngine = composeEngine == ComposeEngine.LiquidGlass
+    val liquidGlassEnabled = (composeEngine == ComposeEngine.Material && topBar != null && themeSettings.topBarButtonStyle == "liquid") ||
+        (isLiquidGlassEngine && nativeSamplingSupported && topBar != null)
     val backdropBaseColor = LegadoTheme.colorScheme.background
     // COUI 的顶栏材质是外观的一部分，不再受 enableBlur 控制。
     val couiBackdrop = if (composeEngine == ComposeEngine.Coui && ThemeResolver.isCouiSupported() &&
@@ -152,9 +155,9 @@ fun AppScaffold(
     }
     val contentDrawsBehindBars =
         alwaysDrawBehindBars || hazeState != null || miuixBarBlur || mochiBackdrop != null ||
-            mochiScrollBlur || couiBackdrop != null
+            mochiScrollBlur || couiBackdrop != null || (isLiquidGlassEngine && topBar != null)
 
-    val containerColor = if (hasImageBg) {
+    val containerColor = if (hasImageBg || (isLiquidGlassEngine && themeSettings.liquidGlassAmbientBackground)) {
         Color.Transparent
     } else {
         LegadoTheme.colorScheme.background
@@ -235,10 +238,14 @@ fun AppScaffold(
                                 if (miuixBackdrop != null) {
                                     BackgroundImageContent(isDark = isDark, hazeState = null)
                                 }
-                                content(
-                                    if (contentDrawsBehindBars) scaffoldPadding
-                                    else PaddingValues(0.dp)
-                                )
+                                // Inside the content subtree, provide only the sibling background backdrop
+                                // (never the ancestor topBarContentBackdrop) to avoid self-referencing recursion.
+                                CompositionLocalProvider(LocalTopBarBackdrop provides topBarBackgroundBackdrop) {
+                                    content(
+                                        if (contentDrawsBehindBars) scaffoldPadding
+                                        else PaddingValues(0.dp)
+                                    )
+                                }
                             }
                             // 页面级浮层不在采样源子树内：浮层采样本页内容时不会形成自引用。
                             Box(modifier = Modifier.fillMaxSize(), content = overlay)
@@ -250,7 +257,7 @@ fun AppScaffold(
                 }
             }
 
-            ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+            ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
                 Box(modifier = modifier.fillMaxSize()) {
                     if (mochiBackdrop == null && !mochiScrollBlur && couiBackdrop == null) {
                         Box(
@@ -335,10 +342,14 @@ fun AppScaffold(
                                 if (mochiBackdrop != null || mochiScrollBlur || couiBackdrop != null) {
                                     BackgroundImageContent(isDark = isDark, hazeState = hazeState)
                                 }
-                                content(
-                                    if (contentDrawsBehindBars) scaffoldPadding
-                                    else PaddingValues(0.dp)
-                                )
+                                // Inside the content subtree, provide only the sibling background backdrop
+                                // (never the ancestor topBarContentBackdrop) to avoid self-referencing recursion.
+                                CompositionLocalProvider(LocalTopBarBackdrop provides topBarBackgroundBackdrop) {
+                                    content(
+                                        if (contentDrawsBehindBars) scaffoldPadding
+                                        else PaddingValues(0.dp)
+                                    )
+                                }
                             }
                             // 页面级浮层画在正文采样源之外。COUI 的玻璃材质会把正文图层画进自己的
                             // patch；浮层若留在采样源子树里，该图层就成为自己的子节点，hwui 的
@@ -395,5 +406,7 @@ private fun BackgroundImageContent(
                 contentScale = ContentScale.Crop
             )
         }
+    } else if (LegadoTheme.composeEngine == ComposeEngine.LiquidGlass) {
+        LiquidGlassAmbientBackground()
     }
 }

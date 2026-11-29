@@ -69,7 +69,7 @@ fun AboutScreen(
                 versionName = versionName,
             )
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             MaterialAboutScreen(
                 state = state,
                 onIntent = onIntent,

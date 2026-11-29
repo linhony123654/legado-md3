@@ -56,6 +56,26 @@ object SettingsSearchCatalog {
             groupIndex = 0, descriptionRes = R.string.hyper_os4_components_summary,
             parentId = "theme.compose_engine",
         ),
+        SettingsSearchItem(
+            "theme.liquid_glass_apple_palette", SettingsSearchPage.Theme, R.string.liquid_glass_apple_palette,
+            groupIndex = 0, descriptionRes = R.string.liquid_glass_apple_palette_summary,
+            parentId = "theme.compose_engine",
+        ),
+        SettingsSearchItem(
+            "theme.liquid_glass_refraction_strength", SettingsSearchPage.Theme, R.string.liquid_glass_refraction_strength,
+            groupIndex = 0, descriptionRes = R.string.liquid_glass_refraction_strength_summary,
+            parentId = "theme.compose_engine",
+        ),
+        SettingsSearchItem(
+            "theme.liquid_glass_power_save", SettingsSearchPage.Theme, R.string.liquid_glass_power_save,
+            groupIndex = 0, descriptionRes = R.string.liquid_glass_power_save_summary,
+            parentId = "theme.compose_engine",
+        ),
+        SettingsSearchItem(
+            "theme.liquid_glass_ambient_background", SettingsSearchPage.Theme, R.string.liquid_glass_ambient_background,
+            groupIndex = 0, descriptionRes = R.string.liquid_glass_ambient_background_summary,
+            parentId = "theme.compose_engine",
+        ),
         SettingsSearchItem("theme.change_icon", SettingsSearchPage.Theme, R.string.change_icon, groupIndex = 0, descriptionRes = R.string.change_icon_summary),
         SettingsSearchItem("theme.navigation_animation", SettingsSearchPage.Theme, R.string.navigation_animation, groupIndex = 0),
         SettingsSearchItem("theme.text_animation_level", SettingsSearchPage.Theme, R.string.text_animation_level, groupIndex = 0),

@@ -35,7 +35,7 @@ fun ClickableSettingItem(
                 onClick = onClick
             )
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             SettingItem(
                 modifier = modifier,
                 title = title,

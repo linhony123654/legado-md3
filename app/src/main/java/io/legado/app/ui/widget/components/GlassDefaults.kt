@@ -25,6 +25,7 @@ object GlassDefaults {
             ComposeEngine.Miuix -> LocalMiuixBarBackdrop.current != null
             ComposeEngine.Mochi -> LocalMochiScrollBlurProgress.current != null
             ComposeEngine.Coui -> false
+            ComposeEngine.LiquidGlass -> true
         }
         return if (active) {
             noBlurColor.copy(alpha = blurAlpha)

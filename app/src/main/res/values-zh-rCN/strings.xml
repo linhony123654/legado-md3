@@ -4221,6 +4221,17 @@
     <string name="a11y_reorder_position">第 %1$d 项，共 %2$d 项</string>
     <string name="hyper_os4_components">HyperOS 4 风格组件</string>
     <string name="hyper_os4_components_summary">在 Miuix 主题下使用玻璃顶栏、标签页与下拉菜单。需要 Android 13 与系统模糊支持。</string>
+    <string name="liquid_glass_apple_palette">Apple 液态玻璃配色</string>
+    <string name="liquid_glass_apple_palette_summary">启用 iOS 26 苹果蓝与纯净玻璃色阶；关闭后可自由选择自定义主题色。</string>
+    <string name="liquid_glass_refraction_strength">液态折射强度</string>
+    <string name="liquid_glass_refraction_strength_summary">调节底部悬浮胶囊与顶栏按钮的边缘透镜折射与高光强度。</string>
+    <string name="liquid_glass_refraction_strength_fallback_summary">实时透镜折射需要 Android 13 及以上系统，当前设备自动启用半透明毛玻璃与 360° 高光描边。</string>
+    <string name="liquid_glass_refraction_strength_value">%1$d%%</string>
+    <string name="liquid_glass_power_save">省电模式（关闭色散）</string>
+    <string name="liquid_glass_power_save_summary">关闭边缘 RGB 色散并降低实时采样开销，保持高帧率流畅与低功耗。</string>
+    <string name="liquid_glass_ambient_background">液态氛围背景</string>
+    <string name="liquid_glass_ambient_background_summary">未设置自定义背景图时，铺设柔和微渐变氛围底色以增强玻璃通透感。</string>
+    <string name="liquid_glass_floating_bottom_bar_summary">液态玻璃主题默认使用底部悬浮胶囊折射导航栏。</string>
     <string name="cloud_progress_title">云端进度</string>
     <string name="cloud_progress_latest">续读点</string>
     <string name="cloud_progress_pending">阅读进度待同步</string>

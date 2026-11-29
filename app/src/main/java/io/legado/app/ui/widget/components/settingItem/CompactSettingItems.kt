@@ -104,7 +104,7 @@ fun CompactDropdownSettingItem(
                 )
             }
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             val currentEntry =
                 displayEntries.getOrNull(entryValues.indexOf(selectedValue)) ?: selectedValue
 
@@ -203,7 +203,7 @@ fun CompactSliderSettingItem(
                 }
             }
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             SettingItem(
                 title = title,
                 description = description,
@@ -274,7 +274,7 @@ fun CompactSwitchSettingItem(
                 enabled = enabled,
             )
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             SettingItem(
                 title = title,
                 description = description,
@@ -286,7 +286,7 @@ fun CompactSwitchSettingItem(
                 semanticToggleState = checked,
                 onClick = { if (enabled) onCheckedChange(!checked) },
                 trailingContent = {
-                    if (composeEngine == ComposeEngine.Mochi || composeEngine == ComposeEngine.Coui) {
+                    if (composeEngine == ComposeEngine.Mochi || composeEngine == ComposeEngine.Coui || composeEngine == ComposeEngine.LiquidGlass) {
                         TinySwitch(
                             checked = checked,
                             onCheckedChange = onCheckedChange,
@@ -328,7 +328,7 @@ fun CompactClickableSettingItem(
                 onClick = onClick
             )
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             SettingItem(
                 title = title,
                 description = description,

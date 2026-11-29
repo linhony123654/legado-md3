@@ -19,7 +19,7 @@ fun AppLinearProgressIndicator(
                 progress = progress
             )
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             if (progress != null) {
                 LinearProgressIndicator(
                     progress = { progress },

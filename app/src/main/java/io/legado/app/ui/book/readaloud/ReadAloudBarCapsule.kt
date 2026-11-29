@@ -87,7 +87,10 @@ import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LocalAppUiConfiguration
 import io.legado.app.ui.theme.LocalMiuixBarBackdrop
+import io.legado.app.ui.theme.LiquidGlassTier
+import io.legado.app.ui.theme.currentLiquidGlassConfig
 import io.legado.app.ui.theme.miuixCapsuleGlass
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassBackdrop
 import com.itos.coui.shape.CouiCapsuleShape
 import com.itos.coui.theme.CouiTheme
 import io.legado.app.ui.theme.ThemeResolver
@@ -183,11 +186,15 @@ fun ReadAloudBarCapsule(
             couiFloatingCapsule(couiBackdrop, renderer, shadowAlpha = if (showCapsuleShadow) shadowStrength else 0f)
         } else null
     } else null
+    val isLiquidGlass = engine == ComposeEngine.LiquidGlass
+    val liquidConfig = currentLiquidGlassConfig
     val materialGlass = engine == ComposeEngine.Material && isBlurEnabled && backdrop != null &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val miuixGlass = engine == ComposeEngine.Miuix && isBlurEnabled && LocalMiuixBarBackdrop.current != null
     val mochiBackdrop = if (engine == ComposeEngine.Mochi && isBlurEnabled) LocalMochiBackdrop.current else null
-    val containerColor = if (engine == ComposeEngine.Coui) {
+    val containerColor = if (isLiquidGlass && liquidConfig != null) {
+        liquidConfig.floatingSurfaceTint
+    } else if (engine == ComposeEngine.Coui) {
         CouiTheme.colorScheme.surface
     } else if (materialGlass || miuixGlass || mochiBackdrop != null) {
         LegadoTheme.colorScheme.surfaceContainer.copy(
@@ -198,6 +205,15 @@ fun ReadAloudBarCapsule(
     }
     val surfaceModifier = when {
         couiSurface != null -> couiSurface
+        isLiquidGlass -> Modifier.liquidGlassBackdrop(
+            backdrop = backdrop.takeIf { isBlurEnabled },
+            shape = ContinuousCapsule,
+            tier = LiquidGlassTier.Regular,
+            depthEffect = true,
+            emphasizedRim = true,
+            shadowRadius = if (showCapsuleShadow) 16.dp * shadowStrength else 0.dp,
+            innerShadowRadius = 4.dp,
+        )
         materialGlass -> Modifier.drawBackdrop(
             backdrop = backdrop,
             shape = { ContinuousCapsule },

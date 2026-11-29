@@ -27,18 +27,18 @@ class ThemeSettingsMappingTest {
     }
 
     @Test
-    fun `Theme gateway 持久化边界固定为 74 键`() {
+    fun `Theme gateway 持久化边界固定为 78 键`() {
         val actualKeys = ThemeSettings().toGatewayPrefMap().keys
         val expectedKeys = ThemeSettings().expectedGatewayPrefMap().keys
 
-        assertEquals(74, actualKeys.size)
+        assertEquals(78, actualKeys.size)
         assertEquals(expectedKeys, actualKeys)
         assertFalse(PreferKey.customMode in actualKeys)
         assertFalse(PreferKey.bookInfoInputColor in actualKeys)
     }
 
     @Test
-    fun `Theme gateway 74 键写读映射逐字段对应`() {
+    fun `Theme gateway 78 键写读映射逐字段对应`() {
         themeMappingSamples().forEach { expected ->
             assertEquals(expected.expectedGatewayPrefMap(), expected.toGatewayPrefMap())
             assertEquals(
@@ -192,6 +192,10 @@ private fun themeMappingSamples(): List<ThemeSettings> {
         mochiScrollEdgeBlurEnabled = false,
         miuixTopBarLiquidGlass = true,
         useHyperOs4Components = true,
+        liquidGlassRefractionStrength = 72,
+        liquidGlassPowerSaveMode = false,
+        liquidGlassAmbientBackground = true,
+        liquidGlassUseApplePalette = true,
         bookInfoFollowCoverColor = false,
         bookInfoNetworkCoverBackground = "network-background",
         bookInfoDefaultCoverBackground = "default-background",
@@ -233,6 +237,9 @@ private fun themeMappingSamples(): List<ThemeSettings> {
         base.copy(enableBlur = true),
         base.copy(enableProgressiveBlur = true),
         base.copy(useHyperOs4Components = false),
+        base.copy(liquidGlassPowerSaveMode = true),
+        base.copy(liquidGlassAmbientBackground = false),
+        base.copy(liquidGlassUseApplePalette = false),
         base.copy(useFlexibleTopAppBar = true),
         base.copy(bookInfoFollowCoverColor = true),
         base.copy(enableItemDivider = true),
@@ -291,6 +298,10 @@ private fun ThemeSettings.expectedGatewayPrefMap(): Map<String, Any?> = mapOf(
     PreferKey.mochiScrollEdgeBlurEnabled to mochiScrollEdgeBlurEnabled,
     PreferKey.miuixTopBarLiquidGlass to miuixTopBarLiquidGlass,
     PreferKey.useHyperOs4Components to useHyperOs4Components,
+    PreferKey.liquidGlassRefractionStrength to liquidGlassRefractionStrength,
+    PreferKey.liquidGlassPowerSaveMode to liquidGlassPowerSaveMode,
+    PreferKey.liquidGlassAmbientBackground to liquidGlassAmbientBackground,
+    PreferKey.liquidGlassUseApplePalette to liquidGlassUseApplePalette,
     PreferKey.bookInfoFollowCoverColor to bookInfoFollowCoverColor,
     PreferKey.bookInfoNetworkCoverBackground to bookInfoNetworkCoverBackground,
     PreferKey.bookInfoDefaultCoverBackground to bookInfoDefaultCoverBackground,

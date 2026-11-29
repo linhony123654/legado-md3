@@ -69,7 +69,7 @@ fun AppAnchoredPanel(
             }
         }
 
-        ComposeEngine.Material, ComposeEngine.Coui, ComposeEngine.Miuix -> {
+        ComposeEngine.Material, ComposeEngine.Coui, ComposeEngine.Miuix, ComposeEngine.LiquidGlass -> {
             val scope = remember(onExpandedChange) {
                 AppMenuTriggerScopeImpl(Modifier) { onExpandedChange(true) }
             }

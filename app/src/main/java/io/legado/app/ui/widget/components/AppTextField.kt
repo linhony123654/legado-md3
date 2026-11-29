@@ -125,7 +125,7 @@ fun AppTextField(
                 interactionSource = interactionSource
             )
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             val resolvedContentPadding =
                 contentPadding ?: if (label == null || labelPosition is TextFieldLabelPosition.Above) {
                     TextFieldDefaults.contentPaddingWithoutLabel()
@@ -259,7 +259,7 @@ fun AppTextField(
                 interactionSource = interactionSource
             )
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             val resolvedColors = if (backgroundColor != Color.Unspecified) {
                 TextFieldDefaults.colors(
                     focusedContainerColor = backgroundColor,

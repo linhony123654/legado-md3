@@ -163,7 +163,7 @@ class AppThemeEngineTest {
                 val dark = LegadoTheme.isDark
                 val primary = LegadoTheme.colorScheme.primary
                 val backend = when (engine) {
-                    ComposeEngine.Material -> MaterialTheme.colorScheme.primary
+                    ComposeEngine.Material, ComposeEngine.LiquidGlass -> MaterialTheme.colorScheme.primary
                     ComposeEngine.Mochi -> MochiTheme.colorScheme.primary
                     ComposeEngine.Miuix -> MiuixTheme.colorScheme.primary
                     ComposeEngine.Coui -> CouiTheme.colorScheme.accent
@@ -187,6 +187,8 @@ class AppThemeEngineTest {
             "mochi" to ComposeEngine.Mochi,
             "MOCHI" to ComposeEngine.Mochi,
             "coui" to ComposeEngine.Coui,
+            "liquidGlass" to ComposeEngine.LiquidGlass,
+            "LIQUIDGLASS" to ComposeEngine.LiquidGlass,
             "unknown" to ComposeEngine.Material,
         ).forEach { (storedValue, engine) ->
             listOf(false, true).forEach { dark ->

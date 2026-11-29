@@ -2,7 +2,9 @@ package io.legado.app.ui.widget.components.modalBottomSheet
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,9 +67,12 @@ import io.legado.app.ui.theme.ProvideAppDensity
 import io.legado.app.ui.theme.ThemeResolver
 import io.legado.app.ui.theme.ProvidePopupThemeOverride
 import io.legado.app.ui.theme.ThemeOverrideState
+import io.legado.app.ui.theme.currentLiquidGlassConfig
 import io.legado.app.ui.theme.rememberMochiOverlayBackdrop
 import io.legado.app.ui.theme.rememberPopupThemeOverride
 import io.legado.app.ui.widget.components.LocalAppGlassOverlay
+import io.legado.app.ui.widget.components.liquidglass.ApplyLiquidGlassDialogWindowEffects
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassShapes
 import io.legado.app.ui.widget.components.mochi.MochiOverlayAccessibility
 import io.legado.app.ui.widget.components.mochi.mochiOverlayContentModifier
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
@@ -318,8 +323,10 @@ fun AppModalBottomSheet(
                 )
             }
         }
-        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
+        ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui, ComposeEngine.LiquidGlass -> {
             if (show) {
+                val isLiquidGlass = composeEngine == ComposeEngine.LiquidGlass
+                val liquidConfig = currentLiquidGlassConfig
                 val sheetState = rememberBottomSheetState(
                     initialValue = Hidden,
                     enabledValues = setOf(Hidden, Expanded)
@@ -339,16 +346,38 @@ fun AppModalBottomSheet(
                     ModalBottomSheet(
                         onDismissRequest = onDismissRequest,
                         sheetState = sheetState,
-                        shape = if (isMochi) MochiModalTopShape else BottomSheetDefaults.ExpandedShape,
-                        containerColor = sheetContainerColor,
+                        modifier = if (isLiquidGlass && liquidConfig != null) {
+                            Modifier.border(
+                                BorderStroke(0.75.dp, liquidConfig.floatingRimBrush(emphasized = true)),
+                                LiquidGlassShapes.SheetTop,
+                            )
+                        } else {
+                            Modifier
+                        },
+                        shape = when {
+                            isMochi -> MochiModalTopShape
+                            isLiquidGlass -> LiquidGlassShapes.SheetTop
+                            else -> BottomSheetDefaults.ExpandedShape
+                        },
+                        containerColor = if (isLiquidGlass && liquidConfig != null) {
+                            liquidConfig.sheetSurfaceTint
+                        } else {
+                            sheetContainerColor
+                        },
                         contentColor = sheetContentColor,
                         dragHandle = {
-                            if (isMochi) {
+                            if (isLiquidGlass) {
+                                ApplyLiquidGlassDialogWindowEffects(isDark = LegadoTheme.isDark)
+                            }
+                            if (isMochi || isLiquidGlass) {
                                 Box(
                                     Modifier
-                                        .padding(top = 6.dp, bottom = 13.dp)
-                                        .size(width = 36.dp, height = 5.dp)
-                                        .background(sheetDragHandleColor.copy(alpha = 0.35f), MochiCapsule)
+                                        .padding(top = 8.dp, bottom = 12.dp)
+                                        .size(width = 38.dp, height = 5.dp)
+                                        .background(
+                                            sheetDragHandleColor.copy(alpha = 0.36f),
+                                            if (isLiquidGlass) LiquidGlassShapes.Capsule else MochiCapsule,
+                                        )
                                 )
                             } else {
                                 BottomSheetDefaults.DragHandle(color = sheetDragHandleColor)

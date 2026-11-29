@@ -61,6 +61,7 @@ fun TopBottomBarSettingsSheet(
             }
             val engine = LegadoTheme.composeEngine
             val isCoui = engine == ComposeEngine.Coui
+            val isLiquidGlass = engine == ComposeEngine.LiquidGlass
             val useFloatingBottomBar = ThemeResolver.useFloatingBottomBar(engine, appShell.useFloatingBottomBar)
             val nativeEffectsSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
             val miuixGlassStyle = engine == ComposeEngine.Miuix &&
@@ -82,6 +83,14 @@ fun TopBottomBarSettingsSheet(
                         },
                     )
                 }
+            } else if (engine == ComposeEngine.LiquidGlass) {
+                CompactSwitchSettingItem(
+                    title = stringResource(R.string.merge_top_bar_actions),
+                    checked = theme.mergeTopBarActions,
+                    onCheckedChange = { checked ->
+                        updateTheme { current -> current.copy(mergeTopBarActions = checked) }
+                    },
+                )
             } else if (engine == ComposeEngine.Mochi) {
                 CompactSwitchSettingItem(
                     title = stringResource(R.string.top_bar_button_liquid_glass),
@@ -102,13 +111,17 @@ fun TopBottomBarSettingsSheet(
             CompactSwitchSettingItem(
                 title = stringResource(R.string.floating_bottom_bar),
                 description = stringResource(
-                    if (isCoui) R.string.coui_floating_bottom_bar_summary else R.string.floating_bottom_bar_summary,
+                    when {
+                        isCoui -> R.string.coui_floating_bottom_bar_summary
+                        isLiquidGlass -> R.string.liquid_glass_floating_bottom_bar_summary
+                        else -> R.string.floating_bottom_bar_summary
+                    },
                 ),
                 checked = useFloatingBottomBar,
-                enabled = !isCoui,
+                enabled = !isCoui && !isLiquidGlass,
                 onCheckedChange = { onIntent(ThemeConfigIntent.SetUseFloatingBottomBar(it)) },
             )
-            AnimatedVisibility(visible = useFloatingBottomBar) {
+            AnimatedVisibility(visible = useFloatingBottomBar && !isLiquidGlass) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -139,9 +152,10 @@ fun TopBottomBarSettingsSheet(
                 ComposeEngine.Mochi -> theme.mochiScrollEdgeBlurEnabled
                 // Miuix 的顶/底栏模糊常开，半径设置始终有意义。
                 ComposeEngine.Miuix -> true
+                ComposeEngine.LiquidGlass -> true
                 else -> theme.enableBlur
             }
-            if (blurEnabled && blurSupported && engine != ComposeEngine.Mochi && engine != ComposeEngine.Coui) {
+            if (blurEnabled && blurSupported && engine != ComposeEngine.Mochi && engine != ComposeEngine.Coui && !isLiquidGlass) {
                 if (!miuixGlassStyle) {
                     SliderSettingItem(
                         title = stringResource(R.string.theme_manage_top_bar_blur_radius),
@@ -184,7 +198,7 @@ fun TopBottomBarSettingsSheet(
                         updateTheme { current -> current.copy(bottomBarBlurAlpha = value.toInt()) }
                     },
                 )
-            } else if (!isMiuixEngine && (!blurEnabled || !blurSupported)) {
+            } else if (!isMiuixEngine && !isLiquidGlass && (!blurEnabled || !blurSupported)) {
                 SliderSettingItem(
                     title = stringResource(R.string.top_bar_opacity),
                     description = stringResource(

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -38,7 +39,10 @@ import com.itos.coui.text.Text as CouiText
 import io.legado.app.ui.theme.ComposeEngine
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LocalAppUiConfiguration
+import io.legado.app.ui.theme.currentLiquidGlassConfig
 import io.legado.app.ui.widget.components.divider.SettingItemDivider
+import io.legado.app.ui.widget.components.liquidglass.LiquidGlassShapes
+import io.legado.app.ui.widget.components.liquidglass.liquidGlassCard
 import io.legado.app.ui.widget.components.title.AdaptiveTitle
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import ui.feice.mochi.list.MochiListCard
@@ -48,6 +52,7 @@ import ui.feice.mochi.shape.MochiRoundedRectangle
 
 internal val LocalMochiSettingsGroup = staticCompositionLocalOf { false }
 internal val LocalCouiSettingsGroup = staticCompositionLocalOf<CouiSettingsGroupState?> { null }
+internal val LocalLiquidGlassSettingsGroup = staticCompositionLocalOf { false }
 
 internal class CouiSettingsGroupState {
     var coordinates: LayoutCoordinates? = null
@@ -78,6 +83,7 @@ fun SplicedColumnGroup(
         themeSettings.disableSplicedColumnGroupCornerRadius -> 0.dp
         themeSettings.overrideBaseCardCornerRadius -> themeSettings.baseCardCornerRadius.dp
         composeEngine == ComposeEngine.Mochi -> MochiListDefaults.SectionCorner
+        composeEngine == ComposeEngine.LiquidGlass -> 22.dp
         else -> 16.dp
     }
     val border = if (themeSettings.overrideBaseCardBorder) {
@@ -206,6 +212,31 @@ fun SplicedColumnGroup(
                         }
                     }
                 }
+                ComposeEngine.LiquidGlass -> {
+                    val glassShape = LiquidGlassShapes.card(cornerRadius)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize()
+                            .liquidGlassCard(
+                                shape = glassShape,
+                                border = border,
+                                elevation = 4.dp,
+                            )
+                    ) {
+                        Spacer(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .appContainerBackground(AppContainerBackgroundType.Large)
+                        )
+                        CompositionLocalProvider(LocalLiquidGlassSettingsGroup provides true) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                currentIndex[0] = 0
+                                items()
+                            }
+                        }
+                    }
+                }
                 ComposeEngine.Material, ComposeEngine.Mochi, ComposeEngine.Coui -> {
                     Box(
                         modifier = Modifier
@@ -241,8 +272,33 @@ fun SplicedColumnDivider() {
         return
     }
     val groupState = LocalSplicedColumnGroupState.current
+    if (LocalLiquidGlassSettingsGroup.current) {
+        if (groupState.currentIndex() > 0) {
+            LiquidGlassGroupDivider()
+        }
+        groupState.incrementIndex()
+        return
+    }
     if (groupState.enableItemDivider && groupState.currentIndex() > 0) SettingItemDivider()
     groupState.incrementIndex()
+}
+
+@Composable
+private fun LiquidGlassGroupDivider() {
+    val theme = LocalAppUiConfiguration.current.theme
+    val color = if (theme.enableItemDivider && theme.itemDividerColor != 0) {
+        Color(theme.itemDividerColor)
+    } else {
+        currentLiquidGlassConfig?.groupedDividerColor
+            ?: LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .height(0.5.dp)
+            .background(color)
+    )
 }
 
 @Composable
@@ -252,11 +308,14 @@ fun SettingItemWithDivider(
 ) {
     val groupState = LocalSplicedColumnGroupState.current
     val couiGroup = LocalCouiSettingsGroup.current
-    val useLegacyDivider = !LocalMochiSettingsGroup.current && couiGroup == null
+    val isLiquidGlassGroup = LocalLiquidGlassSettingsGroup.current
+    val useLegacyDivider = !LocalMochiSettingsGroup.current && couiGroup == null && !isLiquidGlassGroup
     if (couiGroup != null) CouiGroupDivider(couiGroup)
-    else if (useLegacyDivider && groupState.enableItemDivider && groupState.currentIndex() > 0) SettingItemDivider()
+    else if (isLiquidGlassGroup) {
+        if (groupState.currentIndex() > 0) LiquidGlassGroupDivider()
+    } else if (useLegacyDivider && groupState.enableItemDivider && groupState.currentIndex() > 0) SettingItemDivider()
     Column(modifier = modifier.fillMaxWidth()) {
-        if (useLegacyDivider) groupState.incrementIndex()
+        if (useLegacyDivider || isLiquidGlassGroup) groupState.incrementIndex()
         content()
     }
 }
