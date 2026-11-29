@@ -56,7 +56,11 @@ internal class WebDavReadingProgressFile(
         overwrite: Boolean,
         matchesCatalogue: suspend (ReadingProgress) -> Boolean,
         keepPrevious: suspend (ReadingProgressCheckpoint) -> Unit,
-    ): ProgressMerge = file.edit(beforeWrite = { it?.let { head -> keepPrevious(head) } }) { current ->
+    ): ProgressMerge = file.edit(beforeWrite = { current ->
+        if (current != null && shouldRetainPreviousCheckpoint(current, candidate, overwrite)) {
+            keepPrevious(current)
+        }
+    }) { current ->
         val result = mergeReadingProgress(current, candidate, overwrite, matchesCatalogue)
         candidate.takeIf { result.outcome == ProgressMerge.Outcome.WRITTEN } to result
     }

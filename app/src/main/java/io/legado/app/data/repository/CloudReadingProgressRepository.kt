@@ -293,8 +293,11 @@ internal class CloudReadingProgressRepository(
     override suspend fun clearHistory(name: String, author: String) {
         val config = settings.currentSettings
         if (destination(config) == null) throw IOException("Configure reading progress sync first")
-        val head = if (config.cloud.type == CloudStorageType.WEBDAV) legacyFile(config, name, author).head() else null
-        archive(config).clearHistory(name, author, head)
+        if (config.cloud.type == CloudStorageType.WEBDAV) {
+            archive(config).clearHistory(name, author, clearLatest = true)
+        } else {
+            archive(config).clearHistory(name, author)
+        }
     }
 
     private suspend fun readHead(config: BackupSettings, name: String, author: String): ReadingProgressCheckpoint? =

@@ -29,9 +29,11 @@ class ReadingProgressArchiveTest {
             listOf(current, legacy),
             archive.history(bookName, author, current),
         )
-        archive.clearHistory(bookName, author, current)
+        archive.clearHistory(bookName, author, clearLatest = true)
         assertEquals(listOf(current), archive.history(bookName, author, current))
-        assertEquals(current, archive.head(bookName, author))
+        val next = checkpoint(17)
+        assertEquals(listOf(next), archive.history(bookName, author, next))
+        assertEquals(null, archive.head(bookName, author))
         assertEquals(listOf(otherBook), archive.history("Another book", author))
     }
 
@@ -40,7 +42,7 @@ class ReadingProgressArchiveTest {
         val backend = TestStorage()
         val archive = ReadingProgressArchive(backend)
         val first = checkpoint(1)
-        val otherDevice = checkpoint(3)
+        val otherDevice = checkpoint(3, deviceName = "Tablet")
         val upload = checkpoint(4)
         archive.save(first)
         backend.beforeNextWrite = { ReadingProgressArchive(backend).save(otherDevice) }
@@ -101,7 +103,7 @@ class ReadingProgressArchiveTest {
         val archive = ReadingProgressArchive(backend)
         val old = checkpoint(5)
         val new = checkpoint(7)
-        archive.save(checkpoint(1))
+        archive.save(checkpoint(0))
         archive.save(old)
         backend.beforeNextWrite = { ReadingProgressArchive(backend).save(new) }
 
@@ -115,25 +117,76 @@ class ReadingProgressArchiveTest {
     @Test
     fun coalescesSuccessiveIdenticalPositionsAndBoundsTheHistory() = runBlocking {
         val archive = ReadingProgressArchive(TestStorage())
-        for (chapter in 0..35) archive.save(checkpoint(chapter))
-        val latest = checkpoint(35, time = 100_000)
+        for (chapter in 0..35) {
+            archive.save(checkpoint(chapter, deviceName = "Reader-${chapter % 2}"))
+        }
+        val latest = checkpoint(35, time = 100_000, deviceName = "Reader-1")
         archive.save(latest)
 
         val entries = archive.history(bookName, author)
         assertEquals(30, entries.size)
-        assertEquals(checkpoint(35), entries.first())
+        assertEquals(checkpoint(35, deviceName = "Reader-1"), entries.first())
         assertEquals(34, entries[1].progress.durChapterIndex)
         assertEquals(6, entries.last().progress.durChapterIndex)
+    }
+
+    @Test
+    fun sameDeviceSequentialForwardReadingOverwritesWithoutGrowingHistory() = runBlocking {
+        val archive = ReadingProgressArchive(TestStorage())
+        archive.save(checkpoint(5, pos = 100, time = 1_000L))
+        archive.save(checkpoint(5, pos = 500, time = 2_000L))
+        archive.save(checkpoint(6, time = 3_000L))
+        archive.save(checkpoint(7, time = 4_000L))
+        archive.save(checkpoint(9, time = 5_000L))
+        val latest = checkpoint(12, time = 6_000L)
+        archive.save(latest)
+
+        assertEquals(listOf(latest), archive.history(bookName, author))
+
+        val unnamedArchive = ReadingProgressArchive(TestStorage())
+        unnamedArchive.save(checkpoint(1, time = 1_000L, deviceName = null))
+        val unnamedLatest = checkpoint(4, time = 2_000L, deviceName = "   ")
+        unnamedArchive.save(unnamedLatest)
+
+        assertEquals(listOf(unnamedLatest), unnamedArchive.history(bookName, author))
+    }
+
+    @Test
+    fun retainsHistoryOnDeviceChangeLargeChapterJumpAndManualOverwrite() = runBlocking {
+        val archive = ReadingProgressArchive(TestStorage())
+        val start = checkpoint(5, time = 1_000L, deviceName = "Phone")
+        val jumped = checkpoint(10, time = 2_000L, deviceName = "Phone")
+        val sequentialAfterJump = checkpoint(12, time = 3_000L, deviceName = "Phone")
+        val switchedDevice = checkpoint(13, time = 4_000L, deviceName = "Tablet")
+        val manualOverwrite = checkpoint(8, time = 5_000L, deviceName = "Tablet").copy(generation = "g1")
+
+        archive.save(start)
+        archive.save(jumped)
+        assertEquals(listOf(jumped, start), archive.history(bookName, author))
+
+        archive.save(sequentialAfterJump)
+        assertEquals(listOf(sequentialAfterJump, start), archive.history(bookName, author))
+
+        archive.save(switchedDevice)
+        assertEquals(listOf(switchedDevice, sequentialAfterJump, start), archive.history(bookName, author))
+
+        archive.save(manualOverwrite, overwrite = true)
+        assertEquals(
+            listOf(manualOverwrite, switchedDevice, sequentialAfterJump, start),
+            archive.history(bookName, author),
+        )
     }
 
     private fun checkpoint(
         index: Int,
         time: Long = index * 1_000L,
         name: String = bookName,
+        pos: Int = 12,
+        deviceName: String? = "Reader",
     ) = ReadingProgressCheckpoint(
-        progress = ReadingProgress(name, author, index, 12, time, "Chapter $index"),
+        progress = ReadingProgress(name, author, index, pos, time, "Chapter $index"),
         syncedAt = time,
-        deviceName = "Reader",
+        deviceName = deviceName,
     )
 
     private class TestStorage : CloudStorageBackend {

@@ -96,9 +96,10 @@ class ReadingProgressRepositoryTest {
 
     @Test
     fun webDavKeepsTheFlatLegacyFileAndFencesAnOlderDevicesQueue() = runBlocking {
-        val settings = settings(CloudStorageType.WEBDAV)
-        val (a, _) = device("a", settings)
-        val (b, _) = device("b", settings)
+        val settingsA = settings(CloudStorageType.WEBDAV, deviceName = "Phone A")
+        val settingsB = settings(CloudStorageType.WEBDAV, deviceName = "Tablet B")
+        val (a, _) = device("a", settingsA)
+        val (b, _) = device("b", settingsB)
         val legacyPath = "/dav/legado/bookProgress/Two%20devices%20%2B_Test.json"
         cloud.seed(legacyPath, Json.encodeToString(ReadingProgress.serializer(), progress(2)))
         assertEquals(progress(2), a.getProgress(book.name, book.author))
@@ -197,7 +198,7 @@ class ReadingProgressRepositoryTest {
 
     @Test
     fun protectsAnImportedWebDavCheckpointWhenTheHistoryWriteFails() = runBlocking {
-        val (a, _) = device("a", settings(CloudStorageType.WEBDAV))
+        val (a, _) = device("a", settings(CloudStorageType.WEBDAV, deviceName = "Phone A"))
         cloud.seed(legacyPath, Json.encodeToString(ReadingProgress.serializer(), progress(2)))
         cloud.failHistoryWrites = true
         record(a, 4)
@@ -269,11 +270,54 @@ class ReadingProgressRepositoryTest {
         assertFalse(b.isCurrentResume(offer))
     }
 
-    private fun settings(type: CloudStorageType) = TestSettings(
+    @Test
+    fun sameDeviceSequentialReadingOverwritesWithoutGrowingHistoryOnS3() = runBlocking {
+        val (a, _) = device("a", settings(CloudStorageType.S3))
+        record(a, 1)
+        a.flush()
+        record(a, 2)
+        a.flush()
+        record(a, 4)
+        a.flush()
+
+        assertEquals(listOf(4), a.history(book.name, book.author).map { it.progress.durChapterIndex })
+    }
+
+    @Test
+    fun sameDeviceSequentialReadingOverwritesAndSkipsHistoryWriteOnWebDav() = runBlocking {
+        val (a, _) = device("a", settings(CloudStorageType.WEBDAV, deviceName = "Phone A"))
+        record(a, 1)
+        a.flush()
+
+        cloud.failHistoryWrites = true
+        record(a, 2)
+        a.flush()
+        record(a, 3)
+        a.flush()
+        record(a, 5)
+        a.flush()
+
+        assertNull(a.observe(book.name, book.author).first().pending)
+        assertEquals(listOf(5), a.history(book.name, book.author).map { it.progress.durChapterIndex })
+
+        cloud.failHistoryWrites = false
+        assertNotNull(a.overwrite(book.bookUrl, progress(1)))
+        assertEquals(listOf(1, 5), a.history(book.name, book.author).map { it.progress.durChapterIndex })
+
+        a.clearHistory(book.name, book.author)
+        assertEquals(listOf(1), a.history(book.name, book.author).map { it.progress.durChapterIndex })
+
+        record(a, 2)
+        a.flush()
+        assertEquals(listOf(2), a.history(book.name, book.author).map { it.progress.durChapterIndex })
+    }
+
+    private fun settings(type: CloudStorageType, deviceName: String = "") = TestSettings(
         BackupSettings(
             webDavUrl = "${cloud.endpoint}/dav/",
             webDavAccount = "test",
             webDavPassword = "stub",
+            webDavDeviceName = deviceName,
             cloud = CloudStorageSettings(
                 type = type,
                 containers = listOf(S3Container(

@@ -41,7 +41,12 @@ internal class ReadingProgressArchive(
     ): ProgressMerge = file(candidate.progress.name, candidate.progress.author).edit { original ->
         val current = original ?: ProgressDocument()
         val result = mergeReadingProgress(current.latest, candidate, overwrite, matchesCatalogue)
-        val updated = if (result.outcome == ProgressMerge.Outcome.WRITTEN) current.append(candidate) else null
+        val updated = if (result.outcome == ProgressMerge.Outcome.WRITTEN) {
+            val retain = current.latest?.let { shouldRetainPreviousCheckpoint(it, candidate, overwrite) } ?: false
+            current.append(candidate, retainPrevious = retain)
+        } else {
+            null
+        }
         updated to result
     }
 
@@ -52,9 +57,15 @@ internal class ReadingProgressArchive(
         }
     }
 
-    suspend fun clearHistory(name: String, author: String, legacyHead: ReadingProgressCheckpoint? = null) {
+    suspend fun clearHistory(
+        name: String,
+        author: String,
+        legacyHead: ReadingProgressCheckpoint? = null,
+        clearLatest: Boolean = false,
+    ) {
         file(name, author).edit { original ->
-            original?.copy(latest = legacyHead ?: original.latest, previous = emptyList()) to Unit
+            val nextLatest = if (clearLatest) null else (legacyHead ?: original?.latest)
+            original?.copy(latest = nextLatest, previous = emptyList()) to Unit
         }
     }
 
@@ -81,12 +92,15 @@ internal class ReadingProgressArchive(
         val latest: ReadingProgressCheckpoint? = null,
         val previous: List<ReadingProgressCheckpoint> = emptyList(),
     ) {
-        fun append(checkpoint: ReadingProgressCheckpoint): ProgressDocument =
+        fun append(
+            checkpoint: ReadingProgressCheckpoint,
+            retainPrevious: Boolean = true,
+        ): ProgressDocument =
             copy(
                 latest = checkpoint,
-                previous = (listOfNotNull(latest) + previous)
+                previous = ((if (retainPrevious) listOfNotNull(latest) else emptyList()) + previous)
+                    .filterNot { it.progress.samePositionAs(checkpoint.progress) }
                     .distinctBy { it.progress.positionAndTime }
-                    .dropWhile { it.progress.samePositionAs(checkpoint.progress) }
                     .sortedByDescending { it.syncedAt }
                     .take(maxRecords - 1),
             )
@@ -96,6 +110,22 @@ internal class ReadingProgressArchive(
         const val maxRecords = 30
         val json = Json { ignoreUnknownKeys = true }
     }
+}
+
+internal const val HISTORY_JUMP_CHAPTER_THRESHOLD = 5
+
+internal fun shouldRetainPreviousCheckpoint(
+    previous: ReadingProgressCheckpoint,
+    candidate: ReadingProgressCheckpoint,
+    overwrite: Boolean,
+): Boolean {
+    if (overwrite) return true
+    if (previous.generation != candidate.generation) return true
+    val prevDevice = previous.deviceName?.trim().orEmpty()
+    val nextDevice = candidate.deviceName?.trim().orEmpty()
+    if (prevDevice != nextDevice) return true
+    val chapterDelta = candidate.progress.durChapterIndex - previous.progress.durChapterIndex
+    return chapterDelta < 0 || chapterDelta >= HISTORY_JUMP_CHAPTER_THRESHOLD
 }
 
 internal fun readingBookKey(name: String, author: String): String =

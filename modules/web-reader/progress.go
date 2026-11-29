@@ -93,6 +93,47 @@ func loadProgress(ctx context.Context, objects objectStore, book Book) (progress
 	return doc, tag, nil
 }
 
+const historyJumpChapterThreshold = 5
+
+func shouldRetainPreviousCheckpoint(previous, candidate Checkpoint, overwrite bool) bool {
+	if overwrite {
+		return true
+	}
+	if previous.Generation != candidate.Generation {
+		return true
+	}
+	if strings.TrimSpace(previous.DeviceName) != strings.TrimSpace(candidate.DeviceName) {
+		return true
+	}
+	chapterDelta := candidate.Progress.Index - previous.Progress.Index
+	return chapterDelta < 0 || chapterDelta >= historyJumpChapterThreshold
+}
+
+func appendCheckpointHistory(previous []Checkpoint, current *Checkpoint, candidate Checkpoint, retainPrevious bool) []Checkpoint {
+	if retainPrevious && current != nil {
+		previous = append([]Checkpoint{*current}, previous...)
+	}
+	previous = slices.DeleteFunc(previous, func(item Checkpoint) bool {
+		return item.Progress.compare(candidate.Progress) == 0
+	})
+	slices.SortStableFunc(previous, func(a, b Checkpoint) int {
+		if a.SyncedAt == b.SyncedAt {
+			return 0
+		}
+		if a.SyncedAt > b.SyncedAt {
+			return -1
+		}
+		return 1
+	})
+	previous = slices.CompactFunc(previous, func(a, b Checkpoint) bool {
+		return a.Progress.compare(b.Progress) == 0 && a.Progress.Time == b.Progress.Time
+	})
+	if len(previous) > 29 {
+		previous = previous[:29]
+	}
+	return previous
+}
+
 func commitProgress(ctx context.Context, objects objectStore, book Book, candidate Checkpoint, chapters []Chapter) (*Checkpoint, error) {
 	if !candidate.Progress.validFor(book) || !sameChapter(candidate.Progress, chapters) {
 		return nil, errCatalogue
@@ -117,24 +158,8 @@ func commitProgress(ctx context.Context, objects objectStore, book Book, candida
 			return current, nil
 		}
 
-		if current != nil {
-			doc.Previous = append([]Checkpoint{*current}, doc.Previous...)
-		}
-		slices.SortStableFunc(doc.Previous, func(a, b Checkpoint) int {
-			if a.SyncedAt == b.SyncedAt {
-				return 0
-			}
-			if a.SyncedAt > b.SyncedAt {
-				return -1
-			}
-			return 1
-		})
-		doc.Previous = slices.CompactFunc(doc.Previous, func(a, b Checkpoint) bool {
-			return a.Progress.compare(b.Progress) == 0 && a.Progress.Time == b.Progress.Time
-		})
-		if len(doc.Previous) > 29 {
-			doc.Previous = doc.Previous[:29]
-		}
+		retain := current != nil && shouldRetainPreviousCheckpoint(*current, candidate, false)
+		doc.Previous = appendCheckpointHistory(doc.Previous, current, candidate, retain)
 		doc.Latest = &candidate
 		if current != nil && (len(tag) < 3 || !strings.HasPrefix(tag, "\"") || !strings.HasSuffix(tag, "\"")) {
 			return current, errors.New("S3 did not return a strong revision")
@@ -173,24 +198,7 @@ func commitProgressOverwrite(ctx context.Context, objects objectStore, book Book
 			return nil, err
 		}
 		current := doc.Latest
-		if current != nil {
-			doc.Previous = append([]Checkpoint{*current}, doc.Previous...)
-		}
-		slices.SortStableFunc(doc.Previous, func(a, b Checkpoint) int {
-			if a.SyncedAt == b.SyncedAt {
-				return 0
-			}
-			if a.SyncedAt > b.SyncedAt {
-				return -1
-			}
-			return 1
-		})
-		doc.Previous = slices.CompactFunc(doc.Previous, func(a, b Checkpoint) bool {
-			return a.Progress.compare(b.Progress) == 0 && a.Progress.Time == b.Progress.Time
-		})
-		if len(doc.Previous) > 29 {
-			doc.Previous = doc.Previous[:29]
-		}
+		doc.Previous = appendCheckpointHistory(doc.Previous, current, candidate, current != nil)
 		doc.Latest = &candidate
 		if current != nil && (len(tag) < 3 || !strings.HasPrefix(tag, "\"") || !strings.HasSuffix(tag, "\"")) {
 			return current, errors.New("storage did not return a strong revision")
