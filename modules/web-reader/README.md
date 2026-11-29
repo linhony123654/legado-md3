@@ -33,7 +33,10 @@ pnpm --dir modules/web build:standalone
 参考 [配置示例](./reader.example.json)，用 `-config /path/to/reader.json` 指定。凭据从 `AWS_ACCESS_KEY_ID`、`AWS_SECRET_ACCESS_KEY` 和可选的 `AWS_SESSION_TOKEN` 读取。
 
 - `progress` 填安卓默认容器的端点、桶、前缀和区域。安卓开启「同步阅读进度」后，Go 版和安卓会使用同一份阅读记录。目录一致时按章节和 UTF-16 正文位置续读。两端使用相同正文和段落设置时，章内位置能对齐。
+  - **Same-device sequential progress coalescing**: Continuous forward reading from the same Web/Android device overwrites the active resume point in place (keeping a single continue-reading entry), retaining historical snapshots only on cross-device switches, large chapter jumps, or manual rollback overrides.
 - `cache` 填安卓用于章节缓存的容器。网页搜索会列出匹配的云端缓存书籍，也可以打开书架中匹配的缓存正文。支持带章节清单的缓存包。
+
+_Updated: 2026-11-29 19:33 +08:00 · Gemini 4 Neon_
 
 ## 书源范围
 

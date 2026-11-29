@@ -38,7 +38,9 @@ _Updated: 2026-11-29 19:31 +08:00 · Gemini 4 Neon_
 
 相比于官方版本，本项目具有以下独有特性：
 
-* **全新主题：** 全新 Material Design 3 设计界面，支持 **预测性返回手势** 与 **共享元素动画**。
+* **全新主题：** 全新 Material Design 3 设计界面，支持 **预测性返回手势** 与 **共享元素动画**；now includes 5 selectable Compose theme engines (`Material Design`, `Miuix`, `Mochi`, `COUI`, and the new **Apple Liquid Glass (iOS 26 HIG)** theme).
+
+_Updated: 2026-11-29 19:33 +08:00 · Gemini 4 Neon_
 * **阅读界面：** 更加个性化的阅读界面与菜单配置。
 * **阅读记录：** 提供详尽的阅读记录，支持 **时间轴** 与 **章节维度** 统计。
 * **体验增强：** 更健全的 **漫画阅读** 、 **有声书** 与 **发现** 等界面体验。
